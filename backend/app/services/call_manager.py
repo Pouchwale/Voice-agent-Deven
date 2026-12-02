@@ -28,9 +28,9 @@ from ..db import SessionLocal, UTCDateTime, utcnow
 from ..defaults import DEFAULT_AGENT_SETTINGS
 from ..models import ACTIVE_CALL_STATUSES, Call, CampaignLead, Lead, TranscriptTurn
 from ..schemas import call_list_out, lead_out
-from . import inbound_audio, preflight, telephony
+from . import inbound_audio, preflight, steady_voice, telephony
 from .agent_config import load_agent_settings
-from .analysis import analyze_call
+from .analysis import RETRY_AFTER_SEC, analyze_call
 from .events import bus, spawn
 from .memory import caller_memory
 from .phone import caller_e164
@@ -50,6 +50,7 @@ INBOUND_RATE_LIMIT = 5                       # more inbound calls than this from
 INBOUND_RATE_WINDOW = timedelta(minutes=10)  # ... within this window are rejected as busy (robocalls, spam)
 EARLY_HANGUP_TTL = 120.0                     # s a hangup that arrived before its answer request is remembered
 ASK_PROVIDER_AFTER_SEC = 20                  # s without a session or hangup webhook: ask the provider if it ended
+HANGUP_MESSAGE_WAIT_SEC = 5.0                # the provider's hang-up message comes 1.0-1.4 s after a customer hangs up
 INBOUND_GREETING_WAIT = 1.0                  # s the personalised greeting may still take once the stream is up
 OUTBOUND_GREETING_WAIT = 4.0                 # outbound greetings were synthesised while the phone rang
 MEMORY_WAIT = 1.5
@@ -237,6 +238,7 @@ class CallManager:
         self._finished: set[str] = set()
         self._analyzed: set[str] = set()
         self.hangup_received: set[str] = set()
+        self.hangup_codes: dict[str, str] = {}  # call -> the code in the provider's hang-up message
         self._watchdog_task: asyncio.Task | None = None
         # Provider CallUUID -> [lock, users]: one answer / hangup handler at a time per inbound call
         self._inbound_locks: dict[str, list] = {}
@@ -275,13 +277,17 @@ class CallManager:
                 q = q.where(Call.campaign_id == campaign_id)
             return len(db.scalars(q).all())
 
-    def _tts_task(self, text: str, cfg: dict) -> asyncio.Task | None:
-        """8 kHz greeting synthesis in the background (None result on failure: the session retries)."""
+    def _tts_task(self, text: str, cfg: dict, *, calm: bool = False) -> asyncio.Task | None:
+        """8 kHz greeting synthesis in the background (None result on failure: the session retries). calm: there is time
+        for a second take (the phone rings), once her normal pitch is known (steady_voice)."""
         if not text:
             return None
 
         async def synth() -> bytes | None:
             try:
+                normal = steady_voice.known_pitch(cfg) if calm else None
+                if normal is not None:
+                    return await steady_voice.calm_take(text, cfg, normal)
                 return await tts_rest(text, cfg, 8000)
             except Exception as e:  # noqa: BLE001
                 log.warning("greeting TTS failed: %s", e)
@@ -370,7 +376,7 @@ class CallManager:
             greeting_text = fill_template(cfg.get("opening_line", ""), cfg, lead).strip()
         self.prepared[call_uuid] = {
             "cfg": cfg, "lead": lead, "direction": "outbound", "purpose": "callback" if callback else "outbound",
-            "greeting_text": greeting_text, "greeting": self._tts_task(greeting_text, cfg),
+            "greeting_text": greeting_text, "greeting": self._tts_task(greeting_text, cfg, calm=True),
             "memory": self._memory_task(lead["id"], call_uuid, None, "outbound"),
         }
         try:
@@ -600,7 +606,7 @@ class CallManager:
         early = self._take_early_hangup(pid)
         if early is not None:  # the caller hung up before this answer request reached us
             status, end_reason, summary = _missed_by_hangup(early)
-            self.mark_hangup_received(call_uuid)
+            self.mark_hangup_received(call_uuid, early)
             await self.finish_unanswered(call_uuid, status, end_reason, summary=summary)
             return telephony.hangup_xml()
         self._prepare_inbound(call_uuid, cfg, res, caller)
@@ -839,11 +845,11 @@ class CallManager:
                     self._prune_early_hangups()
                     self._early_hangups[pid] = (time.monotonic(), dict(data))
                     return
-                self.mark_hangup_received(row["uuid"])  # the line is down: no REST hang-up needed later
+                code = self.mark_hangup_received(row["uuid"], data)  # the line is down: no REST hang-up needed later
                 session = self.sessions.get(row["uuid"])
                 if session is not None:
                     if not session.ending:
-                        await session.end("user_hangup")
+                        await session.end(session.stream_end_reason(code not in _OUR_SIDE_HANGUP))
                     return
                 if row["status"] not in ACTIVE_CALL_STATUSES:
                     return
@@ -923,7 +929,11 @@ class CallManager:
         if len(self._analyzed) > 5000:
             self._analyzed.clear()
         try:
-            await analyze_call(call_uuid)
+            await self._check_who_hung_up(call_uuid)
+        except Exception:  # noqa: BLE001
+            log.exception("could not check who ended %s", call_uuid)
+        try:
+            await analyze_call(call_uuid, RETRY_AFTER_SEC)
         except Exception:  # noqa: BLE001
             log.exception("analysis crashed")
         from .review import agent as review_agent  # (late import: review imports the settings store)
@@ -1031,11 +1041,11 @@ class CallManager:
     async def provider_hangup(self, call_uuid: str, data: dict) -> None:
         """The provider says the line is down (its hangup webhook, or its call record when that webhook never
         came): end the conversation, or settle a call that never got one as no answer / busy / failed."""
-        self.mark_hangup_received(call_uuid)  # the line is down: no REST hang-up needed later
+        ended_by = self.mark_hangup_received(call_uuid, data)  # the line is down: no REST hang-up needed later
         session = self.sessions.get(call_uuid)
         if session is not None:
             if not session.ending:
-                await session.end("user_hangup")
+                await session.end(session.stream_end_reason(ended_by not in _OUR_SIDE_HANGUP))
             return
 
         def row() -> dict | None:
@@ -1064,11 +1074,62 @@ class CallManager:
                 status, reason = "no_answer", "no_answer"
         await self.finish_unanswered(call_uuid, status, reason, error=(cause or None) if status == "failed" else None)
 
-    def mark_hangup_received(self, call_uuid: str) -> None:
-        """The provider told us the line is down (no REST hang-up needed afterwards)."""
-        self.hangup_received.add(call_uuid)
-        if len(self.hangup_received) > 5000:
+    def mark_hangup_received(self, call_uuid: str, data: dict) -> str:
+        """The provider told us the line is down (no REST hang-up needed afterwards). The code in its message."""
+        if len(self.hangup_received) >= 5000:
             self.hangup_received.clear()
+            self.hangup_codes.clear()
+        self.hangup_received.add(call_uuid)
+        code = str(data.get("HangupCauseCode") or "").strip()
+        self.hangup_codes[call_uuid] = code
+        return code
+
+    async def _check_who_hung_up(self, call_uuid: str) -> None:
+        """"Customer hung up" is also what an audio stream that broke on our side looks like to us, and it decides how a
+        customer who said nothing is scored. The provider knows which one it was: the code in its hang-up message, or
+        in its record of the call when that message doesn't come (call 100, 2026-12-01). When it can't be reached at all,
+        our own connection is down, which is the answer too."""
+        code_of = getattr(telephony.active(), "end_code", None)
+        pid = await run_db(self._hung_up_call, call_uuid) if code_of else None
+        if not pid:
+            return
+        deadline = time.monotonic() + HANGUP_MESSAGE_WAIT_SEC
+        while call_uuid not in self.hangup_received and time.monotonic() < deadline:
+            await asyncio.sleep(0.1)
+        code = self.hangup_codes.get(call_uuid, "")
+        ours = code in _OUR_SIDE_HANGUP
+        if not code:
+            try:
+                code = await code_of(pid)
+                ours = code in _OUR_SIDE_HANGUP
+            except telephony.ProviderError as e:
+                ours = e.status is None  # it can't be reached (with a status it answered, and just has no record)
+                code = "not reachable"
+        if not ours:
+            return
+        log.warning("call %s: our audio stream broke, the customer didn't hang up (%s)", call_uuid, code)
+        out = await run_db(self._set_connection_lost, call_uuid)
+        if out:
+            bus.publish({"type": "call.update", "call": out})
+
+    @staticmethod
+    def _hung_up_call(call_uuid: str) -> str | None:
+        """The provider's id of a phone call saved as "customer hung up" (None for every other call)."""
+        with SessionLocal() as db:
+            return db.scalar(select(Call.provider_call_id).where(
+                Call.uuid == call_uuid, Call.channel == "phone", Call.status == "completed",
+                Call.end_reason == "user_hangup"))
+
+    @staticmethod
+    def _set_connection_lost(call_uuid: str) -> dict | None:
+        with SessionLocal() as db:
+            call = db.scalar(select(Call).options(selectinload(Call.lead)).where(Call.uuid == call_uuid))
+            if call is None or call.end_reason != "user_hangup":
+                return None
+            call.end_reason = "connection_lost"
+            db.commit()
+            db.refresh(call)
+            return call_list_out(call)
 
     async def watchdog(self) -> None:
         while True:

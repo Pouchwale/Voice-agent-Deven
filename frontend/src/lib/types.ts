@@ -3,6 +3,7 @@
  * Keep the "Shared types" block in sync with the contract; extra request/response
  * shapes for individual endpoints follow below it.
  */
+import type { KnowledgeKey } from "./knowledge";
 
 // ---------------------------------------------------------------------------
 // Shared types (verbatim from the contract)
@@ -117,6 +118,8 @@ export interface CallListItem {
   call_reason: CallReason | null;
   /** Filled by GET /api/calls and the timeline for missed inbound calls; null elsewhere (e.g. live events). */
   follow_up: FollowUp | null;
+  /** The customer asked us to delete their recording / number: a person decides (red flag). */
+  deletion_requested?: boolean;
   analysis_status: AnalysisStatus;
   has_recording: boolean;
   created_at: string;
@@ -147,6 +150,38 @@ export interface CallMetrics {
   customer_name?: string | null;
   customer_company?: string | null;
   customer_city?: string | null;
+  /** "Never call me again" (the analysis): the lead was marked Do-Not-Call. */
+  asked_not_to_be_called?: boolean;
+  /** They asked us to delete their recording / number: a person decides. */
+  deletion_request?: boolean;
+  /** Sentences changed or left out before she said them: a claim the reply guard stopped, a question about something the
+   *  customer had already told us, or a goodbye they hadn't asked for. */
+  guard?: {
+    turn: number;
+    kind:
+      | "money"
+      | "discount"
+      | "order"
+      | "colour"
+      | "moq_reason"
+      | "smell"
+      | "asked_again"
+      | "busy_question"
+      | "wrong_number"
+      | "company_name"
+      | "small_order"
+      | "refused_product"
+      | "repeated"
+      | "repeated_handover"
+      | "same_answer"
+      /** Our closing message, short reply or goodbye to a customer who keeps asking for the same thing (`said`: which). */
+      | "kept_asking"
+      | "early_goodbye";
+    said: string;
+    spoken: string;
+  }[];
+  /** Times the call went on when it would have ended without the customer wanting it. */
+  kept_going?: number;
 }
 
 export interface CallDetail extends CallListItem {
@@ -240,10 +275,21 @@ export interface AgentSettings {
   pronunciations: string[];
   opening_line: string; // supports {lead_name_ji} {lead_name} {agent_name} {company_name}
   call_purpose: string;
-  knowledge_base: string;
   qualification_questions: string[];
+  // The Knowledge base page's 13 sections (lib/knowledge.ts): company facts, objection answers, lead scoring.
+  kb_company: string;
+  kb_products: string;
+  kb_product_details: string;
+  kb_moq_orders: string;
+  kb_delivery: string;
+  kb_sample_kit: string;
+  kb_design: string;
+  kb_next_steps: string;
   objection_handling: string;
+  kb_boundaries: string;
   interest_rules: string;
+  kb_calling_rules: string;
+  kb_team_notes: string;
   closing_line: string;
   silence_timeout_sec: number; // default 10: ask "are you on the call?"
   silence_prompt_text: string;
@@ -262,6 +308,10 @@ export interface AgentSettings {
   max_call_sec: number;
   call_window_start: string; // "HH:MM" IST, campaigns only
   call_window_end: string;
+  /** When our sales team works (0 = Monday .. 6 = Sunday): Heer promises call-backs "today" or "next working day". */
+  team_days: number[];
+  team_hours_start: string; // "HH:MM" IST
+  team_hours_end: string;
   /** Off: "Call now" and campaigns place no calls. Default true. */
   outbound_enabled: boolean;
   /** Off: callers hear the unavailable message (or a busy tone); the call is logged as missed. Default true. */
@@ -511,6 +561,8 @@ export interface CallListParams {
   outcome?: CallOutcome | "";
   /** "pending" = missed inbound calls nobody has spoken with since (the call-back list). */
   follow_up?: "pending" | "";
+  /** Only calls where the customer asked us to delete their recording / number. */
+  deletion?: boolean;
   /** IST dates (YYYY-MM-DD, inclusive) on created_at. */
   from?: string;
   to?: string;
@@ -747,7 +799,8 @@ export interface AnalyticsParams {
 // Settings change history (GET /api/settings/history, POST /api/settings/history/{id}/undo)
 // ---------------------------------------------------------------------------
 
-export type SettingsChangeSource = "settings" | "review" | "undo" | "reset";
+/** "upgrade": a version update replaced shipped texts the team had never changed (e.g. version 10, 2026-11-30). */
+export type SettingsChangeSource = "settings" | "review" | "undo" | "reset" | "upgrade";
 
 export interface SettingsChangeEntry {
   id: number;
@@ -760,7 +813,25 @@ export interface SettingsChangeEntry {
   ref_id: number | null;
   /** Set once undone: the id of the undo entry (-1 = undone, entry no longer kept). */
   undone_by: number | null;
+  /** False when every setting it changed no longer exists (the old single Knowledge base box): can't be undone. */
+  undoable?: boolean;
+  /** On the entry an undo returns: settings of the undone change that couldn't be put back (they no longer exist). */
+  skipped?: string[];
   changes: { key: string; label: string; old: unknown; new: unknown }[];
+}
+
+/** One section of the Knowledge base page (GET /api/settings/knowledge-sections). */
+export interface KnowledgeSection {
+  key: KnowledgeKey;
+  title: string;
+  /** Who reads it: Heer on every call, only the after-call lead scoring, or no AI (team reference). */
+  audience: "heer" | "scoring" | "team";
+  /** Question numbers of the "Data We Need (Round 2)" Word file this section answers. */
+  word_refs: string[];
+  hint: string;
+  /** An honest caveat shown on the card ("" when none). */
+  note: string;
+  prompt_title: string;
 }
 
 /** One page of the history, newest first. Entries are kept forever. */
@@ -868,12 +939,39 @@ export interface ReviewIssue {
   at: string;
   quote: string;
   facts: string[];
-  /** Repeated / ignored question: the earlier turn where it was already asked or answered (or the customer asked). */
+  /** Repeated / ignored question, missed meaning: the earlier turn where it was already asked or answered (or the
+   *  customer asked or said it), and its words. */
   earlier?: string;
   earlier_text?: string;
+  /** What a good salesperson would have said there (read by the reply guard); reviews since 2026-12-01. */
+  better?: string | null;
   customer_reaction: string | null;
   severity: 1 | 2 | 3;
   why: string;
+  /** Mistakes judged against what the agent was told: the exact words of the fact or rule it broke (code-checked). */
+  kb_quote?: string | null;
+  /** wrong_info: the agent stated a fact the Knowledge base doesn't have at all (invented). */
+  not_in_kb?: boolean;
+}
+
+export type ReviewDealStage = "no_conversation" | "pitched" | "qualifying" | "qualified" | "next_step_agreed";
+export type ReviewNextStepFit = "right" | "wrong" | "none" | "not_applicable";
+
+/** The after-call lead score next to what our lead-scoring rules give (the rule is quoted and code-checked). */
+export interface ReviewScoreCheck {
+  expected: Interest;
+  scored: string;
+  rule: string;
+  why: string;
+  agrees: boolean;
+}
+
+/** A customer question the agent couldn't answer because the Knowledge base lacks the fact. */
+export interface ReviewKnowledgeGap {
+  turn: string;
+  at: string;
+  quote: string;
+  topic: string;
 }
 
 export interface ReviewCallEvaluation {
@@ -889,6 +987,11 @@ export interface ReviewCallEvaluation {
   issues: ReviewIssue[];
   strengths: { turn: string; at: string; quote: string; why: string }[];
   proof: { removed: string[] };
+  /** Reviews since 2026-11-30 (older ones don't have these). */
+  deal_stage?: ReviewDealStage | null;
+  next_step_fit?: ReviewNextStepFit | null;
+  score_check?: ReviewScoreCheck | null;
+  knowledge_gaps?: ReviewKnowledgeGap[];
 }
 
 export interface ReviewFact {
@@ -943,6 +1046,14 @@ export interface ReviewStats {
   avg_agent_talk_share: number | null;
   avg_agent_words_per_reply: number | null;
   replies_over_35_words_pct: number | null;
+  deal_stages?: Partial<Record<ReviewDealStage, number>>;
+  next_step_fit?: Partial<Record<ReviewNextStepFit, number>>;
+  score_disagreements?: number;
+  guard_catches?: number;
+  /** How well she listened, in how many calls (word comparisons; reviews since 2026-12-01). */
+  asked_known_calls?: number;
+  handed_over_3_times_calls?: number;
+  kept_asking_calls?: number;
 }
 
 export interface ReviewReport {
@@ -955,6 +1066,10 @@ export interface ReviewReport {
   stats?: ReviewStats;
   min_evidence?: number;
   calls?: { id: string; call_uuid: string; lead: string; call_at: string | null; direction: CallDirection }[];
+  /** Calls whose after-call score disagrees with our lead-scoring rules (gathered by code). */
+  score_mismatches?: { call: string; call_uuid: string; lead: string; scored: string; expected: string; rule: string; why: string }[];
+  /** Facts customers asked for that the Knowledge base doesn't have (gathered by code). */
+  knowledge_gaps?: { call: string; call_uuid: string; lead: string; topic: string; quote: string; at?: string | null }[];
 }
 
 export interface ReviewSuggestion {

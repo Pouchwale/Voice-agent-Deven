@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 from ..defaults import DEFAULT_AGENT_SETTINGS, INBOUND_OFF_ACTIONS, LANGUAGE_MIXES, SPEAKING_TONES
+from .knowledge import OLD_KEY as OLD_KNOWLEDGE_KEY
 from .sarvam import VALID_VOICES
 
 
@@ -40,6 +41,10 @@ _LIST_LIMITS = {"filler_words": (12, 40), "qualification_questions": (15, 300),
 
 
 def validate_patch(patch: dict[str, Any]) -> dict[str, Any]:
+    if OLD_KNOWLEDGE_KEY in patch:
+        # a Settings page opened before the Knowledge base page existed: say so instead of silently dropping it
+        raise SettingsError("The Knowledge base has moved to its own page (Knowledge base in the menu), in sections. "
+                            "Nothing was saved: reload this page and make the change there.")
     clean: dict[str, Any] = {}
     for k, v in patch.items():
         if k not in DEFAULT_AGENT_SETTINGS or v is None:
@@ -67,8 +72,11 @@ def validate_patch(patch: dict[str, Any]) -> dict[str, Any]:
         elif isinstance(default, list):
             if not isinstance(v, list):
                 raise SettingsError(f"{k} must be a list")
-            max_items, max_len = _LIST_LIMITS.get(k, (30, 500))
-            v = [str(x).strip()[:max_len] for x in v if str(x).strip()][:max_items]
+            if k == "team_days":
+                v = _weekdays(v)
+            else:
+                max_items, max_len = _LIST_LIMITS.get(k, (30, 500))
+                v = [str(x).strip()[:max_len] for x in v if str(x).strip()][:max_items]
         else:
             v = str(v)
             if len(v) > _TEXT_LIMITS.get(k, 12000):
@@ -100,10 +108,28 @@ def validate_patch(patch: dict[str, Any]) -> dict[str, Any]:
             raise SettingsError(f"{k} is too long (max 600 characters: it is spoken on the phone)")
         if k in _SPOKEN_LINES and not v.strip():
             raise SettingsError(f"{k} can't be empty: callers would hear silence")
-        if k in ("call_window_start", "call_window_end"):
+        if k in ("call_window_start", "call_window_end", "team_hours_start", "team_hours_end"):
             parts = v.split(":")
             if len(parts) != 2 or not all(p.isdigit() for p in parts) or int(parts[0]) > 23 or int(parts[1]) > 59:
                 raise SettingsError(f"{k} must be HH:MM")
             v = f"{int(parts[0]):02d}:{int(parts[1]):02d}"
         clean[k] = v
+    if clean.get("team_hours_start", "") >= clean.get("team_hours_end", "99:99"):
+        raise SettingsError("The team's working hours must end after they start")
     return clean
+
+
+def _weekdays(value: list) -> list[int]:
+    """The team's working days as weekday numbers (0 = Monday .. 6 = Sunday), sorted, each once; at least one."""
+    days: set[int] = set()
+    for x in value:
+        try:
+            day = int(str(x).strip())
+        except ValueError:
+            raise SettingsError("team_days must be weekday numbers from 0 (Monday) to 6 (Sunday)") from None
+        if not 0 <= day <= 6:
+            raise SettingsError("team_days must be weekday numbers from 0 (Monday) to 6 (Sunday)")
+        days.add(day)
+    if not days:
+        raise SettingsError("Choose at least one working day for the team")
+    return sorted(days)

@@ -1,11 +1,10 @@
 "use client";
 
 import {
-  BookOpen,
   Brain,
+  CalendarClock,
   ClipboardCheck,
   Clock,
-  Flame,
   GraduationCap,
   Hourglass,
   ListChecks,
@@ -14,7 +13,6 @@ import {
   RotateCcw,
   Save,
   ScrollText,
-  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   UserRound,
@@ -32,15 +30,16 @@ import { useEntrance } from "@/hooks/useEntrance";
 import { api, errorMessage, keys } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { pluralize, titleCase } from "@/lib/format";
+import { KNOWLEDGE_KEYS } from "@/lib/knowledge";
 import type { AgentSettings } from "@/lib/types";
 import { AiBrainCard } from "./AiBrainCard";
 import { CallingSection } from "./CallingSection";
-import { CampaignWindowSection, ConversationSection } from "./ConversationSections";
+import { CampaignWindowSection, ConversationSection, TeamHoursSection } from "./ConversationSections";
 import { IdentityVoiceSection } from "./IdentityVoiceSection";
 import { coerce, diffSettings, normalize, validate, type SetField } from "./model";
 import { QuestionsSection } from "./QuestionsSection";
 import { ChangeHistorySection, LearnedRulesSection, ReviewAgentSection } from "./ReviewSections";
-import { CallScriptSection, InterestRulesSection, KnowledgeBaseSection, ObjectionsSection } from "./ScriptSections";
+import { CallScriptSection } from "./ScriptSections";
 import { SectionNav, type NavItem } from "./SectionNav";
 import { SilenceSection } from "./SilenceSection";
 import { ToneSection } from "./ToneSection";
@@ -50,14 +49,12 @@ const NAV: NavItem[] = [
   { id: "tone", label: "Tone & accent", icon: SlidersHorizontal },
   { id: "calling", label: "Calling", icon: PhoneCall },
   { id: "script", label: "Call script", icon: MessageSquare },
-  { id: "knowledge", label: "Knowledge base", icon: BookOpen },
   { id: "qualification", label: "Qualification", icon: ListChecks },
-  { id: "objections", label: "Objections", icon: ShieldCheck },
   { id: "learned-rules", label: "Learned rules", icon: GraduationCap },
-  { id: "interest", label: "Interest rules", icon: Flame },
   { id: "silence", label: "Silence & hang-up", icon: Hourglass },
   { id: "feel", label: "Conversation feel", icon: Sparkles },
   { id: "window", label: "Campaign window", icon: Clock },
+  { id: "team-hours", label: "Team working hours", icon: CalendarClock },
   { id: "review-agent", label: "Review agent", icon: ClipboardCheck },
   { id: "ai-brain", label: "AI brain", icon: Brain },
   { id: "history", label: "Change history", icon: ScrollText },
@@ -166,6 +163,8 @@ export function SettingsView() {
     }
     const normalized = normalize(form);
     const body = diffSettings(normalized, base);
+    // the knowledge base sections are saved on their own page, never from here
+    for (const k of KNOWLEDGE_KEYS) delete body[k];
     if (!Object.keys(body).length) {
       setForm(normalized);
       return null;
@@ -201,7 +200,7 @@ export function SettingsView() {
         return merged as unknown as AgentSettings;
       });
       await mutate(res, { revalidate: false });
-      void mutateGlobal(keys.settingsHistory);
+      void mutateGlobal(keys.isSettingsHistory);
       toast({ tone: "success", title: "Settings saved", description: "They apply from the next call." });
     } catch (err) {
       toast({ tone: "error", title: "Couldn't save settings", description: errorMessage(err) });
@@ -237,7 +236,7 @@ export function SettingsView() {
       setBase(coerce(res));
       setForm(coerce(res));
       await mutate(res, { revalidate: false });
-      void mutateGlobal(keys.settingsHistory);
+      void mutateGlobal(keys.isSettingsHistory);
       setResetOpen(false);
       toast({ tone: "success", title: "Settings reset to defaults", description: "Changed your mind? Undo it under Change history." });
     } catch (err) {
@@ -283,14 +282,12 @@ export function SettingsView() {
               <ToneSection {...sectionProps} />
               <CallingSection {...sectionProps} />
               <CallScriptSection {...sectionProps} />
-              <KnowledgeBaseSection {...sectionProps} />
               <QuestionsSection {...sectionProps} />
-              <ObjectionsSection {...sectionProps} />
               <LearnedRulesSection {...sectionProps} />
-              <InterestRulesSection {...sectionProps} />
               <SilenceSection {...sectionProps} />
               <ConversationSection {...sectionProps} />
               <CampaignWindowSection {...sectionProps} />
+              <TeamHoursSection {...sectionProps} />
               <ReviewAgentSection {...sectionProps} />
             </>
           )}
@@ -360,9 +357,9 @@ export function SettingsView() {
         danger
         busy={resetting}
       >
-        Every setting on this page - calling switches (both back on), greetings, script, knowledge base, learned rules,
-        questions, voice, tone, timings and the review agent - goes back to the default. You can undo it afterwards under
-        Change history.
+        Every setting on this page - calling switches (both back on), greetings, script, learned rules, questions, voice,
+        tone, timings and the review agent - goes back to the default. The Knowledge base page is not affected. You can
+        undo it afterwards under Change history.
       </TypeConfirmDialog>
     </div>
   );

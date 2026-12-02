@@ -70,7 +70,12 @@ export function ColumnChart({
             return (
               <g key={d.label}>
                 {active ? <rect x={cx - slot / 2 + 1} y={M.top} width={slot - 2} height={innerH} fill={THEME.canvas} /> : null}
-                <path d={columnPath(cx - barW / 2, y(d.value), barW, h)} fill={active ? THEME.primary : color} />
+                <path
+                  className="chart-col"
+                  style={{ ["--i" as string]: i }}
+                  d={columnPath(cx - barW / 2, y(d.value), barW, h)}
+                  fill={active ? THEME.primary : color}
+                />
                 {i === maxIdx && d.value > 0 ? (
                   <text x={cx} y={y(d.value) - 6} textAnchor="middle" className="tabular fill-fg text-xs font-semibold">
                     {formatNumber(d.value)}

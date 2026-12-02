@@ -96,7 +96,7 @@ export function ProviderStatus() {
       </button>
 
       {open ? (
-        <div role="dialog" aria-label="Provider status" className="absolute top-[calc(100%+8px)] right-0 z-50 w-[320px] rounded-xl border border-line bg-white p-4 shadow-lg">
+        <div role="dialog" aria-label="Provider status" className="pop-in absolute top-[calc(100%+8px)] right-0 z-50 w-[320px] rounded-xl border border-line bg-white p-4 shadow-lg">
           <p className="font-heading text-sm font-semibold">Providers</p>
           <ul className="mt-3 divide-y divide-line">
             {PROVIDERS.map((p) => {

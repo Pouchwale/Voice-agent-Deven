@@ -246,11 +246,10 @@ def test_the_normal_wait_for_the_first_word_is_short():
     "एक pouch का rate कितना पड़ेगा?", "पाँच हज़ार का total कितना होगा?", "कोई discount मिलेगा क्या?", "इसका भाव क्या चल रहा है?",
     "How much would 5000 pouches cost?", "मुझे rate चाहिए",                                             # price
     "पाँच सौ gram के लिए pouch का size क्या होगा?", "कितने micron का material होगा?", "pouch की लंबाई चौड़ाई कितनी होगी?",
-    "एक किलो के लिए कितना बड़ा pouch चाहिए?", "printing कितने colour तक होती है?",                       # exact specs
-    "आप कब तक दे सकती है", "माल कितने दिनों में आ जाएगा?", "advance कितना देना पड़ेगा?", "क्या आप COD पर देते हो?",  # promises
+    "एक किलो के लिए कितना बड़ा pouch चाहिए?",                                                              # exact specs
+    "advance कितना देना पड़ेगा?", "क्या आप COD पर देते हो?",                                                  # promises
     "आपके पास कितनी machines हैं?", "आपके बड़े clients कौन कौन हैं?", "आपकी company कितने साल पुरानी है?",
-    "क्या आप export भी करते हो?", "आप dubai भेज सकते हो?", "GST bill मिल जाएगा?", "आपके यहाँ कितने लोग काम करते हैं?",
-    "madam मेरे को आपके plant की visit करनी है तो अपना location बता दो",                                   # company facts
+    "आप dubai भेज सकते हो?", "GST bill मिल जाएगा?", "आपके यहाँ कितने लोग काम करते हैं?",                       # company facts
     "मुझे compostable material में child-resistant zipper वाला pouch चाहिए, बन जाएगा?",                   # complex work
 ])
 def test_what_only_a_person_can_commit_to_goes_to_our_expert(said):
@@ -264,6 +263,9 @@ def test_what_only_a_person_can_commit_to_goes_to_our_expert(said):
     "मसालों के लिए कौन सा material अच्छा रहता है?", "custom printing का process क्या होता है?",
     "ये pouch में chips कब तक fresh रहेंगे?", "Why do coffee bags have a valve?",
     "आपका MOQ कितना है?", "sample kit का charge कितना लगता है?", "sample का rate क्या है?", "आपकी company कहाँ पर है?",   # in the knowledge
+    # in the Knowledge base since the head's answers (2026-11-30): colours, the usual delivery time, export, visits
+    "printing कितने colour तक होती है?", "आप कब तक दे सकती है", "माल कितने दिनों में आ जाएगा?", "क्या आप export भी करते हो?",
+    "madam मेरे को आपके plant की visit करनी है तो अपना location बता दो",
 ])
 def test_packaging_questions_she_answers_herself(said):
     assert asks_for_info(said) and not needs_expert(said)
@@ -405,6 +407,9 @@ def test_not_asking_for_a_person(said):
     ("कल दोपहर 1 बजे", True), ("3:00 बजे।", True), ("शाम को चार बजे", True), ("साढ़े तीन बजे", True), ("tomorrow at 11", True),
     ("at 3 pm", True), ("कल", False), ("5000 pieces", False), ("दो हज़ार चाहिए", False), ("500 gram", False),
     ("at 5000 pieces", False), ("5 amount", False),
+    # without "बजे", after a time of day
+    ("call करो कल शाम चार तीस को", True), ("सुबह 10 call करना", True), ("दोपहर दो के बाद", True), ("शाम साढ़े चार", True),
+    ("सुबह दो packet बिकते हैं", False), ("शाम को दो सौ packet बिकते हैं", False), ("कल शाम call करना", False),
 ])
 def test_a_clock_time(said, is_time):
     assert says_a_time(said) is is_time
@@ -491,7 +496,9 @@ def test_a_supplier_they_name_is_not_said_back():
 
 
 def _note(text, *agent, no_calls=None):
+    """The last note, but for THEIR_LINE_NOTE (it goes with nearly every plain statement)."""
     notes = session_mod.CallSession._turn_notes(_Said(*agent), text, None, no_calls, None)
+    notes = [n for n in notes if n != session_mod.THEIR_LINE_NOTE]
     return notes[-1] if notes else None
 
 

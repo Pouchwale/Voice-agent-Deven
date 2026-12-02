@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/Toast";
 import { ApiError, api, errorMessage, keys } from "@/lib/api";
 import { lineDiff } from "@/lib/diff";
 import { formatShortDateTime, pluralize } from "@/lib/format";
+import { isKnowledgeKey } from "@/lib/knowledge";
 import type { ReviewEvidence, ReviewSuggestion } from "@/lib/types";
 import { ValueChange } from "./ValueChange";
 
@@ -24,7 +25,7 @@ export function useRefreshReview() {
       mutate(keys.reviewStatus),
       mutate((key) => typeof key === "string" && (key.startsWith("/api/review/suggestions") || key.startsWith(keys.reviewRuns))),
       mutate(keys.settings),
-      mutate(keys.settingsHistory),
+      mutate(keys.isSettingsHistory),
     ]);
 }
 
@@ -69,7 +70,8 @@ export function SuggestionCard({ s, onOpenRun }: { s: ReviewSuggestion; onOpenRu
         tone: "success",
         title: `Approved: ${s.field_label} updated`,
         description: out.decision_note ? `${out.decision_note}. It applies from the next call.` : "It applies from the next call.",
-        action: { label: "Undo in Change history", href: "/settings#history" },
+        // a Knowledge base section's history is on that page; every other setting's on Settings
+        action: { label: "Undo in Change history", href: isKnowledgeKey(s.field) ? "/knowledge#history" : "/settings#history" },
       });
       await refresh();
     } catch (err) {

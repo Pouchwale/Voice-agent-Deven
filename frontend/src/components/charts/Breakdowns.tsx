@@ -28,8 +28,8 @@ export function HBars({
           </span>
           <span className="flex min-w-0 items-center gap-2">
             <span
-              className="block h-2.5 rounded-r-sm"
-              style={{ width: `${Math.max(1.5, (d.value / max) * 85)}%`, background: color }}
+              className="bar-grow block h-2.5 rounded-r-sm"
+              style={{ width: `${Math.max(1.5, (d.value / max) * 85)}%`, background: color, ["--i" as string]: i }}
               aria-hidden
             />
             <span className="tabular shrink-0 text-[13px] font-medium">{formatNumber(d.value)}</span>
@@ -50,7 +50,7 @@ export function InterestBreakdown({ counts, linkRows = true }: { counts: Record<
   return (
     <div>
       <div
-        className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full"
+        className="bar-grow flex h-3 w-full gap-0.5 overflow-hidden rounded-full"
         role="img"
         aria-label={
           total === 0

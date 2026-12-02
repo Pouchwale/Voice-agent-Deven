@@ -57,7 +57,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         timer = null;
         void mutate((key) => typeof key === "string" && (key.startsWith(keys.reviewRuns) || key.startsWith("/api/review/suggestions")));
         void mutate(keys.settings);
-        void mutate(keys.settingsHistory);
+        void mutate(keys.isSettingsHistory);
       }, 400);
     });
     return () => {

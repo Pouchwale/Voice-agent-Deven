@@ -60,6 +60,7 @@ def list_calls(
     channel: str | None = None, lead_id: int | None = None, campaign_id: int | None = None,
     direction: str | None = None, caller_type: str | None = None, outcome: str | None = None,
     follow_up: str | None = None, from_: str | None = Query(None, alias="from"), to: str | None = None,
+    deletion: bool = False,
     page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200), db: Session = Depends(get_db),
 ):
     q = select(Call).outerjoin(Lead, Lead.id == Call.lead_id)
@@ -93,6 +94,8 @@ def list_calls(
         q = q.where(or_(*(outcome_condition(o) for o in outcomes)))
     if _choices(follow_up, ("pending",), "follow_up"):
         q = q.where(follow_up_pending_condition())
+    if deletion:  # calls where the customer asked us to delete their recording / number (a person decides)
+        q = q.where(func.json_extract(Call.metrics, "$.deletion_request") == 1)
     start, end = parse_day(from_, "from"), parse_day(to, "to")
     if start and end and start > end:
         raise HTTPException(422, "'from' must be on or before 'to'")

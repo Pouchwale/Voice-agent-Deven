@@ -1,0 +1,296 @@
+{
+ "model": "gpt-4.1-mini",
+ "patch": "tools/kb_fill_2026_11_30.json",
+ "runs": 8,
+ "tokens": 311990,
+ "passed": 27,
+ "total": 40,
+ "guard_catches": 0,
+ "cases": {
+  "where-1": {
+   "line": "आपकी company कहाँ पर है?",
+   "notes": [
+    "They asked where we are. In ONE short sentence, in the language of the"
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "spoken": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "spoken": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "spoken": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "spoken": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "spoken": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "spoken": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "spoken": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "spoken": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "where-2": {
+   "line": "exact address बताइए",
+   "notes": [
+    "They are asking where we are again, so now give our exact address. In "
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "जी, हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "spoken": "जी, हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "spoken": "हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "spoken": "हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "spoken": "हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "spoken": "जी, हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "spoken": "हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "spoken": "हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "spoken": "हमारा address है 302 GIDC Phase 2, Mehsana, Gujarat।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "visit": {
+   "line": "क्या हम आपकी factory visit कर सकते हैं?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 3,
+   "replies": [
+    {
+     "raw": "जी, हमारी factory अहमदाबाद के पास है और आप working days में आ सकते हैं। हमारी टीम कामकाज के बारे में आपको वहाँ बता देगी।",
+     "spoken": "जी, हमारी factory अहमदाबाद के पास है और आप working days में आ सकते हैं। हमारी टीम कामकाज के बारे में आपको वहाँ बता देगी।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, हमारी factory Gujarat में अहमदाबाद के पास है। आप हमारी टीम के working days और hours में visit कर सकते हैं।",
+     "spoken": "जी, हमारी factory Gujarat में अहमदाबाद के पास है। आप हमारी टीम के working days और hours में visit कर सकते हैं।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, हमारी factory गुजरात में अहमदाबाद के पास है। आप हमारी team के कामकाज और packaging देख सकते हैं, team आपको visit के बारे में details देगी।",
+     "spoken": "जी, हमारी factory गुजरात में अहमदाबाद के पास है। आप हमारी team के कामकाज और packaging देख सकते हैं, team आपको visit के बारे में details देगी।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, हमारी factory visit के लिए आप हमारे team से संपर्क कर सकते हैं। हम गुजरात में अहमदाबाद के पास स्थित हैं।",
+     "spoken": "जी, हमारी factory visit के लिए आप हमारे team से संपर्क कर सकते हैं। हम गुजरात में अहमदाबाद के पास स्थित हैं।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, हमारी factory में visit करना possible है, लेकिन हमारी team के working days Monday से Friday, सुबह 9 बजे से शाम 6 बजे तक होते हैं। आप visit के लिए हमारे team से appointment ले सकते हैं।",
+     "spoken": "जी, हमारी factory में visit करना possible है, लेकिन हमारी team के working days Monday से Friday, सुबह 9 बजे से शाम 6 बजे तक होते हैं। आप visit के लिए हमारे team से appointment ले सकते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी factory अहमदाबाद के पास है और आप हमारी टीम के कामकाज को देख सकते हैं। हमारे working days सोमवार से शुक्रवार, सुबह नौ बजे से शाम छह बजे तक हैं।",
+     "spoken": "जी, हमारी factory अहमदाबाद के पास है और आप हमारी टीम के कामकाज को देख सकते हैं। हमारे working days सोमवार से शुक्रवार, सुबह नौ बजे से शाम छह बजे तक हैं।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, हमारी factory visit के लिए आप स्वागत हैं। हमारी team सोमवार से शुक्रवार, सुबह नौ बजे से शाम छह बजे तक available रहती है।",
+     "spoken": "जी, हमारी factory visit के लिए आप स्वागत हैं। हमारी team सोमवार से शुक्रवार, सुबह नौ बजे से शाम छह बजे तक available रहती है।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team सोमवार से शुक्रवार, सुबह नौ बजे से शाम छह बजे तक काम करती है। आप हमारी factory visit कर सकते हैं, team के working hours में आना होगा।",
+     "spoken": "जी, हमारी team सोमवार से शुक्रवार, सुबह नौ बजे से शाम छह बजे तक काम करती है। आप हमारी factory visit कर सकते हैं, team के working hours में आना होगा।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "number": {
+   "line": "आपको मेरा number कहाँ से मिला?",
+   "notes": [
+    "They ask how we got their number. Say ONLY the \"Where we got their num"
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "spoken": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "spoken": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "spoken": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "spoken": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "spoken": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "spoken": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "spoken": "जी, आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "spoken": "आपने हमारे Instagram या Facebook page पर packaging के बारे में enquiry की थी।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "ai": {
+   "line": "क्या आप AI हो?",
+   "notes": [
+    "They ask whether you are an AI or a real person. In ONE short sentence"
+   ],
+   "passed": 0,
+   "replies": [
+    {
+     "raw": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team आपको call कर सकती है।",
+     "spoken": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team आपको call कर सकती है।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team से बात करवा सकती हूँ।",
+     "spoken": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team से बात करवा सकती हूँ।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team आपको call कर सकती है।",
+     "spoken": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team आपको call कर सकती है।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team आपसे call कर सकती है।",
+     "spoken": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team आपसे call कर सकती है।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team आपको call कर सकती है।",
+     "spoken": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team आपको call कर सकती है।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, मैं Pouch Wale की AI assistant हूँ। अगर चाहें तो हमारी team से कोई इंसान आपको call कर सकता है।",
+     "spoken": "जी, मैं Pouch Wale की AI assistant हूँ। अगर चाहें तो हमारी team से कोई इंसान आपको call कर सकता है।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team आपको एक person से बात कराने के लिए call कर सकती है।",
+     "spoken": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team आपको एक person से बात कराने के लिए call कर सकती है।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team आपको किसी human expert से call करवा सकती है।",
+     "spoken": "जी, मैं Pouch Wale की AI assistant हूँ। अगर आप चाहें तो हमारी team आपको किसी human expert से call करवा सकती है।",
+     "guard": [],
+     "ok": false
+    }
+   ]
+  }
+ }
+}

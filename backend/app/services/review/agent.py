@@ -36,13 +36,17 @@ from ...models import (AgentSettings, Call, Lead, ReviewCallReport, ReviewRun, R
 from ...schemas import iso
 from .. import agent_config
 from ..events import bus, spawn
+from ..knowledge import KB_KEYS, heer_text, render_business_knowledge, sample_kit_text
 from ..llm import client
 from ..prompts import static_system_prompt
 from ..repo import run_db
 from ..settings_rules import SettingsError, validate_patch
+from ..reply_guard import guard_sentence
+from ..shipping_price import kit_shipping_amount
 from .evidence import build_evidence, norm_text, quote_in_turn
-from .prompts import (FIELD_RULES, ISSUE_CATEGORIES, LOSS_CAUSES, OUTCOMES, TECHNICAL_CATEGORIES, TECHNICAL_HINT,
-                      TOO_LONG_MIN_WORDS, batch_messages, call_review_messages)
+from .prompts import (CORE_RULES_CAP, CUSTOMER_TURN_CATEGORIES, DEAL_STAGES, FIELD_RULES, INTERESTS, ISSUE_CATEGORIES,
+                      KNOWLEDGE_CAP, LOSS_CAUSES, NEXT_STEP_FIT, OUTCOMES, RULE_CATEGORIES, TECHNICAL_CATEGORIES,
+                      TECHNICAL_HINT, TOO_LONG_MIN_WORDS, batch_messages, call_review_messages)
 
 log = logging.getLogger("review")
 settings = get_settings()
@@ -60,8 +64,11 @@ PROVING_FACTS: dict[str, set[str]] = {
     "many_questions": {"many_questions"},
     "slow_reply": {"slow_reply"},
     "talked_over": {"talked_over"},
-    "repeated_question": {"repeated_question"},
+    "repeated_question": {"repeated_question", "asked_known"},
+    "repeated_handover": {"repeated_handover"},
 }
+# These compare words (listening.py): they back a finding of the call's own review, but alone they prove nothing.
+WORD_FACTS = {"asked_known", "repeated_handover"}
 # Sections of the agent's prompt that settings hold (sent to the batch review as editable fields instead)
 FIELD_SECTIONS = ("# Goal of this call", "# Qualification questions", "# Objection handling", "# Business knowledge",
                   "# Learned rules")
@@ -196,7 +203,7 @@ def _load_packs(call_ids: list[int]) -> list[dict[str, Any]]:
             call = {"uuid": c.uuid, "direction": c.direction, "duration_sec": c.duration_sec,
                     "end_reason": c.end_reason, "interest": c.interest, "rating": c.rating,
                     "sentiment": c.sentiment, "qualified": c.qualified, "summary": c.summary,
-                    "objections": c.objections, "metrics": c.metrics}
+                    "objections": c.objections, "metrics": c.metrics, "qualification": c.qualification}
             recording = settings.recordings_dir.parent / c.recording_path if c.recording_path else None
             pack = build_evidence(call, turns, recording)
             out.append({"call_id": c.id, "uuid": c.uuid, "created_at": iso(c.created_at),
@@ -258,20 +265,21 @@ def _reaction_turns(turn: str, pack: dict[str, Any]) -> set[str]:
 
 
 def _earlier_turn(value: Any, turn: str, category: str, pack: dict[str, Any]) -> str | None:
-    """A valid "earlier" reference: a turn before this one. For an ignored question it must be the customer's
-    turn with the question, at most 2 agent replies back."""
+    """A valid "earlier" reference: a turn before this one. For an ignored question (or a missed buying signal, or
+    something she didn't take in) it must be the customer's turn with it, at most 2 agent replies back."""
     ids = [t["id"] for t in pack["turns"]]
     e = str(value or "").strip().upper()
     if e not in ids or ids.index(e) >= ids.index(turn):
         return None
-    if category == "ignored_question":
+    if category in CUSTOMER_TURN_CATEGORIES:
         between = pack["turns"][ids.index(e) + 1:ids.index(turn) + 1]
         if pack["turns"][ids.index(e)]["role"] != "customer" or sum(t["role"] == "agent" for t in between) > 2:
             return None
     return e
 
 
-def _not_measured(category: str, turn: str, pack: dict[str, Any], earlier: str | None) -> str | None:
+def _not_measured(category: str, turn: str, pack: dict[str, Any], earlier: str | None,
+                  earlier_quote: str = "") -> str | None:
     """Why a measurable mistake is NOT backed by the measurement at this agent turn (None: backed, or the
     category isn't measurable and rests on its quote)."""
     t = _agent_turns(pack)[turn]
@@ -284,20 +292,48 @@ def _not_measured(category: str, turn: str, pack: dict[str, Any], earlier: str |
         return "no slow reply was measured there"
     if category == "talked_over" and "talked_over" not in kinds:
         return "no talking over the customer was measured there"
-    if category == "repeated_question" and "repeated_question" not in kinds and not earlier:
+    if category == "repeated_question" and not kinds & PROVING_FACTS["repeated_question"] and not earlier:
         return "no earlier turn shows it was already asked or answered"
+    if category == "repeated_handover" and "repeated_handover" not in kinds:
+        return "it wasn't measured as her third hand-over or later"
+    if category == "missed_meaning" and not (earlier and earlier_quote):
+        return "the customer's words she missed aren't quoted"
     if category == "ignored_question" and not earlier:
         return "the customer's question isn't cited"
+    if category == "missed_signal" and not earlier:
+        return "the customer's buying signal isn't cited"
+    if category == "missed_question":
+        ids = [x["id"] for x in pack["turns"]]
+        if not any(x["role"] == "customer" for x in pack["turns"][ids.index(turn) + 1:]):
+            return "the customer didn't speak again after that turn, so there was no chance to ask"
     return None
 
 
-def validate_call_review(raw: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
+def _better(value: Any, category: str, kit_amount: int | None) -> tuple[str | None, str | None]:
+    """The line a good salesperson would have said, and why it was left out (None: it is fine, or there is none).
+    Our reply guard reads it like her own lines: no price, discount, confirmed order or exact colour match."""
+    line = _clip(value, 300)
+    if not line or category in TECHNICAL_CATEGORIES or line.lower() in ("null", "none"):
+        return None, None
+    for sentence in re.split(r"(?<=[।.!?？])\s+", line):
+        _, kind = guard_sentence(sentence, kit_amount=kit_amount)
+        if kind is not None:
+            return None, f"our reply guard stops it ({kind})"
+    return line, None
+
+
+def validate_call_review(raw: dict[str, Any], pack: dict[str, Any], told: str | None = None,
+                         scoring: str | None = None, kit_amount: int | None = None) -> dict[str, Any]:
     """Keep only what the evidence proves. Returns the cleaned verdict with a `proof` note.
 
     An issue stays only when (1) its quote really is in the cited agent turn (or measured facts about that turn
     back it), (2) a measurable category is backed by its measurement (a "too long" reply has the words, "many
-    questions" has the question marks, a slow reply was measured...), and (3) a repeated or ignored question
-    points to the earlier turn. Cited facts must be about that moment of the call."""
+    questions" has the question marks, a slow reply was measured...), (3) a repeated or ignored question (or a
+    missed buying signal) points to the earlier turn, and something she didn't take in also quotes the customer's
+    words there, and (4) with `told` (everything the agent was told on that
+    call), a mistake judged against our facts or rules copies the exact words it breaks, or, for wrong_info, says the
+    fact isn't there at all. Cited facts must be about that moment of the call. With `scoring` (the lead-scoring
+    rules), the score check must quote the rule that decides it; knowledge gaps must quote the customer."""
     fact_turn = {f["id"]: f.get("turn") for f in pack["facts"]}
     texts = {t["id"]: t["text"] for t in pack["turns"]}
     agents = _agent_turns(pack)
@@ -321,10 +357,24 @@ def validate_call_review(raw: dict[str, Any], pack: dict[str, Any]) -> dict[str,
             dropped.append(f"{category} at {cited_turn or '?'} (quote not found in the call)")
             continue
         earlier = _earlier_turn(it.get("earlier"), turn, category, pack)
-        why_not = _not_measured(category, turn, pack, earlier)
+        earlier_quote = _clip(it.get("earlier_quote"), 200)
+        if not earlier or not quote_in_turn(earlier_quote, texts[earlier]):
+            earlier_quote = ""
+        why_not = _not_measured(category, turn, pack, earlier, earlier_quote)
         if why_not:
             dropped.append(f"{category} at {turn} ({why_not})")
             continue
+        kb_quote = _clip(it.get("kb_quote"), 300)
+        not_in_kb = it.get("not_in_kb") is True and category == "wrong_info"
+        if told is not None and category in RULE_CATEGORIES:
+            if kb_quote and quote_in_turn(kb_quote, told):
+                not_in_kb = False
+            elif not_in_kb:
+                kb_quote = ""  # an invented fact: there are no words of ours to quote
+            else:
+                dropped.append(f"{category} at {turn} (the fact or rule it breaks isn't quoted from what the agent "
+                               "was told)")
+                continue
         if any(i["category"] == category and i["turn"] == turn for i in issues):
             continue  # the same finding twice
         near = _reaction_turns(turn, pack)
@@ -337,9 +387,18 @@ def validate_call_review(raw: dict[str, Any], pack: dict[str, Any]) -> dict[str,
                 "severity": _severity(it.get("severity")), "why": _clip(it.get("why"), 300)}
         if earlier:
             item["earlier"] = earlier
-            item["earlier_text"] = _clip(texts.get(earlier), 200)
+            item["earlier_text"] = earlier_quote or _clip(texts.get(earlier), 200)
+        item["better"], unsafe = _better(it.get("better"), category, kit_amount)
+        if unsafe:
+            dropped.append(f"the suggested line at {turn} ({unsafe})")
+        if category in RULE_CATEGORIES and (kb_quote or not_in_kb):
+            item["kb_quote"] = kb_quote or None
+            item["not_in_kb"] = not_in_kb
         issues.append(item)
     issues.sort(key=lambda i: -i["severity"])
+
+    score_check = _score_check(raw.get("score_check"), pack, scoring, dropped)
+    gaps = _knowledge_gaps(raw.get("knowledge_gaps"), pack, dropped)
 
     strengths = []
     for it in raw.get("strengths") or []:
@@ -384,11 +443,52 @@ def validate_call_review(raw: dict[str, Any], pack: dict[str, Any]) -> dict[str,
         "loss_cause": cause if intent_lost else None,
         "customer_side_reason": _clip(raw.get("customer_side_reason"), 300) or None if cause == "customer_side"
         else None,
+        "deal_stage": raw.get("deal_stage") if raw.get("deal_stage") in DEAL_STAGES else None,
+        "next_step_fit": raw.get("next_step_fit") if raw.get("next_step_fit") in NEXT_STEP_FIT else None,
         "verdict": _clip(raw.get("verdict"), 900),
         "issues": issues[:6],
         "strengths": strengths[:3],
+        "score_check": score_check,
+        "knowledge_gaps": gaps,
         "proof": {"removed": dropped},
     }
+
+
+def _score_check(raw: Any, pack: dict[str, Any], scoring: str | None, dropped: list[str]) -> dict[str, Any] | None:
+    """What our lead-scoring rules give for this call, next to what the after-call analysis scored. Kept only when the
+    reviewer quotes the rule that decides it (checked against the rules the call was scored with)."""
+    if not isinstance(raw, dict) or scoring is None:
+        return None
+    expected = str(raw.get("expected") or "").strip().lower()
+    rule = _clip(raw.get("rule"), 300)
+    if expected not in INTERESTS or not rule or not quote_in_turn(rule, scoring):
+        dropped.append("the lead-score check (it doesn't quote the lead-scoring rule that decides it)")
+        return None
+    scored = str(((pack.get("call") or {}).get("outcome") or {}).get("interest") or "unknown")
+    return {"expected": expected, "scored": scored, "rule": rule, "why": _clip(raw.get("why"), 300),
+            "agrees": expected == "unknown" or expected == scored}
+
+
+def _knowledge_gaps(raw: Any, pack: dict[str, Any], dropped: list[str]) -> list[dict[str, Any]]:
+    """Customer questions the agent couldn't answer because the Knowledge base lacks the fact: each one quotes the
+    customer's own words, found in a customer turn of this call."""
+    customers = {t["id"]: t for t in pack["turns"] if t["role"] == "customer"}
+    out: list[dict[str, Any]] = []
+    for g in raw if isinstance(raw, list) else []:
+        if not isinstance(g, dict):
+            continue
+        topic, quote = _clip(g.get("topic"), 120), _clip(g.get("quote"), 200)
+        if not topic or not quote:
+            continue
+        tid = str(g.get("turn") or "").strip().upper()
+        found = tid if tid in customers and quote_in_turn(quote, customers[tid]["text"]) else next(
+            (i for i, t in customers.items() if quote_in_turn(quote, t["text"])), None)
+        if found is None:
+            dropped.append(f"knowledge gap \"{topic}\" (the customer's words aren't in the call)")
+            continue
+        if all(x["topic"].lower() != topic.lower() for x in out):
+            out.append({"turn": found, "at": customers[found]["at"], "quote": quote, "topic": topic})
+    return out[:5]
 
 
 def batch_stats(items: list[dict[str, Any]]) -> dict[str, Any]:
@@ -404,6 +504,13 @@ def batch_stats(items: list[dict[str, Any]]) -> dict[str, Any]:
     outcomes: dict[str, int] = {}
     for ev in evals:
         outcomes[ev["outcome"]] = outcomes.get(ev["outcome"], 0) + 1
+    stages: dict[str, int] = {}
+    fits: dict[str, int] = {}
+    for ev in evals:
+        if ev.get("deal_stage"):
+            stages[ev["deal_stage"]] = stages.get(ev["deal_stage"], 0) + 1
+        if ev.get("next_step_fit"):
+            fits[ev["next_step_fit"]] = fits.get(ev["next_step_fit"], 0) + 1
 
     def avg(values: list[float]) -> float | None:
         return round(sum(values) / len(values), 1) if values else None
@@ -411,6 +518,15 @@ def batch_stats(items: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "calls": n,
         "outcomes": outcomes,
+        "deal_stages": stages,          # how far the calls took the leads (conversion, not only lost interest)
+        "next_step_fit": fits,          # whether the next step offered matched our rules
+        "score_disagreements": sum(1 for ev in evals if (ev.get("score_check") or {}).get("agrees") is False),
+        "guard_catches": sum(len([g for g in it["pack"]["call"].get("guard") or [] if g.get("kind") != "kept_asking"])
+                             for it in items),
+        # how well she listened (listening.py), in how many calls
+        **{name: sum(1 for it in items if any(f["type"] == kind for f in it["pack"]["facts"]))
+           for name, kind in (("asked_known_calls", "asked_known"), ("handed_over_3_times_calls", "repeated_handover"),
+                              ("kept_asking_calls", "kept_asking"))},
         "lost_because_of_agent": sum(1 for ev in evals if ev["loss_cause"] == "agent"),
         "lost_customer_side": sum(1 for ev in evals if ev["loss_cause"] == "customer_side"),
         "lost_unclear_or_technical": sum(1 for ev in evals if ev["loss_cause"] in ("unclear", "technical")),
@@ -466,7 +582,7 @@ def _finding_at(c: dict[str, Any], turn: str, category: str) -> str | None:
         if i.get("turn") == turn and i.get("category") == category:
             return i.get("why") or category
     for f in c["pack"]["facts"]:
-        if f.get("turn") == turn and f["type"] in PROVING_FACTS.get(category, ()):
+        if f.get("turn") == turn and f["type"] in PROVING_FACTS.get(category, set()) - WORD_FACTS:
             return f["text"]
     return None
 
@@ -636,16 +752,39 @@ def _context(cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, 
     return decisions, recent
 
 
-def _core_rules(cfg: dict[str, Any]) -> str:
+def _core_rules(cfg: dict[str, Any], direction: str = "outbound") -> str:
     """The agent's built-in instructions that no setting holds (how it talks, listens, ends calls), so the batch
     review doesn't suggest rules the agent already has. Sections held by settings are sent as fields instead."""
     try:
-        text = static_system_prompt(cfg, "outbound", "outbound")
+        text = static_system_prompt(cfg, direction, None if direction == "inbound" else "outbound")
     except Exception:  # noqa: BLE001  (never let this block a review)
         log.exception("couldn't build the core rules for the review")
         return ""
     parts = re.split(r"(?m)^(?=# )", text)
-    return "\n".join(p.strip() for p in parts if p.startswith("# ") and not p.startswith(FIELD_SECTIONS))[:9000]
+    return "\n".join(p.strip() for p in parts if p.startswith("# ") and not p.startswith(FIELD_SECTIONS)
+                     )[:CORE_RULES_CAP]
+
+
+def agent_brief(cfg: dict[str, Any], direction: str = "outbound") -> str:
+    """Everything the voice agent was told on a call of this direction, for the call judge: the Knowledge base
+    (with the exact-address line she gets only on a second ask), the objection answers, the call flow, the
+    qualification questions, the team's learned rules, the lead-scoring rules and her built-in rules. The judge checks
+    her words against it, and the code checks the judge's quotes against it (validate_call_review)."""
+    flow = cfg.get("inbound_purpose") if direction == "inbound" else cfg.get("call_purpose")
+    questions = "\n".join(f"{i}. {q}" for i, q in enumerate(cfg.get("qualification_questions") or [], start=1))
+    parts = [
+        ("Business knowledge (the facts the agent may tell customers)",
+         render_business_knowledge(cfg, for_agent=False)[:KNOWLEDGE_CAP]),
+        ("Objection answers", str(cfg.get("objection_handling") or "")),
+        (f"Call flow ({'inbound: they called us' if direction == 'inbound' else 'outbound: we called them'})",
+         str(flow or "")),
+        ("Qualification questions (asked one at a time, in this order, skipping what is known)", questions),
+        ("Learned rules (approved by the team)", str(cfg.get("learned_rules") or "")),
+        ("Lead-scoring rules (used after the call to score the lead hot / warm / cold)",
+         str(cfg.get("interest_rules") or "")),
+        ("Built-in rules of the agent", _core_rules(cfg, direction)),
+    ]
+    return "\n\n".join(f"## {title}\n{text.strip()}" for title, text in parts if text and text.strip())
 
 
 def _store_call_report(run_id: int, call_id: int, pack: dict[str, Any], evaluation: dict[str, Any]) -> None:
@@ -680,6 +819,13 @@ def _finish(run_id: int, report: dict[str, Any] | None, suggestions: list[dict[s
         db.commit()
 
 
+def editable_fields(cfg: dict[str, Any]) -> dict[str, Any]:
+    """The settings the batch reviewer may suggest changes to, with their current values. A Knowledge base section
+    that gives Heer nothing (empty, or only names of products) is left out: only rewording (edit) is allowed there,
+    and there is nothing to reword."""
+    return {f: cfg.get(f) for f in FIELD_RULES if not (f in KB_KEYS and not heer_text(cfg, f))}
+
+
 async def _execute(run_id: int, call_ids: list[int], cfg: dict[str, Any], model: str) -> None:
     tokens = 0
     try:
@@ -688,17 +834,28 @@ async def _execute(run_id: int, call_ids: list[int], cfg: dict[str, Any], model:
             raise ReviewError("The calls to review were deleted.")
         rubric = str(cfg.get("review_rubric") or DEFAULT_AGENT_SETTINGS["review_rubric"])
         company = str(cfg.get("company_name") or "our company")
-        knowledge = str(cfg.get("knowledge_base") or "")
         sem = asyncio.Semaphore(CALL_CONCURRENCY)
         done = 0
+        # Each call is judged against what the agent was told on THAT call: the settings as they were at the call's
+        # settings revision (a call made before a Knowledge base change is not judged by facts it never had).
+        briefs: dict[tuple[Any, str], tuple[str, str, int | None]] = {}
+
+        async def told_for(item: dict[str, Any]) -> tuple[str, str, int | None]:
+            rev = item["pack"]["call"].get("settings_version")
+            key = (rev, item["direction"] or "outbound")
+            if key not in briefs:
+                at = await run_db(agent_config.settings_at, rev) if rev is not None else cfg
+                briefs[key] = (agent_brief(at, key[1]), str(at.get("interest_rules") or ""),
+                               kit_shipping_amount(sample_kit_text(at)))
+            return briefs[key]
 
         async def review_one(item: dict[str, Any]) -> None:
             nonlocal tokens, done
+            told, scoring, kit_amount = await told_for(item)
             async with sem:
-                raw, used = await _ask_json(model, call_review_messages(rubric, company, knowledge, item["pack"]),
-                                            2500)
+                raw, used = await _ask_json(model, call_review_messages(rubric, company, told, item["pack"]), 4000)
             tokens += used
-            item["evaluation"] = validate_call_review(raw, item["pack"])
+            item["evaluation"] = validate_call_review(raw, item["pack"], told, scoring, kit_amount)
             await run_db(_store_call_report, run_id, item["call_id"], item["pack"], item["evaluation"])
             done += 1
             await run_db(_set_stage, run_id, f"Reviewed {done} of {len(items)} calls")
@@ -720,13 +877,14 @@ async def _execute(run_id: int, call_ids: list[int], cfg: dict[str, Any], model:
             compact.append({"id": cid, "direction": it["direction"], "length": it["pack"]["call"]["length"],
                             "ended": it["pack"]["call"]["ended"], "settings_version":
                             it["pack"]["call"].get("settings_version"),
-                            **{k: ev[k] for k in ("outcome", "customer_intent", "engagement", "intent_lost", "lost_at",
-                                                  "loss_cause", "customer_side_reason", "verdict", "issues",
-                                                  "strengths")}})
+                            **{k: ev.get(k) for k in ("outcome", "customer_intent", "engagement", "intent_lost",
+                                                      "lost_at", "loss_cause", "customer_side_reason", "deal_stage",
+                                                      "next_step_fit", "verdict", "issues", "strengths",
+                                                      "score_check")}})
         stats = batch_stats(reviewed)
         min_evidence = max(1, min(len(reviewed), int(cfg.get("review_min_evidence") or 2)))
         decisions, recent = await run_db(_context, cfg)
-        fields = {f: cfg.get(f) for f in FIELD_RULES}
+        fields = editable_fields(cfg)
         raw, used = await _ask_json(model, batch_messages(rubric, company, min_evidence, compact, stats, fields,
                                                           decisions, recent, _core_rules(cfg)), 4000)
         tokens += used
@@ -736,6 +894,7 @@ async def _execute(run_id: int, call_ids: list[int], cfg: dict[str, Any], model:
         report["min_evidence"] = min_evidence
         report["calls"] = [{"id": cid, "call_uuid": it["uuid"], "lead": it["lead"], "call_at": it["created_at"],
                             "direction": it["direction"]} for cid, it in calls.items()]
+        _add_score_and_gap_lists(report, calls)
         if failures:
             report["proof"]["removed"].append(f"{len(failures)} call(s) couldn't be reviewed: {failures[0]}")
         await run_db(_finish, run_id, report, suggestions, tokens, None)
@@ -748,6 +907,32 @@ async def _execute(run_id: int, call_ids: list[int], cfg: dict[str, Any], model:
             message += " (check Settings > Review agent > Model)"
         await run_db(_finish, run_id, None, [], tokens, message)
     await publish()
+
+
+def _add_score_and_gap_lists(report: dict[str, Any], calls: dict[str, dict[str, Any]]) -> None:
+    """For the team, gathered by code from the calls' proven checks (no AI here): calls whose after-call score
+    disagrees with our lead-scoring rules (the review agent never edits those rules: the team decides), and the facts
+    customers asked for that the Knowledge base doesn't have (the next round of data to collect)."""
+    mismatches, gaps = [], []
+    for cid, it in calls.items():
+        ev = it.get("evaluation") or {}
+        sc = ev.get("score_check")
+        if sc and not sc.get("agrees"):
+            mismatches.append({"call": cid, "call_uuid": it["uuid"], "lead": it["lead"], "scored": sc["scored"],
+                               "expected": sc["expected"], "rule": sc["rule"], "why": sc.get("why") or ""})
+        for g in ev.get("knowledge_gaps") or []:
+            gaps.append({"call": cid, "call_uuid": it["uuid"], "lead": it["lead"], "topic": g["topic"],
+                         "quote": g["quote"], "at": g.get("at")})
+    report["score_mismatches"] = mismatches
+    report["knowledge_gaps"] = gaps[:30]
+    notes = report.setdefault("team_notes", [])
+    if mismatches:
+        notes.insert(0, f"The after-call lead score disagreed with our lead-scoring rules on {len(mismatches)} of "
+                        f"{len(calls)} calls (listed below). Check the rules in Knowledge base -> Lead scoring.")
+    if gaps:
+        topics = sorted({g["topic"] for g in gaps}, key=str.lower)
+        notes.insert(0, f"Customers asked for facts the Knowledge base doesn't have: {', '.join(topics[:8])}"
+                        f"{' and more' if len(topics) > 8 else ''}. Add them on the Knowledge base page.")
 
 
 def auto_paused_until() -> datetime | None:
@@ -783,9 +968,24 @@ async def maybe_auto_run() -> None:
 
 def recover_on_startup() -> int:
     """Reviews still 'running' from a previous process can't finish: mark them failed."""
+    retire_removed_field_suggestions()
     with SessionLocal() as db:
         n = db.execute(update(ReviewRun).where(ReviewRun.status == "running")
                        .values(status="failed", stage="Failed", finished_at=utcnow(), error=INTERRUPTED))
+        db.commit()
+        return int(n.rowcount or 0)
+
+
+def retire_removed_field_suggestions() -> int:
+    """A waiting suggestion for a setting the review agent may no longer change (the single knowledge box, split into
+    the Knowledge base page's sections on 2026-11-29) could never be approved: it is marked replaced instead of
+    sitting in the Call review list forever."""
+    with SessionLocal() as db:
+        n = db.execute(update(ReviewSuggestion).where(ReviewSuggestion.status == "pending",
+                                                      ReviewSuggestion.field.not_in(tuple(FIELD_RULES)))
+                       .values(status="superseded", decided_at=utcnow(),
+                               decision_note="That setting no longer exists: the Knowledge base was split into "
+                                             "sections on its own page."))
         db.commit()
         return int(n.rowcount or 0)
 

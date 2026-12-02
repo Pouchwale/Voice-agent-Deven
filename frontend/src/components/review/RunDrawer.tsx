@@ -12,6 +12,7 @@ import { keys } from "@/lib/api";
 import { formatDuration, formatShortDateTime, pluralize } from "@/lib/format";
 import type { ReviewCall, ReviewRunDetail, ReviewStats } from "@/lib/types";
 import { CAUSE_LABEL, categoryLabel, OUTCOME_LABEL, SEVERITY_LABEL, SUGGESTION_STATUS_LABEL } from "./labels";
+import { BetterLine, DealChips, earlierLabel, KbQuote, KnowledgeGaps, ScoreCheck } from "./ReviewExtras";
 import { EvidenceList } from "./SuggestionCard";
 import { ValueChange } from "./ValueChange";
 
@@ -143,6 +144,46 @@ function RunBody({ run }: { run: ReviewRunDetail }) {
         </Block>
       ) : null}
 
+      {report.score_mismatches?.length ? (
+        <Block title="Lead score vs our lead-scoring rules">
+          <ul className="space-y-2 text-[13px]">
+            {report.score_mismatches.map((m, i) => (
+              <li key={i} className="text-mixed">
+                <Link href={`/calls/${encodeURIComponent(m.call_uuid)}`} className="font-medium text-primary hover:underline">
+                  {m.lead}
+                </Link>
+                : scored {m.scored}, our rules give {m.expected}.{" "}
+                <span className="text-subtle-fg">
+                  Rule: “{m.rule}”{m.why ? ` ${m.why}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Block>
+      ) : null}
+
+      {report.knowledge_gaps?.length ? (
+        <Block title="Facts customers asked for that our knowledge base doesn't have">
+          <ul className="space-y-1.5 text-[13px]">
+            {report.knowledge_gaps.map((g, i) => (
+              <li key={i} className="text-mixed">
+                <span className="font-medium">{g.topic}</span>{" "}
+                <span className="text-subtle-fg">
+                  ({g.lead}: “{g.quote}”)
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[12px] text-muted">
+            Add these on the{" "}
+            <Link href="/knowledge" className="font-medium text-primary hover:underline">
+              Knowledge base
+            </Link>{" "}
+            page; until then Heer passes these questions to our team.
+          </p>
+        </Block>
+      ) : null}
+
       {report.impact_of_recent_changes ? (
         <Block title="Effect of recent settings changes">
           <p className="text-mixed text-[13px]">{report.impact_of_recent_changes}</p>
@@ -200,6 +241,26 @@ function StatsGrid({ stats }: { stats: ReviewStats }) {
     { label: "Wait for an answer (avg)", value: stats.avg_reply_gap_s == null ? "—" : `${stats.avg_reply_gap_s} s` },
     { label: "Agent's share of talking", value: stats.avg_agent_talk_share == null ? "—" : `${Math.round(stats.avg_agent_talk_share * 100)}%` },
   ];
+  // reviews since 2026-11-30: toward an order, not only where interest was lost
+  if (stats.next_step_fit) {
+    tiles.push({ label: "Right next step offered", value: `${stats.next_step_fit.right ?? 0} of ${stats.calls}` });
+    tiles.push({ label: "Qualified or next step agreed", value: String((stats.deal_stages?.qualified ?? 0) + (stats.deal_stages?.next_step_agreed ?? 0)) });
+  }
+  if (stats.score_disagreements != null) {
+    tiles.push({ label: "Lead score disagreed with our rules", value: String(stats.score_disagreements) });
+  }
+  // reviews since 2026-12-01: how well she listened
+  if (stats.asked_known_calls != null) {
+    tiles.push({ label: "Calls where she asked for something already said", value: `${stats.asked_known_calls} of ${stats.calls}` });
+    tiles.push({
+      label: "Calls with 3 or more hand-overs to our expert or team",
+      value: `${stats.handed_over_3_times_calls ?? 0} of ${stats.calls}`,
+    });
+    tiles.push({ label: "Calls where the customer asked for the same thing 3 times", value: `${stats.kept_asking_calls ?? 0} of ${stats.calls}` });
+  }
+  if (stats.guard_catches) {
+    tiles.push({ label: "Lines changed or stopped before she said them", value: String(stats.guard_catches) });
+  }
   return (
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       {tiles.map((t) => (
@@ -228,12 +289,14 @@ function CallVerdict({ call }: { call: ReviewCall }) {
               {CAUSE_LABEL[ev.loss_cause]}
             </Chip>
           ) : null}
+          <DealChips ev={ev} />
         </div>
         <span className="text-[12px] text-muted">
           {call.direction === "inbound" ? "Inbound" : "Outbound"} · {formatDuration(call.duration_sec)} · {formatShortDateTime(call.call_at)}
         </span>
       </div>
       {ev.verdict ? <p className="text-mixed mt-2 text-[13px]">{ev.verdict}</p> : null}
+      <ScoreCheck ev={ev} />
       {ev.intent_lost && ev.lost_at ? (
         <p className="mt-1 text-[12px] text-subtle-fg">
           Customer lost at {ev.lost_at} ({ev.lost_at_time})
@@ -278,14 +341,16 @@ function CallVerdict({ call }: { call: ReviewCall }) {
               ) : null}
               {i.earlier && i.earlier_text ? (
                 <p className="text-mixed mt-1 text-[12px] text-subtle-fg">
-                  {i.category === "ignored_question" ? "The customer had asked" : "Already asked or answered"} at {i.earlier}: “
-                  {i.earlier_text}”
+                  {earlierLabel(i.category)} at {i.earlier}: “{i.earlier_text}”
                 </p>
               ) : null}
+              <KbQuote issue={i} />
               {i.why ? <p className="text-mixed mt-1 text-subtle-fg">{i.why}</p> : null}
+              <BetterLine issue={i} />
               {i.customer_reaction ? <p className="text-mixed mt-1 text-[12px] text-muted">Customer: {i.customer_reaction}</p> : null}
             </div>
           ))}
+          <KnowledgeGaps ev={ev} />
           {ev.strengths.length ? (
             <div className="text-[13px]">
               <p className="font-semibold">What worked</p>

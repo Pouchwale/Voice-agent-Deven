@@ -237,8 +237,12 @@ function DecisionsCard({ onOpenRun }: { onOpenRun: (id: number) => void }) {
             Approved changes can be undone under{" "}
             <Link href="/settings#history" className="font-medium text-primary hover:underline">
               Settings → Change history
+            </Link>{" "}
+            (Knowledge base sections:{" "}
+            <Link href="/knowledge#history" className="font-medium text-primary hover:underline">
+              Knowledge base → Change history
             </Link>
-            .
+            ).
           </>
         }
       />

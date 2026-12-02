@@ -12,6 +12,7 @@ import copy
 from app.defaults import DEFAULT_AGENT_SETTINGS, LEGACY_DEFAULTS
 from app.defaults_legacy import V6_TEXTS
 from app.services.agent_config import upgrade_saved
+from app.services.knowledge import NEW_KB_KEYS
 from app.services.prompts import NO_CALLS_NOTE, asked_no_calls, static_system_prompt
 
 from .fakes import FakeSTT, ScriptedLLM
@@ -56,17 +57,24 @@ def test_prompt_says_the_team_sends_and_no_more_call_backs():
         assert "NO MORE CALLS" in sp
         # the prompt no longer teaches "I'll send" as an example of good Hindi
         assert "मैं भेज दूँगी" not in sp and "भेज देती हूँ" not in sp and "इसी number पर भेज देंगे" not in sp
-    kb = DEFAULT_AGENT_SETTINGS["knowledge_base"]
+    kb = DEFAULT_AGENT_SETTINGS["kb_sample_kit"]  # the Knowledge base's Sample kit section
     assert "pays only ₹199 shipping" in kb and 'always say it as "one ninety nine rupees"' in kb
     assert "our team will send them on WhatsApp" in DEFAULT_AGENT_SETTINGS["objection_handling"]
 
 
+def _version7_row(**texts) -> dict:
+    """A row as the backend of version 7 saved it: every setting of the time, with the single knowledge box."""
+    row = {k: copy.deepcopy(v) for k, v in DEFAULT_AGENT_SETTINGS.items() if k not in NEW_KB_KEYS}
+    return {**row, "_version": 7, **copy.deepcopy(texts)}
+
+
 def test_untouched_knowledge_base_upgrades_and_a_customised_one_stays():
-    row = {**copy.deepcopy(DEFAULT_AGENT_SETTINGS), "_version": 7, **copy.deepcopy(V6_TEXTS)}
+    row = _version7_row(**V6_TEXTS)
     assert upgrade_saved(row) is True
-    assert row["knowledge_base"] == DEFAULT_AGENT_SETTINGS["knowledge_base"]
+    # the single box of version 6-7 becomes today's Knowledge base sections
+    assert "knowledge_base" not in row and all(row[k] == DEFAULT_AGENT_SETTINGS[k] for k in NEW_KB_KEYS)
     assert row["objection_handling"] == DEFAULT_AGENT_SETTINGS["objection_handling"]
-    custom = {**copy.deepcopy(DEFAULT_AGENT_SETTINGS), "_version": 7, "knowledge_base": "हमारी अपनी KB।"}
+    custom = _version7_row(knowledge_base="हमारी अपनी KB।")
     upgrade_saved(custom)
-    assert custom["knowledge_base"] == "हमारी अपनी KB।"
-    assert all(DEFAULT_AGENT_SETTINGS[k] not in LEGACY_DEFAULTS[k] for k in V6_TEXTS)
+    assert custom["kb_company"] == "हमारी अपनी KB।" and custom["kb_sample_kit"] == ""  # their text, nothing added
+    assert all(DEFAULT_AGENT_SETTINGS[k] not in LEGACY_DEFAULTS[k] for k in V6_TEXTS if k in DEFAULT_AGENT_SETTINGS)

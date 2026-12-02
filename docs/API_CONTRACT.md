@@ -14,7 +14,7 @@ type Stage = "new" | "no_answer" | "cold" | "warm" | "hot";
 type LeadStatus = "new" | "queued" | "calling" | "called" | "failed" | "dnc";
 type CallStatus = "queued" | "initiated" | "ringing" | "in_progress" | "completed"
                 | "no_answer" | "busy" | "failed" | "canceled";
-type EndReason = "agent_ended" | "user_hangup" | "silence_timeout" | "max_duration"
+type EndReason = "agent_ended" | "user_hangup" | "connection_lost" | "silence_timeout" | "max_duration"
                | "manual_hangup" | "error" | "no_answer" | "busy"
                | "inbound_off"   // inbound call while inbound calling was off / the AI couldn't answer (missed)
                | "lines_busy"    // inbound call while every line was in use, or > 5 calls from the number in 10 min (missed)
@@ -67,6 +67,7 @@ interface CallListItem {
   next_action: string | null; callback_time: string | null;
   call_reason: CallReason | null;  // = metrics.call_reason
   follow_up: FollowUp | null;      // filled by GET /api/calls, GET /api/leads/{id} and the timeline; null in live events
+  deletion_requested: boolean;     // = metrics.deletion_request: the customer asked us to delete their recording / number
   analysis_status: "pending" | "done" | "failed" | "skipped";
   has_recording: boolean; created_at: string;
 }
@@ -89,6 +90,25 @@ interface CallDetail extends CallListItem {
     call_reason?: CallReason | null;         // inbound calls
     promised_to_customer?: string | null;    // what WE promised them (e.g. "Expert calls tomorrow 11 am with a quote")
     customer_phone?: string | null;          // a different number / WhatsApp the customer gave on the call
+    settings_rev?: number;                   // the settings revision the call ran on (the review judges by it)
+    no_calls?: boolean;                      // "don't call me" was heard on the call
+    asked_not_to_be_called?: boolean;        // the analysis: "never call again" (not "later") -> the lead became "dnc"
+    deletion_request?: boolean;              // asked us to delete their recording / number (heard on the call or found
+                                             // by the analysis): a person decides, nothing is deleted automatically
+    guard?: { turn: number; kind: "money" | "discount" | "order" | "colour" | "moq_reason" | "smell" | "asked_again" | "busy_question" | "wrong_number" | "company_name" | "small_order" | "refused_product" | "repeated" | "repeated_handover" | "same_answer" | "kept_asking" | "early_goodbye";
+              said: string; spoken: string }[];
+                                             // sentences changed or left out before the voice: the reply guard's (moq_reason:
+                                             // cut short), a question about something settled, a goodbye nobody asked for,
+                                             // "our expert will ..." again (left out, or said in other words). "kept_asking":
+                                             // our own closing message, short reply or goodbye (`said`: "closing" | "short" |
+                                             // "goodbye") to a customer who keeps asking for the same thing
+    line_drops?: number;                     // phone calls: times the customer's sound stopped arriving (phone_line.py)
+    line_gap_ms?: number;                    // ... the longest time without any
+    line_packets?: number;                   // ... how many sound packets came
+    sounds?: { at_ms: number; kind: "while they talk" | "while she thinks" | "before her answer" | "pause";
+               word: string; pause_ms?: number }[];
+                                             // her small sounds; "pause" = the silence between a filler and her answer
+    kept_going?: number;                     // times the call went on when it would have ended without the customer wanting it
   } | null;
   error: string | null;
   recording_url: string | null;     // relative: "/api/calls/{uuid}/recording" -> prefix with API base
@@ -115,9 +135,16 @@ interface AgentSettings {
   agent_name: string; company_name: string; agent_gender: "female" | "male";
   voice: string; language_code: string; tts_pace: number; tts_temperature: number;
   opening_line: string;            // supports {lead_name_ji} {lead_name} {agent_name} {company_name} {lead_company} {lead_city}
-  call_purpose: string; knowledge_base: string;
+  call_purpose: string;
   qualification_questions: string[];
-  objection_handling: string; interest_rules: string; closing_line: string;
+  // The Knowledge base page's 13 sections (GET /api/settings/knowledge-sections). Until 2026-11-29 the company facts
+  // were one `knowledge_base` text; a PUT that still sends it gets 422 ("moved to the Knowledge base page").
+  kb_company: string; kb_products: string; kb_moq_orders: string; kb_delivery: string; kb_sample_kit: string;
+  kb_product_details: string;      // "Product: name" lines with details below; Heer gets only products that have some
+  kb_design: string; kb_next_steps: string; objection_handling: string; kb_boundaries: string;
+  interest_rules: string;          // Lead scoring: read only by the after-call analysis
+  kb_calling_rules: string; kb_team_notes: string;   // team reference: no AI reads these
+  closing_line: string;
   silence_timeout_sec: number;     // default 10: ask "are you on the call?"
   silence_prompt_text: string;
   silence_final_wait_sec: number;  // default 3: then goodbye + hang up
@@ -126,6 +153,10 @@ interface AgentSettings {
   pronunciations: string[];        // "written = spoken" rules for the voice only, e.g. "PouchWale = पाउचवाले"
   barge_in_enabled: boolean; max_call_sec: number;
   call_window_start: string; call_window_end: string;   // "HH:MM" IST, campaigns only
+  // when our sales team works (IST): Heer promises call-backs and quotes "today" inside these, else the next working
+  // day (worked out per call by code); she herself still calls (window above) and answers every day
+  team_days: number[];             // 0 = Monday .. 6 = Sunday, at least one; default [0,1,2,3,4]
+  team_hours_start: string; team_hours_end: string;   // "HH:MM", end after start; default 09:00-18:00
   // ---- calling switches (both default true) ----
   outbound_enabled: boolean;       // off: "Call now" and campaigns place no calls (browser tests still work)
   inbound_enabled: boolean;        // off: callers get inbound_off_action, the call is logged as missed
@@ -306,6 +337,7 @@ interface LeadTimeline {
   | `caller_type` | comma list of `CallerType` |
   | `outcome` | comma list of `answered` \| `missed` \| `live` (the shared predicate, any direction) |
   | `follow_up` | `pending` = the "To call back" list (missed inbound calls nobody has spoken with or tried since) |
+  | `deletion` | `true` = only calls where the customer asked us to delete their recording / number |
   | `from`, `to` | IST dates `YYYY-MM-DD`, inclusive, on `created_at`; either may be omitted |
   | `lead_id`, `campaign_id`, `page` (≥ 1), `page_size` (1..200) | as before |
   Invalid `direction` / `caller_type` / `outcome` / `follow_up` values, a bad date or `from` after `to` → **422**.
@@ -376,7 +408,7 @@ interface InboundSetup {
 
 ### Campaigns (bulk auto-dialer)
 - `GET /api/campaigns` → `Campaign[]`
-- `POST /api/campaigns` body `{ name: string; lead_ids?: number[]; filter?: { status?: LeadStatus; interest?: Interest; search?: string }; concurrency?: number; max_attempts?: number; retry_delay_min?: number; respect_call_window?: boolean }` → `Campaign`
+- `POST /api/campaigns` body `{ name: string; lead_ids?: number[]; filter?: { status?: LeadStatus; interest?: Interest; search?: string }; concurrency?: number; max_attempts?: number; retry_delay_min?: number; respect_call_window?: boolean }` → `Campaign` (`max_attempts` defaults to 4: the team's 4 tries per number, 2026-11-30)
   (if `lead_ids` given, uses them; else all leads matching `filter`; leads with status `dnc` are skipped)
 - `GET /api/campaigns/template` → sample CSV download (same columns as the lead import)
 - `POST /api/campaigns/csv/preview` multipart `file` → read-only check, nothing is saved:
@@ -429,33 +461,46 @@ interface InboundSetup {
   greetings, closing lines, silence lines, purposes) are rejected with 422 when they contain an unknown `{placeholder}`.
   (`history_days` no longer exists: the history is kept forever. A client that still sends it is ignored.)
 - `GET /api/settings/labels` → `Record<string, string>`: what each setting is called on the Settings page.
+- `GET /api/settings/knowledge-sections` → `{ key, title, audience: "heer" | "scoring" | "team", word_refs: string[],
+  hint, note, prompt_title }[]`: the Knowledge base page's 13 sections in order (backend `services/knowledge.py`).
+  Heer reads the "heer" sections on every call (empty ones are left out); "scoring" only the after-call analysis;
+  "team" no AI. `POST /api/settings/reset` (Settings) leaves all 12 unchanged.
 
 ### Who made a change: the `X-Actor` header
 The dashboard sends `X-Actor: <percent-encoded name>` (`encodeURIComponent`; names may be in Hindi) with exactly three
 requests: `PUT /api/settings`, `POST /api/settings/reset` and `POST /api/settings/history/{id}/undo`. Their confirm
-popup on the Settings page asks for the name and the word CONFIRM first. No other dashboard request carries a name and
-no other page asks for one (`request()` in `lib/api.ts`: the `signed` option).
+popup on the Settings page and on the Knowledge base page (save and undo; the user's choice of 2026-11-29) asks for the
+name and the word CONFIRM first. No other dashboard request carries a name and no other page asks for one (`request()`
+in `lib/api.ts`: the `signed` option).
 The backend decodes the header, drops control characters, collapses spaces and keeps at most 60 characters, and stores
 it with the settings history entry and the activity-log entry of that change. A change that arrives without the header
 is logged with an empty name. It is a label, not authentication.
 
-### Settings change history (every save, reset, approved review suggestion and undo; kept forever)
+### Settings change history (every save, reset, approved review suggestion, undo and version update; kept forever)
 ```ts
 type SettingsChangeEntry = {
-  id: number; created_at: string; source: "settings" | "review" | "undo" | "reset"; label: string;
+  // "upgrade" (since 2026-11-30): a version update replaced shipped texts the team had never changed, recorded once
+  // when the backend first loads the settings after the update (undoable like any entry)
+  id: number; created_at: string; source: "settings" | "review" | "undo" | "reset" | "upgrade"; label: string;
   actor: string;              // the name sent with the change ("" when none)
   ref_id: number | null;      // undo: the entry it undid · review: the suggestion it applied
   undone_by: number | null;   // set once undone (-1: nothing was left to put back)
+  undoable: boolean;          // false when every setting it changed no longer exists (the old single knowledge box)
+  skipped?: string[];         // on the entry an undo returns: labels of settings that could not be put back
   changes: { key: string; label: string; old: unknown; new: unknown }[];  // label = the Settings page label
 };
 ```
-- `GET /api/settings/history?limit=50&before_id=` (limit 1..200) → `{ items: SettingsChangeEntry[]; has_more: boolean;
-  total: number }` (newest first; nothing is ever removed). `before_id` = the last id of the previous page loads the
-  older entries. A save that changes nothing creates no entry.
+- `GET /api/settings/history?limit=50&before_id=&keys=` (limit 1..200) → `{ items: SettingsChangeEntry[]; has_more:
+  boolean; total: number }` (newest first; nothing is ever removed). `before_id` = the last id of the previous page loads
+  the older entries. `keys` (comma-separated setting names) keeps only the changes that touched one of them, with
+  `total` and `has_more` counted over those (the Knowledge base page's own history). A save that changes nothing
+  creates no entry.
 - `POST /api/settings/history/{id}/undo?force=false` → `{ settings: AgentSettings; change: SettingsChangeEntry }`. Puts back
   the old values of exactly the settings that entry changed (the undo is itself an entry, so it can be undone too).
   404 unknown entry · 409 `"This change was already undone."` · 409 when one of those settings changed again
-  since, with `detail = { message, conflicts: { key, label, now, after_change, restore }[] }`: repeat with `force=true`.
+  since, with `detail = { message, conflicts: { key, label, now, after_change, restore }[] }`: repeat with `force=true`
+  · 409 for an entry that only changed the old single `knowledge_base` box (it can't come back). An entry that changed
+  it together with other settings is undone for the others, and `change.skipped` names the part that couldn't.
 
 ### Activity log (every change made through the dashboard; read-only, append-only)
 ```ts
@@ -509,6 +554,23 @@ type ReviewSuggestion = { id: number; run_id: number; created_at: string; field:
 ```
 Full shapes (run detail, per-call evaluation, stats): `frontend/src/lib/types.ts` (`ReviewRunDetail`, `ReviewCall`,
 `ReviewCallEvaluation`, `ReviewReport`, `ReviewMethod`, `CallReview`).
+Since 2026-11-30 each call is judged against everything the agent was told on THAT call (the settings at its
+`settings_rev`: Knowledge base, objection answers, call flow, questions, lead-scoring rules, built-in rules), toward an
+order: categories `rule_break`, `missed_question`, `wrong_next_step`, `missed_signal`, `objection_missed` join the old
+ones. A finding of `wrong_info` / `rule_break` / `missed_question` / `wrong_next_step` / `objection_missed` carries
+`kb_quote` (the exact words it breaks, checked against that text) or, for `wrong_info` only, `not_in_kb: true`. Each
+evaluation adds `deal_stage`, `next_step_fit`, `score_check: { expected, scored, rule, why, agrees } | null` (the rule
+quote is checked against the lead-scoring rules) and `knowledge_gaps: { turn, at, quote, topic }[]` (customer words
+checked against the call). The run report adds `score_mismatches[]` and `knowledge_gaps[]` (gathered by code), and
+`stats` adds `deal_stages`, `next_step_fit`, `score_disagreements`, `guard_catches`. Older reviews lack these fields.
+Since 2026-12-01 the reviews also check how well she listened. New categories: `missed_meaning` (she didn't take in
+something the customer said at most 2 of her replies earlier; `earlier` + the customer's exact words in `earlier_text` are
+required) and `repeated_handover` (needs the measured fact of that type at that turn). `repeated_question` is also backed
+by an `asked_known` fact. Each finding may carry `better: string | null`, the line a good salesperson would have said,
+dropped when our reply guard would stop it. New fact types: `asked_known`, `repeated_handover`, `kept_asking` (word
+comparisons from `services/review/listening.py`; they back a call's finding but prove no pattern on their own) and
+`our_rule` (our code said its closing message, short reply or goodbye on purpose). `stats` adds `asked_known_calls`,
+`handed_over_3_times_calls`, `kept_asking_calls`.
 - `GET /api/review/status` → `ReviewStatus`
 - `GET /api/review/method` → `{ steps: string[]; rubric: string; default_rubric: string; categories: string[];
   fields: { key; label; how: string[]; help }[] }` (how a review works, for the Review page and Settings)
@@ -629,7 +691,8 @@ interface Analytics {
   latency_by_day: { date: string; avg_ms: number | null }[];
 }
 ```
-End-reason labels: agent_ended "Agent ended", user_hangup "Customer hung up", silence_timeout "No response (silence)",
+End-reason labels: agent_ended "Agent ended", user_hangup "Customer hung up", connection_lost "Connection lost (our
+side)" (reports; the dashboard shows "Connection lost"), silence_timeout "No response (silence)",
 max_duration "Max length reached", manual_hangup "Hung up from dashboard", error "Error", no_answer "No answer",
 busy "Busy", inbound_off "Missed (inbound off)", lines_busy "Missed (lines busy)", superseded "Cancelled (customer
 called in)", offline "Missed (agent offline)", none "Unknown".

@@ -27,10 +27,14 @@ class FakeSTT:
         self.audio_bytes = 0
         self.failed = False
         self.closed = False
+        self.checks = 0  # how often it was asked whether its connection is alive (after the phone line was down)
         FakeSTT.instances.append(self)
 
     async def start(self):
         return None
+
+    async def check(self):
+        self.checks += 1
 
     def send_audio(self, chunk: bytes):
         self.audio_bytes += len(chunk)
@@ -52,6 +56,7 @@ class FakeTTSStream:
 
     ms_per_sentence = 300
     sentences: list[str] = []
+    clips: list[str] = []  # the lines that were played from a ready-made clip instead
 
     configs: list[dict] = []  # the voice settings each socket was opened with (pace / temperature checks)
 
@@ -75,8 +80,15 @@ class FakeTTSStream:
     async def connect(self):
         await asyncio.sleep(0.01)
 
+    async def send_clip(self, text: str, pcm: bytes):
+        FakeTTSStream.clips.append(text)
+        self._queue(text, pcm)
+
     async def send_sentence(self, text: str):
         FakeTTSStream.sentences.append(text)
+        self._queue(text, None)
+
+    def _queue(self, text: str, clip: bytes | None):
         self.sent.append(text)
 
         index = len(self._pending)
@@ -86,7 +98,7 @@ class FakeTTSStream:
             await asyncio.sleep(0.02)
             if previous is not None:  # the real socket finishes sentences in order
                 await asyncio.gather(previous, return_exceptions=True)
-            pcm = tone(self.ms_per_sentence, self.rate)
+            pcm = clip if clip is not None else tone(self.ms_per_sentence, self.rate)
             self.audio_bytes += len(pcm)
             await self.on_audio(pcm)
             self._finals = index + 1

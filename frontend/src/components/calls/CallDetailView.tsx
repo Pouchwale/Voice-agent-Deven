@@ -26,6 +26,7 @@ import useSWR, { useSWRConfig } from "swr";
 import { callerTitle, customerNumber, rawCallerId } from "@/components/inbound/caller";
 import { CallerChip, DirectionChip } from "@/components/inbound/chips";
 import { CustomerTimeline } from "@/components/timeline/CustomerTimeline";
+import { DeletionBanner } from "./DeletionFlag";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Chip, type ChipColor } from "@/components/ui/Badge";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -351,6 +352,7 @@ export function CallDetailView({ uuid }: { uuid: string }) {
           Error: {call.error}
         </div>
       ) : null}
+      {call.deletion_requested || call.metrics?.deletion_request ? <DeletionBanner /> : null}
 
       {/* Rating + interest */}
       <div className="grid gap-5 lg:grid-cols-12">

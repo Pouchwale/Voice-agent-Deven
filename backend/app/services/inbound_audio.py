@@ -18,7 +18,7 @@ from typing import Any
 
 from ..config import get_settings
 from ..defaults import DEFAULT_AGENT_SETTINGS
-from . import preflight
+from . import preflight, steady_voice
 from .audio import wav_bytes
 from .prompts import fill_template
 from .sarvam import speakable, tts_rest, voice_for
@@ -88,7 +88,8 @@ async def build(text: str, cfg: dict[str, Any]) -> bytes | None:
     if pcm is not None:
         return pcm
     try:
-        pcm = await tts_rest(text, cfg, RATE)
+        pcm = await asyncio.to_thread(steady_voice.load, text, cfg)  # the greeting in its calm take, once there is one
+        pcm = pcm or await tts_rest(text, cfg, RATE)
     except Exception as e:  # noqa: BLE001
         log.warning("inbound clip failed (%s...): %s", text[:30], e)
         preflight.note_voice_error(e)  # refused for lack of credit: phone calls ask before they dial

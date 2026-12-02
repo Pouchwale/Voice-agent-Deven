@@ -320,7 +320,7 @@ def test_prompt_inbound_has_no_outbound_phrases():
     assert "answering a business owner who called Pouch Wale" in inbound
     assert "Thank them for calling once, briefly, then help with what they asked" in inbound
     assert "offer to call them back at a time that suits them" in inbound
-    assert 'first ask once "और कुछ जानना हो तो बताइए?"' in inbound
+    assert "Say goodbye ONLY when THEY want to stop" in inbound and "whether there is anything else" in inbound
     assert '"Call करने के लिए thank you जी! कभी भी कुछ चाहिए हो, तो Pouch Wale को ज़रूर याद कीजिए। [END_CALL]"' in inbound
     assert "Your goodbye ALWAYS names Pouch Wale" in inbound
     assert fill_template(CFG["inbound_purpose"], CFG, None) in inbound
@@ -337,7 +337,9 @@ def test_prompt_inbound_has_no_outbound_phrases():
     for sp in (inbound, outbound):
         assert "Confirm instead of re-asking" in sp and "don't introduce Pouch Wale again" in sp
         assert 'If the memory shows "The call that just dropped"' in sp
-        assert "Recordings: don't bring them up, but if they ask whether the call is recorded, answer honestly." in sp
+        # the team's rule (2026-11-30): the Boundaries say what to answer; she may never deny it
+        assert ("Recordings: never bring them up. If they ask whether the call is recorded, answer as the Boundaries in "
+                "the business knowledge say; never say that the call is not recorded.") in sp
         assert "between 09:30 and 19:30 IST" in sp and '"आपका नाम जान सकती हूँ?"' in sp
         assert "hidden or international, also ask for a WhatsApp or phone number" in sp
 

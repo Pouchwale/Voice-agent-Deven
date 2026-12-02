@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Sparkles, X } from "lucide-react";
+import { CalendarClock, Clock, Sparkles, X } from "lucide-react";
 import { useId, useState } from "react";
 import { Switch } from "@/components/ui/Switch";
 import { cn } from "@/lib/cn";
@@ -142,13 +142,13 @@ export function ConversationSection({ form, set, errors }: SectionProps) {
         />
         <Switch
           label="Natural voice variation"
-          description="A slightly different pace on each reply and short breaths between sentences."
+          description="Short breaths between sentences, a little different each time. Her speed and tone stay the same on every reply."
           checked={form.natural_variation ?? true}
           onChange={(v) => set("natural_variation", v)}
         />
         <Switch
           label="Match the customer's mood"
-          description="Shorter and calmer with a busy or irritated customer, a little warmer with a friendly one."
+          description="Shorter, calmer words with a busy or irritated customer, a little warmer with a friendly one. Her voice stays the same."
           checked={form.mood_matching ?? true}
           onChange={(v) => set("mood_matching", v)}
         />
@@ -169,6 +169,69 @@ export function ConversationSection({ form, set, errors }: SectionProps) {
             ? `Outbound calls are wrapped up politely at ${formatDuration(form.max_call_sec)} (m:ss). Inbound calls have their own limit under Calling.`
             : "Set a hard limit for call length."}
         </p>
+      </div>
+    </SettingsSection>
+  );
+}
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+/** When our sales team works: Heer promises call-backs and quotes "today" inside these hours and "on the next working
+ * day" outside them, and tells callers visits are in these hours. She herself still calls and answers every day. */
+export function TeamHoursSection({ form, set, errors }: SectionProps) {
+  const toggle = (day: number) =>
+    set(
+      "team_days",
+      form.team_days.includes(day) ? form.team_days.filter((d) => d !== day) : [...form.team_days, day].sort((a, b) => a - b),
+    );
+  return (
+    <SettingsSection
+      id="team-hours"
+      title="Team working hours"
+      subtitle="When our sales team works (IST). Heer promises call-backs and quotes “today” inside these hours and “on the next working day” outside them. She herself keeps calling and answering every day."
+      icon={<CalendarClock />}
+      tone="subtle"
+    >
+      <fieldset>
+        <legend className="field-label">Working days</legend>
+        <div className="mt-1 flex flex-wrap gap-2" role="group" aria-label="Working days">
+          {WEEKDAYS.map((name, day) => {
+            const on = form.team_days.includes(day);
+            return (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggle(day)}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-[13px] font-medium",
+                  on ? "border-primary-tint-strong bg-primary-tint text-primary" : "border-line bg-white text-muted hover:bg-canvas",
+                )}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+        {errors.team_days ? (
+          <p className="mt-1.5 text-[13px] text-fg" role="alert">
+            {errors.team_days}
+          </p>
+        ) : null}
+      </fieldset>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <TimeField
+          label="Start (IST)"
+          value={form.team_hours_start}
+          onChange={(v) => set("team_hours_start", v)}
+          error={errors.team_hours_start}
+        />
+        <TimeField
+          label="End (IST)"
+          value={form.team_hours_end}
+          onChange={(v) => set("team_hours_end", v)}
+          error={errors.team_hours_end}
+        />
       </div>
     </SettingsSection>
   );

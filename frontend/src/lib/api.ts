@@ -39,6 +39,7 @@ import type {
   ReviewSuggestionStatus,
   SettingsChangeEntry,
   SettingsHistory,
+  KnowledgeSection,
   SystemInfo,
   TestProvidersResult,
   Voice,
@@ -246,6 +247,7 @@ export const keys = {
       caller_type: p.caller_type,
       outcome: p.outcome,
       follow_up: p.follow_up,
+      deletion: p.deletion ? "true" : undefined,
       from: p.from,
       to: p.to,
       lead_id: p.lead_id,
@@ -263,7 +265,12 @@ export const keys = {
     `/api/campaigns/${id}${qs({ result: p.result, page: p.page ?? 1, page_size: p.page_size ?? 50 })}`,
   settings: "/api/settings",
   settingsHistory: "/api/settings/history",
+  /** The history of some settings only (the Knowledge base page's own Change history). */
+  settingsHistoryFor: (settingKeys: readonly string[]) => `/api/settings/history${qs({ keys: settingKeys.join(",") })}`,
   settingsLabels: "/api/settings/labels",
+  knowledgeSections: "/api/settings/knowledge-sections",
+  /** Matches every settings-history list (all changes, or one page's own): refresh them all after a change. */
+  isSettingsHistory: (key: unknown) => typeof key === "string" && key.startsWith("/api/settings/history"),
   activity: (p: { area?: ActivityArea; q?: string; before_id?: number; limit?: number } = {}) =>
     `/api/activity${qs({ area: p.area, q: p.q, before_id: p.before_id, limit: p.limit })}`,
   voices: "/api/settings/voices",
@@ -389,18 +396,23 @@ export const api = {
 
   settings: {
     get: () => request<AgentSettings>(keys.settings),
-    // The three Settings changes are the only requests sent with the person's name (signed).
+    // Save, Reset and Undo (Settings and Knowledge base pages) are the only requests sent with the person's name.
     update: (body: Partial<AgentSettings>) => request<AgentSettings>(keys.settings, { method: "PUT", body, signed: true }),
     reset: () => request<AgentSettings>("/api/settings/reset", { method: "POST", signed: true }),
     voices: () => request<Voice[]>(keys.voices),
     previewVoice: (body: PreviewVoiceBody, signal?: AbortSignal) =>
       request<Blob>("/api/settings/preview-voice", { method: "POST", body, as: "blob", signal, timeoutMs: 60_000 }),
     testProviders: () => request<TestProvidersResult>("/api/settings/test-providers", { method: "POST", timeoutMs: 60_000 }),
-    /** Newest first, kept forever. `before_id` loads the entries older than that one. */
-    history: (p: { before_id?: number; limit?: number } = {}) =>
-      request<SettingsHistory>(`${keys.settingsHistory}${qs({ before_id: p.before_id, limit: p.limit })}`),
+    /** Newest first, kept forever. `before_id` loads the entries older than that one; `keys` keeps only the changes
+     *  that touched one of those settings. */
+    history: (p: { before_id?: number; limit?: number; keys?: readonly string[] } = {}) =>
+      request<SettingsHistory>(
+        `${keys.settingsHistory}${qs({ before_id: p.before_id, limit: p.limit, keys: p.keys?.length ? p.keys.join(",") : undefined })}`,
+      ),
     /** What each setting is called on the Settings page. */
     labels: () => request<Record<string, string>>(keys.settingsLabels),
+    /** The Knowledge base page's sections: title, who reads it, Word-file numbers, hint. */
+    knowledgeSections: () => request<KnowledgeSection[]>(keys.knowledgeSections),
     /** Puts back what that change replaced. 409 with detail.conflicts when a setting changed again since: repeat with force. */
     undo: (id: number, force = false) =>
       request<{ settings: AgentSettings; change: SettingsChangeEntry | Record<string, never> }>(

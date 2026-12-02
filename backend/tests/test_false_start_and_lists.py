@@ -44,11 +44,11 @@ def _flat(text: str, pieces: list[str] | None = None) -> str:
     return "".join(f.feed(p) for p in (pieces or [text])) + f.flush()
 
 
-async def _agent_speaking(s, llm, calls: int = 1) -> FakeSTT:
-    """The customer asks something and the agent starts answering aloud. Returns the call's speech recogniser."""
+async def _agent_speaking(s, llm, calls: int = 1, said: str = "वो भी है ना") -> FakeSTT:
+    """The customer says something and the agent starts answering aloud. Returns the call's speech recogniser."""
     await _wait(lambda: s.greeted and s.state == "listening")
     stt = FakeSTT.instances[-1]
-    await stt.say("वो भी है ना")
+    await stt.say(said)
     await _wait(lambda: len(llm.calls) == calls and s.state == "speaking" and s.agent_audible()
                 and s._turn_first_audio > 0, timeout=4)
     return stt
@@ -83,7 +83,7 @@ def test_a_fragment_as_the_agent_starts_is_not_an_answer_and_the_reply_starts_ag
     s, t, llm = asyncio.run(scenario())
     # the second request answers the customer's real words again: no "ठीक है", no half-said reply in between
     again = llm.calls[1]
-    assert again[-1] == {"role": "user", "content": "वो भी है ना"}
+    assert [m for m in again if m["role"] != "system"][-1] == {"role": "user", "content": "वो भी है ना"}
     assert not any("ठीक है" in m["content"] for m in again if m["role"] == "user")
     assert not any(m["content"].startswith("माफ़ कीजिए") for m in again if m["role"] == "assistant")
     turns = _turns(s.uuid)
@@ -166,7 +166,7 @@ def test_a_goodbye_cut_by_a_false_start_still_ends_the_call(monkeypatch):
         llm = ScriptedLLM([goodbye, goodbye])
         s, t = await _new_session(_lead("+919811220005"), _cfg(silence_timeout_sec=30), llm, monkeypatch)
         run = asyncio.create_task(s.run())
-        stt = await _agent_speaking(s, llm)
+        stt = await _agent_speaking(s, llm, said="ठीक है bye")  # (only a customer who wants to stop gets a goodbye)
         await _fragment(stt, "मैं", "Okay")
         await asyncio.wait_for(run, timeout=10)  # the goodbye is said again in full, then the call ends
         return s, llm

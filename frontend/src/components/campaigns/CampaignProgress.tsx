@@ -12,7 +12,7 @@ export function CampaignProgress({ counts, name }: { counts: CampaignCounts; nam
   const pct = counts.total > 0 ? (processed / counts.total) * 100 : 0;
 
   useEffect(() => {
-    if (fillRef.current) animateWidth(fillRef.current, pct);
+    if (fillRef.current) animateWidth(fillRef.current, pct, 700);
   }, [pct]);
 
   const parts: { label: string; value: number }[] = [

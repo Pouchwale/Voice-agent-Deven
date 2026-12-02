@@ -1,4 +1,11 @@
-import type { ReviewLossCause, ReviewOutcome, ReviewSuggestionStatus, SettingsChangeSource } from "@/lib/types";
+import type {
+  ReviewDealStage,
+  ReviewLossCause,
+  ReviewNextStepFit,
+  ReviewOutcome,
+  ReviewSuggestionStatus,
+  SettingsChangeSource,
+} from "@/lib/types";
 
 /** The review agent's mistake categories (backend: services/review/prompts.py ISSUE_CATEGORIES). */
 export const CATEGORY_LABEL: Record<string, string> = {
@@ -6,8 +13,15 @@ export const CATEGORY_LABEL: Record<string, string> = {
   many_questions: "Too many questions at once",
   ignored_question: "Ignored the customer's question",
   repeated_question: "Asked the same thing again",
+  missed_meaning: "Didn't take in what the customer said",
+  repeated_handover: "Left it to our expert again and again",
   pushy: "Too pushy",
   wrong_info: "Wrong or invented information",
+  rule_break: "Broke one of our rules",
+  missed_question: "Missed one of our questions",
+  wrong_next_step: "Wrong next step for this lead",
+  missed_signal: "Missed a buying signal",
+  objection_missed: "Didn't use our objection answer",
   misheard: "Misheard the customer",
   unnatural: "Sounded robotic",
   slow_reply: "Slow reply",
@@ -46,6 +60,23 @@ export const SOURCE_LABEL: Record<SettingsChangeSource, string> = {
   review: "Review suggestion",
   undo: "Undo",
   reset: "Reset",
+  upgrade: "Version update",
 };
 
 export const SEVERITY_LABEL: Record<1 | 2 | 3, string> = { 1: "Minor", 2: "Hurt the call", 3: "Lost the customer" };
+
+/** How far a call took the lead (reviews since 2026-11-30). */
+export const DEAL_STAGE_LABEL: Record<ReviewDealStage, string> = {
+  no_conversation: "No conversation",
+  pitched: "Pitched",
+  qualifying: "Qualifying",
+  qualified: "Qualified",
+  next_step_agreed: "Next step agreed",
+};
+
+export const NEXT_STEP_FIT_LABEL: Record<ReviewNextStepFit, string> = {
+  right: "Right next step",
+  wrong: "Wrong next step",
+  none: "No next step",
+  not_applicable: "No next step needed",
+};

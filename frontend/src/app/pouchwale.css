@@ -226,21 +226,33 @@ html.design-instant *::after {
   transition:
     background-color 140ms var(--pw-ease),
     color 140ms var(--pw-ease),
-    box-shadow 140ms var(--pw-ease);
+    box-shadow 140ms var(--pw-ease),
+    transform 140ms var(--pw-ease);
 }
 :root[data-design="pouchwale"] #app-sidebar nav a:hover,
 :root[data-design="pouchwale"] #app-sidebar .border-t button:hover {
   background: var(--pw-ink-hover);
   color: var(--pw-white);
 }
-:root[data-design="pouchwale"] #app-sidebar nav a[aria-current="page"] {
+/* The white pill with its pink shadow marks the open page. It is one marker for the whole menu
+   (.nav-glider, app/polish.css) and slides to the page you open; the link on top of it only changes its text. */
+:root[data-design="pouchwale"] #app-sidebar .nav-glider {
+  border-radius: 999px;
   background: var(--pw-white);
-  color: var(--pw-ink);
-  font-weight: 800;
   box-shadow: 3px 3px 0 0 var(--pw-pink);
 }
-:root[data-design="pouchwale"] #app-sidebar nav a span.absolute {
-  display: none; /* the original's blue side stripe; the white pill marks the page here */
+:root[data-design="pouchwale"] #app-sidebar .nav-glider::before {
+  display: none; /* the original's blue side stripe */
+}
+:root[data-design="pouchwale"] #app-sidebar nav a[aria-current="page"],
+:root[data-design="pouchwale"] #app-sidebar nav a[aria-current="page"]:hover {
+  background: transparent;
+  color: var(--pw-ink);
+  font-weight: 800;
+  /* the text turns dark as the pill arrives under it, not before */
+  transition:
+    color 120ms var(--pw-ease) 130ms,
+    transform 140ms var(--pw-ease);
 }
 :root[data-design="pouchwale"] #app-sidebar nav a .tabular {
   background: var(--pw-pink-600);

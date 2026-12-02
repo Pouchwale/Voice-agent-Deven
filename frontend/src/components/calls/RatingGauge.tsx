@@ -40,7 +40,7 @@ export function RatingGauge({ rating }: { rating: number | null | undefined; int
     const inst = anime({
       targets: st,
       v: value,
-      duration: DUR.slow,
+      duration: from === 0 ? DUR.figure : DUR.panel,
       easing: EASE_OUT,
       update: () => apply(st.v),
       complete: () => apply(value),

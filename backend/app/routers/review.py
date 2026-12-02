@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException
 
 from ..defaults import DEFAULT_AGENT_SETTINGS
-from ..services import agent_config, inbound_audio
+from ..services import agent_config, inbound_audio, steady_voice
 from ..services.llm import client
 from ..services.repo import run_db
 from ..services.review import agent as review
@@ -110,8 +110,10 @@ async def approve(suggestion_id: int, body: dict[str, Any] = Body(default={})):
         out = await run_db(review.approve, suggestion_id, body.get("value"), bool(body.get("force")))
     except review.ReviewError as e:
         _raise(e)
-    # like every settings change: keep the cached inbound clips in step (a no-op unless a spoken clip changed)
-    inbound_audio.schedule_prewarm(await run_db(agent_config.load_agent_settings))
+    # like every settings change: keep the ready-made clips in step (a no-op unless a spoken clip changed)
+    saved = await run_db(agent_config.load_agent_settings)
+    inbound_audio.schedule_prewarm(saved)
+    steady_voice.schedule(saved)
     await review.publish()
     return out
 

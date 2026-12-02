@@ -5,7 +5,7 @@ from app.defaults import DEFAULT_AGENT_SETTINGS
 from app.services.sarvam import speakable
 from app.services.shipping_price import fix_shipping_amount, kit_shipping_amount
 
-KB = DEFAULT_AGENT_SETTINGS["knowledge_base"]
+KB = DEFAULT_AGENT_SETTINGS["kb_sample_kit"]  # the Knowledge base's Sample kit section
 
 
 def test_amount_comes_from_the_knowledge_base():

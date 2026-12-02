@@ -32,7 +32,7 @@ from websockets.exceptions import ConnectionClosed
 from ..config import get_settings
 from .audio import (STREAM_VOICE_LEVEL, V4_VOICE_LEVEL, SilenceLimiter, match_loudness, parse_wav_header_any,
                     resample_once, trim_clip)
-from .hindi_words import english_in_devanagari
+from .hindi_words import english_in_devanagari, has_hindi
 from .numbers import LONG_DIGITS, speak_numbers_hindi
 
 log = logging.getLogger("sarvam")
@@ -52,9 +52,14 @@ for _v in BULBUL_V3_VOICES:
     _v["model"] = "bulbul:v3"
 
 # Bulbul v4-flash female personas (id = name_language_style; Sarvam docs, Nov 2026). Same streaming
-# protocol and speed as v3 (measured 2026-11-13: first audio ~220 ms at 8 kHz linear16). The style is
-# built into the persona, so `temperature` is not sent (v4 ignores it).
+# protocol and speed as v3 (measured 2026-11-13: first audio ~220 ms at 8 kHz linear16).
 V4_MODEL = "bulbul:v4-flash"
+# Their expressiveness ("temperature", 0.01-1.0). It used not to be sent (we took it that v4 ignores it), so Sarvam's
+# 0.6 applied. A small help, not the cure for her changing tone (measured 2026-11-30): with 0.1 the pitch of plain
+# sentences spreads a little less (about 2.4 -> 1.8-2.0 semitones), but a question still jumps 2 to 9 semitones at
+# random at every expressiveness. That is what steady_voice.py is for. Fixed here, not the Settings slider, so nobody
+# can make it worse by accident.
+V4_TEMPERATURE = 0.1
 BULBUL_V4_VOICES: list[dict] = [
     {"id": vid, "name": name, "gender": "female", "model": V4_MODEL} for vid, name in (
         ("aparna_hi_customer", "Aparna (v4) · customer care"),  # Sarvam's top pick for Hindi sales
@@ -84,6 +89,13 @@ def voice_for(cfg: dict) -> str:
 def model_for(voice: str) -> str:
     """Bulbul model that owns this speaker id (v4 persona ids look like name_hi_style)."""
     return V4_MODEL if voice in _V4_IDS else settings.sarvam_tts_model
+
+
+def expressiveness(cfg: dict, model: str) -> float:
+    """How much her tone moves: one low, fixed value for the v4 voices, the Settings slider for the older v3 voices."""
+    if model == V4_MODEL:
+        return V4_TEMPERATURE
+    return max(0.01, min(1.0, float(cfg.get("tts_temperature") or 0.6)))
 
 
 def _headers() -> dict[str, str]:
@@ -138,12 +150,22 @@ def _hindi_voice(cfg: dict) -> bool:
     return _tts_lang(cfg).startswith("hi") and "_hi_" in voice_for(cfg)
 
 
+# "sorryyy", "thank youuu": a stretched word is said in a stretched, different tone ("www" is not one)
+_STRETCHED = re.compile(r"([a-vx-zऀ-ॣ।])\1{2,}")
+
+
+def english_text_cfg(cfg: dict) -> dict:
+    """How an English sentence is written for the voice: no Hindi-spelled fixes ("MOQ = एम ओ क्यू"), no Hindi numbers."""
+    rules = [r for r in cfg.get("pronunciations") or [] if not has_hindi(str(r))]
+    return {**cfg, "language_code": "en-IN", "pronunciations": rules}
+
+
 def speakable(text: str, cfg: dict) -> str:
     """Text as it should be spoken: pronunciation fixes ("GST = जी एस टी") applied, the company name always as
     "पाउच वाले" (_say_brand), numbers as a person says them ("10,000" -> "दस हज़ार" in Hindi calls), phone numbers
-    and other long digit strings never read out, stray markup removed. Only the audio uses this; transcripts keep
-    the original spelling."""
-    out = text
+    and other long digit strings never read out, stretched words ("sorryyy") said normally, stray markup removed.
+    Only the audio uses this; transcripts keep the original spelling."""
+    out = _STRETCHED.sub(r"\1", text)
     for pattern, spoken in _pronunciation_rules(tuple(cfg.get("pronunciations") or ())):
         out = pattern.sub(spoken, out)
     out = _say_brand(out, _tts_lang(cfg))
@@ -204,15 +226,29 @@ async def tts_rest(text: str, cfg: dict, sample_rate: int) -> bytes:
     text = speakable(text.strip(), cfg)
     if not text:
         return b""
-    voice = voice_for(cfg)
-    pace = float(cfg.get("tts_pace") or 1.0)
-    temp = float(cfg.get("tts_temperature") or 0.6)
     key = _clip_key(text, cfg, sample_rate)
     cached = _clip_cache.get_item(key)
     if cached is not None:
         return cached
+    # (a take that is nothing but silence is not kept: the next request for this line gets a fresh one)
+    out = await _synthesize(text, cfg, sample_rate)
+    if out:
+        _clip_cache.put(key, out)
+    return out
+
+
+async def one_take(text: str, cfg: dict, sample_rate: int) -> bytes:
+    """A fresh take of a line, never from the cache (steady_voice makes several and keeps the calmest)."""
+    text = speakable(text.strip(), cfg)
+    return await _synthesize(text, cfg, sample_rate) if text else b""
+
+
+async def _synthesize(text: str, cfg: dict, sample_rate: int) -> bytes:
+    """One request to the voice for text that is already `speakable`."""
     if not settings.sarvam_ready:
         raise RuntimeError("SARVAM_API_KEY is not set")
+    voice = voice_for(cfg)
+    pace = float(cfg.get("tts_pace") or 1.0)
     model = model_for(voice)
     body = {
         "text": text[:2500],
@@ -220,10 +256,9 @@ async def tts_rest(text: str, cfg: dict, sample_rate: int) -> bytes:
         "speaker": voice,
         "model": model,
         "pace": max(0.5, min(2.0, pace)),
+        "temperature": expressiveness(cfg, model),
         "speech_sample_rate": sample_rate if sample_rate in (8000, 16000, 22050, 24000) else 24000,
     }
-    if model != V4_MODEL:
-        body["temperature"] = max(0.01, min(1.0, temp))
     resp = await http().post("/text-to-speech", json=body, headers=_headers())
     if resp.status_code >= 300:
         raise RuntimeError(f"Sarvam TTS {resp.status_code}: {resp.text[:200]}")
@@ -239,12 +274,8 @@ async def tts_rest(text: str, cfg: dict, sample_rate: int) -> bytes:
             chunk = raw
         pcm.extend(chunk)
     # same loudness as the streamed voice: the REST voice is 1.5-2x louder (see audio.match_loudness)
-    # (a take that is nothing but silence is not kept: the next request for this line gets a fresh one)
-    out = match_loudness(trim_clip(resample_once(bytes(pcm), rate, sample_rate), sample_rate), sample_rate,
-                         V4_VOICE_LEVEL if model == V4_MODEL else STREAM_VOICE_LEVEL)
-    if out:
-        _clip_cache.put(key, out)
-    return out
+    return match_loudness(trim_clip(resample_once(bytes(pcm), rate, sample_rate), sample_rate), sample_rate,
+                          V4_VOICE_LEVEL if model == V4_MODEL else STREAM_VOICE_LEVEL)
 
 
 # =====================================================================
@@ -260,6 +291,7 @@ class TTSStream:
 
     def __init__(self, cfg: dict, sample_rate: int, on_audio: Callable[[bytes], Awaitable[None]]):
         self.cfg = cfg
+        self.text_cfg = cfg  # how the text is written for it (an English reply on a Hindi call: english_text_cfg)
         self.rate = sample_rate
         self.on_audio = on_audio
         self.ws: ClientConnection | None = None
@@ -278,6 +310,7 @@ class TTSStream:
         self._limiter = SilenceLimiter(sample_rate)  # a long silent stretch never reaches the call
         self.audio_bytes = 0
         self.sent: list[str] = []
+        self._clips: dict[int, bytes] = {}  # ready-made lines that wait for their turn, by their place in `sent` (from 1)
         # called with the number of sentences finished so far, after each sentence's audio (natural pauses)
         self.on_sentence_end: Callable[[int], Awaitable[None]] | None = None
 
@@ -286,22 +319,21 @@ class TTSStream:
         model = model_for(voice)
         q = urllib.parse.urlencode({"model": model, "send_completion_event": "true"})
         url = f"{settings.sarvam_ws_url}/text-to-speech/ws?{q}"
-        self.ws = await connect(url, additional_headers=_headers(), open_timeout=8, ping_interval=None,
-                                max_size=8 * 1024 * 1024, compression=None)
+        self.ws = await connect(url, additional_headers=_headers(), open_timeout=8, close_timeout=CLOSE_SEC,
+                                ping_interval=None, max_size=8 * 1024 * 1024, compression=None)
         config = {
             "type": "config",
             "data": {
                 "speaker": voice,
                 "language_code": _tts_lang(self.cfg),
                 "pace": max(0.5, min(2.0, float(self.cfg.get("tts_pace") or 1.0))),
+                "temperature": expressiveness(self.cfg, model),
                 "speech_sample_rate": self.rate,
                 "output_audio_codec": "linear16",
                 "min_buffer_size": 30,
                 "max_chunk_length": 200,
             },
         }
-        if model != V4_MODEL:
-            config["data"]["temperature"] = max(0.01, min(1.0, float(self.cfg.get("tts_temperature") or 0.6)))
         await self.ws.send(json.dumps(config))
         self._reader = asyncio.create_task(self._read_loop())
         self._pinger = asyncio.create_task(self._keepalive())
@@ -321,7 +353,7 @@ class TTSStream:
     async def send_sentence(self, text: str) -> None:
         """Queue one sentence. Raises if the socket is gone, so the caller can use the REST voice."""
         original = text.strip()
-        text = speakable(original, self.cfg)
+        text = speakable(original, self.text_cfg)
         if not text:
             return
         if self.ws is None or self.done.is_set():
@@ -334,6 +366,33 @@ class TTSStream:
         await self.ws.send(json.dumps({"type": "flush"}))
         self._flushes += 1
         self._last_flush = time.monotonic()
+
+    async def send_clip(self, text: str, pcm: bytes) -> None:
+        """Queue a ready-made line (steady_voice): it plays once everything sent before it has arrived, and counts like a
+        sentence. Raises if the socket is gone, so the caller can play it the other way."""
+        if self.ws is None or self.done.is_set():
+            raise RuntimeError(self.error or "TTS socket is closed")
+        self.sent.append(text.strip())
+        self._flushes += 1
+        self._clips[self._flushes] = pcm
+        self._last_flush = time.monotonic()
+        await self._play_clips()
+
+    async def _play_clips(self) -> None:
+        """Every ready-made line whose turn has come."""
+        while (pcm := self._clips.pop(self._finals + 1, None)) is not None:
+            self._last_audio = time.monotonic()
+            self.audio_bytes += len(pcm)
+            await self.on_audio(pcm)
+            await self._sentence_done()
+
+    async def _sentence_done(self) -> None:
+        self._finals += 1
+        if self.on_sentence_end is not None:
+            with contextlib.suppress(Exception):
+                await self.on_sentence_end(self._finals)
+        if self._finished and self._finals >= self._flushes:
+            self.done.set()
 
     @property
     def unfinished_sentences(self) -> list[str]:
@@ -398,12 +457,8 @@ class TTSStream:
                         rest = self._limiter.flush()
                         if rest:
                             await self.on_audio(rest)
-                        self._finals += 1
-                        if self.on_sentence_end is not None:
-                            with contextlib.suppress(Exception):
-                                await self.on_sentence_end(self._finals)
-                        if self._finished and self._finals >= self._flushes:
-                            self.done.set()
+                        await self._sentence_done()
+                        await self._play_clips()
                 elif mtype == "error":
                     self.error = str((data.get("data") or {}).get("message") or data)[:300]
                     log.warning("TTS error: %s", self.error)
@@ -427,8 +482,29 @@ class TTSStream:
         if self._pinger:
             self._pinger.cancel()
         if self.ws is not None:
+            await close_quickly(self.ws)
+
+
+# =====================================================================
+# Closing sockets
+# =====================================================================
+# A live socket closes in a fraction of a second. On call 100 (2026-12-01) our network was gone, and waiting for two dead
+# ones, one after the other, kept the call from being saved and scored for 18 s.
+CLOSE_SEC = 1.5
+
+
+async def close_quickly(ws: ClientConnection, last: str | None = None) -> None:
+    """Send the last message, if there is one, and close the socket. One that doesn't close in CLOSE_SEC is cut off."""
+    try:
+        async with asyncio.timeout(CLOSE_SEC):
+            if last is not None:
+                with contextlib.suppress(Exception):
+                    await ws.send(last)
             with contextlib.suppress(Exception):
-                await self.ws.close()
+                await ws.close()
+    except TimeoutError:
+        with contextlib.suppress(Exception):
+            ws.transport.abort()
 
 
 # =====================================================================
@@ -445,6 +521,9 @@ def stt_hints(model: str, keyterms: str, prompt: str) -> dict[str, str]:
     if (prompt or "").strip():
         out["prompt"] = prompt.strip()
     return out
+
+
+ALIVE_SEC = 1.5  # a live connection answers a ping in a fraction of this
 
 
 class RealtimeSTT:
@@ -469,6 +548,9 @@ class RealtimeSTT:
         self.connected = asyncio.Event()
         self.failed = False
         self._last_partial = ""
+        self._heard_at = 0.0  # when the server last sent anything
+        # True while nothing comes from the phone either: our own network is the problem, and giving up ends the call
+        self.keep_trying: Callable[[], bool] = lambda: False
 
     def _url(self) -> str:
         q = {
@@ -503,7 +585,7 @@ class RealtimeSTT:
         attempts = 0
         while not self._closing:
             try:
-                async with connect(self._url(), additional_headers=_headers(), open_timeout=8,
+                async with connect(self._url(), additional_headers=_headers(), open_timeout=8, close_timeout=CLOSE_SEC,
                                    ping_interval=None, compression=None, max_size=2 * 1024 * 1024) as ws:
                     self.ws = ws
                     self.connected.set()
@@ -524,10 +606,36 @@ class RealtimeSTT:
                 break
             attempts += 1
             if attempts > 4:
-                self.failed = True
-                await self._emit("error", {"message": "Speech recognition connection lost"})
-                break
+                if not self.keep_trying():
+                    self.failed = True
+                    await self._emit("error", {"message": "Speech recognition connection lost"})
+                    break
+                attempts = 1  # our own network is down: counted afresh
             await asyncio.sleep(min(0.3 * attempts, 1.5))
+
+    async def check(self) -> None:
+        """The phone line was down for a moment: is this connection still alive? The server answers our ping ("pong"), so
+        one that says nothing for ALIVE_SEC is replaced at once: its unsent sound would be tried again only after about
+        as long as the break took, and nothing they say would be heard until then. One that answers stays, because it may
+        be in the middle of their sentence. Their sound waits in the queue meanwhile."""
+        ws, asked = self.ws, time.monotonic()
+        if ws is not None:
+            with contextlib.suppress(Exception):
+                async with asyncio.timeout(ALIVE_SEC):
+                    await ws.send(json.dumps({"event": "ping"}))
+                    while self._heard_at < asked:
+                        await asyncio.sleep(0.05)
+                return
+        if self._closing or self.failed or self.ws is not ws:
+            return  # (the call is over, or it has connected again on its own)
+        log.warning("speech recognition doesn't answer after the line was down: connecting again")
+        self.ws = None
+        if ws is not None:
+            with contextlib.suppress(Exception):
+                ws.transport.abort()
+        for t in self._tasks:
+            t.cancel()
+        self._tasks = [asyncio.create_task(self._run())]
 
     async def _writer(self, ws: ClientConnection) -> None:
         # batch ~60 ms per message (the phone provider sends 20 ms frames)
@@ -566,6 +674,7 @@ class RealtimeSTT:
         """Read server events. Returns True if the session produced real traffic."""
         healthy = False
         async for msg in ws:
+            self._heard_at = time.monotonic()
             if isinstance(msg, bytes):
                 continue
             try:
@@ -600,10 +709,7 @@ class RealtimeSTT:
         with contextlib.suppress(asyncio.QueueFull):
             self._queue.put_nowait(None)
         if self.ws is not None:
-            with contextlib.suppress(Exception):
-                await self.ws.send(json.dumps({"event": "end"}))
-            with contextlib.suppress(Exception):
-                await self.ws.close()
+            await close_quickly(self.ws, json.dumps({"event": "end"}))
         for t in self._tasks:
             t.cancel()
 

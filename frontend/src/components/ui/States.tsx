@@ -23,7 +23,7 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col items-center px-6 py-12 text-center", className)}>
+    <div className={cn("empty-state flex flex-col items-center px-6 py-12 text-center", className)}>
       <CircleIcon tone={tone} size="lg">
         {icon}
       </CircleIcon>

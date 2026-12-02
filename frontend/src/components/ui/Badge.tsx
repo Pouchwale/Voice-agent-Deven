@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
-export type ChipColor = "neutral" | "white" | "primary" | "primary-solid" | "brand" | "navy" | "dark";
+export type ChipColor = "neutral" | "white" | "primary" | "primary-solid" | "brand" | "navy" | "dark" | "danger";
 
 const COLOR: Record<ChipColor, string> = {
   neutral: "bg-subtle text-subtle-fg border-subtle",
@@ -11,6 +11,8 @@ const COLOR: Record<ChipColor, string> = {
   brand: "bg-brand text-white border-brand",
   navy: "bg-navy text-white border-navy",
   dark: "bg-fg text-white border-fg",
+  /** Only for flags a person must act on (a deletion request). */
+  danger: "bg-danger-tint text-danger border-danger-line",
 };
 
 /** Small rounded-full label chip. */

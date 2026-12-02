@@ -11,7 +11,7 @@ import httpx
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 
 from ..config import get_settings
-from .prompts import END_CALL_TOKEN
+from .prompts import DETAIL_NOTE, END_CALL_TOKEN
 
 log = logging.getLogger("llm")
 settings = get_settings()
@@ -49,6 +49,19 @@ def strip_end_token(text: str) -> tuple[str, bool]:
 
 
 _FIRST_CLAUSE = re.compile(r"(.+?[,，।.!?](?:\s+|$))", re.S)
+# The checks before her voice (kit price, reply guard, goodbyes, settled questions) see one piece at a time, so a piece
+# must not end in the middle of what they look for. Cut after 40 characters, "बस one ninety | nine rupees" was said as
+# "one ninety ₹199" (calls 97 and 99), and half an "order confirm हो गया" or "दस percent discount" got past the guard.
+_WHOLE_CLAUSE = re.compile(
+    r"\d|₹|(?<![\w\u0900-\u0963])(?:one|two|three|five|ten|ninety|hundred|thousand|rupees?|percent|discount|shipping|order|confirm|"
+    r"रुपये|रुपए|परसेंट|प्रतिशत|छूट|डिस्काउंट|सौ|हज़ार|हजार|लाख|ऑर्डर|colou?r|कलर|रंग|moq|minimum|"
+    r"time|thank|thanks|धन्यवाद|disturb|याद|feel\s+free|whenever|have\s+a|बात\s+कर(?:के|ने)|"
+    r"कितन[ेीा]|किस|कौन|कौनसा|कब|quantity|design|size|company|कंपनी|product|type|sample|"
+    r"how|which|what|when|your|"
+    # (smell often comes last in "moisture और aroma से": no_smell.py takes it out of the whole list)
+    r"aroma|खुशबू|ख़ुशबू|smell|fragrance|moisture|oxygen|freshness|नमी)(?![\w\u0900-\u0963])", re.IGNORECASE)
+# a piece never ends right after one of these: what it joins is checked together with it
+_ENDS_WITH_JOIN = re.compile(r"(?:^|\s)(?:और|या|and|or|क्योंकि|ताकि|जिससे|because)$", re.IGNORECASE)
 
 
 class SentenceChunker:
@@ -56,7 +69,8 @@ class SentenceChunker:
 
     Latency: the FIRST chunk of a reply is cut at the first clause boundary (comma or
     sentence end, at least ~8 chars) or after ~40 chars at a word boundary, so the voice
-    can start while the LLM is still writing. Later chunks are whole sentences.
+    can start while the LLM is still writing. A first clause that can hold something the
+    checks look for (_WHOLE_CLAUSE) waits for its end. Later chunks are whole sentences.
     """
 
     def __init__(self, soft_limit: int = 90, first_min: int = 8, first_max: int = 40):
@@ -80,8 +94,10 @@ class SentenceChunker:
         if m and len(m.group(1).strip()) >= self.first_min:
             self.buf = self.buf[m.end():]
             return [m.group(1).strip()]
-        if len(self.buf) >= self.first_max:
+        if len(self.buf) >= self.first_max and not _WHOLE_CLAUSE.search(self.buf):
             cut = self.buf.rfind(" ", 0, len(self.buf) - 1)
+            while cut >= self.first_min and _ENDS_WITH_JOIN.search(self.buf[:cut]):
+                cut = self.buf.rfind(" ", 0, cut)
             if cut >= self.first_min:
                 chunk, self.buf = self.buf[:cut].strip(), self.buf[cut + 1:]
                 return [chunk] if chunk else []
@@ -123,7 +139,7 @@ class SentenceChunker:
 # =====================================================================
 _LIST_ITEM = re.compile(r"[ \t]*(?:[-*•–—]|\d{1,2}[.)])[ \t]+(?=\S)")     # "- x", "* x", "• x", "1. x", "2) x"
 _MAYBE_ITEM = re.compile(r"[ \t]*(?:[-*•–—]|\d{1,2}[.)]?)?[ \t]*")         # could still become one of those
-_DEVANAGARI = re.compile(r"[ऀ-ॿ]")
+_DEVANAGARI = re.compile(r"[ऀ-ॣ]")
 _SENTENCE_END = "।.!?"
 _ITEM_TAIL = " \t.;,।:"  # what a list line may end with: dropped (the commas between items replace it)
 _BARE_MARKERS = ("-", "*", "•", "–", "—")
@@ -252,13 +268,22 @@ async def warmup() -> None:
         log.debug("openai warmup failed: %s", e)
 
 
+DETAIL_TOKENS = 220  # a reply that explains something (three or four short sentences)
+
+
+def reply_limit(messages: list[dict]) -> int:
+    """The most tokens this reply may have: more when its notes ask for an explanation (DETAIL_NOTE)."""
+    explains = any(m.get("role") == "system" and m.get("content") == DETAIL_NOTE for m in messages)
+    return max(settings.llm_max_tokens, DETAIL_TOKENS) if explains else settings.llm_max_tokens
+
+
 async def stream_reply(messages: list[dict], cache_key: str | None = None) -> AsyncIterator[str]:
     """Yield raw text tokens of the agent's next reply."""
     extra: dict = {"prompt_cache_key": cache_key} if cache_key else {}
     stream = await client().chat.completions.create(
         model=settings.openai_model,
         messages=messages,
-        max_tokens=settings.llm_max_tokens,
+        max_tokens=reply_limit(messages),
         temperature=settings.llm_temperature,
         stream=True,
         **extra,

@@ -111,7 +111,7 @@ class FakeModel:
     async def __call__(self, model, messages, max_out):
         self.calls.append(messages)
         system = messages[0]["content"]
-        if "senior conversation analyst" in system:
+        if "conversation analyst" in system:  # the per-call judge (the batch prompt is the "conversation designer")
             if self.fail_calls:
                 raise review.ReviewError("model unavailable", 502)
             return {
@@ -364,7 +364,7 @@ def test_operations_build_complete_validated_values():
     with pytest.raises(ValueError):
         s("call_purpose", "edit", {"find": "missing", "replace_with": "x"}, "step one")
     with pytest.raises(ValueError):
-        s("knowledge_base", "replace", {"value": "everything new"}, "facts")  # long text: never replaced whole
+        s("kb_company", "replace", {"value": "everything new"}, "facts")  # a knowledge section: reworded only
     assert s("qualification_questions", "replace", {"value": "- Product?\n- Quantity?"}, []) == ["Product?", "Quantity?"]
 
 

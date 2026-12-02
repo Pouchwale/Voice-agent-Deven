@@ -133,7 +133,7 @@ export function ChartTooltip({
   const left = Math.max(0, Math.min(containerWidth - w, x + 12 + w > containerWidth ? x - w - 12 : x + 12));
   return (
     <div
-      className="pointer-events-none absolute z-10 rounded-lg border border-line bg-white px-3 py-2 shadow-lg"
+      className="chart-tip pointer-events-none absolute z-10 rounded-lg border border-line bg-white px-3 py-2 shadow-lg"
       style={{ left, top: Math.max(0, y), width: w }}
       role="presentation"
     >

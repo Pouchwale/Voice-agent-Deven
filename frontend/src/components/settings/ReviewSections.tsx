@@ -210,13 +210,39 @@ export function ReviewAgentSection({ form, set, errors }: SectionProps) {
 
 const PAGE = 15;
 
-export function ChangeHistorySection({ dirty, onApplied }: { dirty: boolean; onApplied: (settings: AgentSettings) => void }) {
+const HISTORY_SUBTITLE =
+  "Every change to these settings, kept forever: who made it, when, and the old and new values (your saves, approved review suggestions, resets and undos). Undo puts the earlier values back.";
+
+export function ChangeHistorySection({
+  dirty,
+  onApplied,
+  filterKeys,
+  undoKeys,
+  undoElsewhere,
+  title = "Change history",
+  subtitle = HISTORY_SUBTITLE,
+  emptyText = "No changes yet. Every change you save will be listed here.",
+}: {
+  dirty: boolean;
+  onApplied: (settings: AgentSettings) => void;
+  /** Only the changes that touched one of these settings (the Knowledge base page's own history). */
+  filterKeys?: readonly string[];
+  /** Undo is offered only for changes that touched these settings alone (others: undone where `undoElsewhere` says). */
+  undoKeys?: readonly string[];
+  undoElsewhere?: { label: string; href: string };
+  title?: string;
+  subtitle?: string;
+  emptyText?: string;
+}) {
   const toast = useToast();
   const { mutate: mutateGlobal } = useSWRConfig();
   // Kept forever: the newest entries arrive first, older ones are loaded as the list is opened further.
-  const log = useLogPages<SettingsChangeEntry>(keys.settingsHistory, (beforeId) => api.settings.history({ before_id: beforeId, limit: 50 }), {
-    revalidateOnFocus: false,
-  });
+  const firstKey = filterKeys?.length ? keys.settingsHistoryFor(filterKeys) : keys.settingsHistory;
+  const log = useLogPages<SettingsChangeEntry>(
+    firstKey,
+    (beforeId) => api.settings.history({ before_id: beforeId, limit: 50, keys: filterKeys }),
+    { revalidateOnFocus: false },
+  );
   const [shown, setShown] = useState(PAGE);
   const [busy, setBusy] = useState<number | null>(null);
   // The entry whose Undo is waiting for the "type CONFIRM" popup.
@@ -239,8 +265,19 @@ export function ChangeHistorySection({ dirty, onApplied }: { dirty: boolean; onA
       onApplied(res.settings);
       setConflict(null);
       log.patch(entry.id, { undone_by: "id" in res.change ? res.change.id : -1 });
-      await Promise.all([log.mutate(), mutateGlobal(keys.settings, res.settings, { revalidate: false })]);
-      toast({ tone: "success", title: "Undone", description: `${entry.label}. Changed your mind? Undo the undo below.` });
+      await Promise.all([
+        log.mutate(),
+        mutateGlobal(keys.settings, res.settings, { revalidate: false }),
+        mutateGlobal(keys.isSettingsHistory), // the other page's history lists this undo too
+      ]);
+      const skipped = "skipped" in res.change && res.change.skipped?.length ? res.change.skipped : null;
+      toast({
+        tone: "success",
+        title: "Undone",
+        description: skipped
+          ? `${entry.label}. ${skipped.join(", ")} no longer exists, so that part couldn't be put back.`
+          : `${entry.label}. Changed your mind? Undo the undo below.`,
+      });
     } catch (err) {
       const conflicts = err instanceof ApiError && err.status === 409 ? conflictsOf(err.data) : null;
       if (conflicts?.length && !force) {
@@ -270,8 +307,8 @@ export function ChangeHistorySection({ dirty, onApplied }: { dirty: boolean; onA
   return (
     <SettingsSection
       id="history"
-      title="Change history"
-      subtitle="Every change to these settings, kept forever: who made it, when, and the old and new values (your saves, approved review suggestions, resets and undos). Undo puts the earlier values back."
+      title={title}
+      subtitle={subtitle}
       icon={<ScrollText />}
       actions={
         <Link href="/activity" className="text-[13px] font-medium text-primary hover:underline">
@@ -288,14 +325,20 @@ export function ChangeHistorySection({ dirty, onApplied }: { dirty: boolean; onA
           ))}
         </div>
       ) : !items.length ? (
-        <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-muted">
-          No changes yet. Every change you save will be listed here.
-        </p>
+        <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{emptyText}</p>
       ) : (
         <div>
           <ul className="divide-y divide-line rounded-lg border border-line">
             {items.slice(0, shown).map((entry) => (
-              <HistoryRow key={entry.id} entry={entry} busy={busy === entry.id} disabled={busy !== null} onUndo={() => askToUndo(entry)} />
+              <HistoryRow
+                key={entry.id}
+                entry={entry}
+                busy={busy === entry.id}
+                disabled={busy !== null}
+                onUndo={() => askToUndo(entry)}
+                undoKeys={undoKeys}
+                undoElsewhere={undoElsewhere}
+              />
             ))}
           </ul>
           {log.total > shown ? (
@@ -367,15 +410,24 @@ function HistoryRow({
   busy,
   disabled,
   onUndo,
+  undoKeys,
+  undoElsewhere,
 }: {
   entry: SettingsChangeEntry;
   busy: boolean;
   disabled: boolean;
   onUndo: () => void;
+  undoKeys?: readonly string[];
+  undoElsewhere?: { label: string; href: string };
 }) {
   const [open, setOpen] = useState(false);
   const undone = entry.undone_by !== null && entry.undone_by !== undefined;
   const changes = entry.changes ?? [];
+  // false only for a change to the old single Knowledge base box (it no longer exists: nothing to put back)
+  const undoable = entry.undoable !== false;
+  // on a page that shows only some settings, a change that also touched others is undone where all of it is listed
+  const mixed = !!undoKeys && changes.some((c) => !undoKeys.includes(c.key));
+  const canUndo = !undone && changes.length > 0 && undoable && !mixed;
   return (
     <li className="px-3 py-3 sm:px-4">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
@@ -404,10 +456,18 @@ function HistoryRow({
             </button>
           ) : null}
         </div>
-        {!undone && changes.length ? (
+        {canUndo ? (
           <Button variant="secondary" size="sm" icon={<Undo2 />} onClick={onUndo} loading={busy} disabled={disabled && !busy}>
             Undo
           </Button>
+        ) : !undone && changes.length && !undoable ? (
+          <span className="max-w-[16rem] text-right text-[12px] text-muted">
+            Can&apos;t be undone: the single box it changed was split into sections.
+          </span>
+        ) : !undone && changes.length && mixed && undoElsewhere ? (
+          <Link href={undoElsewhere.href} className="text-[12px] font-medium text-primary hover:underline">
+            {undoElsewhere.label}
+          </Link>
         ) : null}
       </div>
       {open ? (

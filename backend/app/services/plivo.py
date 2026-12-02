@@ -224,6 +224,14 @@ async def hangup_call(provider_call_id: str) -> bool:
     return True  # 404 on both: the call is already gone
 
 
+async def end_code(provider_call_id: str) -> str:
+    """The hang-up code in Plivo's record of a call ("" while the record has no end). Raises PlivoError when Plivo can't
+    be asked. 4000 is a person who hung up, 4010 ("End Of XML Instructions") our audio stream that ended: all 22 customers
+    who hung up and all 35 calls we ended ourselves until 2026-12-01 had exactly these."""
+    d = await api("GET", f"/Call/{urllib.parse.quote(provider_call_id, safe='')}/", timeout=10)
+    return str(d.get("hangup_cause_code") or "") if d.get("end_time") else ""
+
+
 async def ended_call(provider_call_id: str) -> dict | None:
     """Plivo's record of a call that is over, shaped like the hangup webhook's form; None while the call is still
     being dialled, ringing or live (Plivo has no record until it ends) or when Plivo can't be asked.

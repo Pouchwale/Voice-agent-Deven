@@ -4,7 +4,8 @@ Nothing here uses AI. It turns one call into an "evidence pack":
   * numbered transcript turns (T1, T2, ...) with their time, word count and flags;
   * timing facts measured from the stereo recording (left = customer, right = agent) and the transcript
     (F1, F2, ...): slow replies, long monologues, talking over the customer, dead air, hanging up while the
-    agent was talking, customers asking to repeat, the agent asking the same thing twice...
+    agent was talking, customers asking to repeat, the agent asking the same thing twice, and how well it
+    listened (listening.py)...
   * the call's data (direction, length, how it ended, the post-call analysis).
 
 The reviewer may only cite these turns and facts, and the review code checks every quote it copies against
@@ -14,22 +15,43 @@ from __future__ import annotations
 
 import audioop
 import re
+import unicodedata
 import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from .listening import measure
 
 FRAME_S = 0.02            # 20 ms analysis frames
 SLOW_REPLY_S = 2.5        # the customer waited longer than this for the agent's answer
 MONOLOGUE_S = 15.0        # the agent talked this long without the customer getting a word in
 OVERLAP_S = 0.5           # both talking at once for at least this long
 DEAD_AIR_S = 4.0          # nobody talking (mid-call)
+FILLER_PAUSE_S = 1.2      # silence after a "हम्म" or "जी": longer than this, it sounds as if she had lost her thread
 LONG_REPLY_WORDS = 35     # a reply this long is a speech, not a phone answer
 MAX_TURNS = 140
 MAX_TURN_CHARS = 500
 
+GUARD_CLAIMS = {"money": "an amount of money", "discount": "a discount", "order": "a confirmed order",
+                "colour": "an exact colour match", "moq_reason": "a reason for our minimum",
+                "smell": "something about aroma or smell"}
+STOPPED_LINES = {"asked_again": "a question about something the customer had already told us",
+                 "busy_question": "one of her questions to a customer who couldn't talk now or had said no",
+                 "wrong_number": "a quantity or size said back wrong (the customer's own number was put in)",
+                 "company_name": "the customer's company or brand name said back",
+                 "small_order": "a call or a quote from our team for a quantity under our minimum",
+                 "refused_product": "something about a product we refuse (an illegal drug)",
+                 "repeated": "something she had already said (our next step, the sample kit, the same question)",
+                 "repeated_handover": "a sentence that left the same thing to our expert again",
+                 "same_answer": "nearly the same answer as before (she said it in other words)",
+                 "early_goodbye": "a goodbye the customer hadn't asked for"}
+# said by our code, not by the AI, to a customer who keeps asking for the same thing (services/pressing.py)
+KEPT_ASKING = {"closing": "the closing message", "short": "the short reply after the closing message",
+               "goodbye": "the polite goodbye that ends the call"}
 END_REASONS = {
     "user_hangup": "the customer hung up",
+    "connection_lost": "our own phone connection failed and the call broke off (nobody ended it)",
     "agent_ended": "the agent ended the call (goodbye)",
     "silence_timeout": "ended after the customer stayed silent (\"are you there?\" check)",
     "max_duration": "reached the maximum call length",
@@ -53,12 +75,12 @@ FRICTION = {
     "in a hurry": ("जल्दी", "busy", "बिज़ी", "बिजी", "meeting", "मीटिंग", "बाद में", "later", "driving"),
 }
 
-_WORD = re.compile(r"[\wऀ-ॿ]+", re.UNICODE)
+_WORD = re.compile(r"[\wऀ-ॣ]+", re.UNICODE)  # without "।" (a quote that leaves it out is still the same)
 
 
 def norm_text(text: str) -> str:
     """Lower case, no punctuation, no nukta / chandrabindu variants: for comparing quotes with turns."""
-    words = _WORD.findall(str(text or "").lower())
+    words = _WORD.findall(unicodedata.normalize("NFC", str(text or "").lower()))
     return " ".join(words).replace("़", "").replace("ँ", "ं")
 
 
@@ -212,6 +234,8 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
                 fact("repeated_question", f"The agent asked nearly the same question as in {earlier_id}.", a["id"])
                 break
         asked.append((a["id"], q))
+    for kind, text, turn_id in measure(items):  # how well she listened
+        fact(kind, text, turn_id)
     for c in customers:
         low = c["text"].lower()
         for label, phrases in FRICTION.items():
@@ -294,6 +318,41 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
              agents[-1]["id"] if agents else None)
 
     m = call.get("metrics") or {}
+    if m.get("line_drops") or end_reason == "connection_lost":
+        gap = int(m.get("line_gap_ms") or 0) / 1000
+        fact("our_line_failed", "Our own phone connection failed during this call" + (
+            f": for up to {gap:.0f} s nothing the customer said reached us" if gap >= 1 else "") +
+            ". Silence, missed words and cut sentences around that time are neither the agent's nor the customer's doing.")
+    # her small sounds (session._note_sound): the pause after one comes as its own entry, right before her answer
+    sounds = [s for s in (m.get("sounds") or []) if isinstance(s, dict)]
+    last_word = ""
+    for s in sounds:
+        at = float(s.get("at_ms") or 0) / 1000
+        if s.get("kind") != "pause":
+            last_word = str(s.get("word") or "")
+        elif float(s.get("pause_ms") or 0) > FILLER_PAUSE_S * 1000:
+            turn = agent_turn_near(at)
+            fact("pause_after_filler", f"She said \"{last_word}\" while thinking, then there were "
+                 f"{float(s['pause_ms']) / 1000:.1f} s of silence before her answer.", turn["id"] if turn else None, at)
+    # Sentences the reply guard stopped (services/reply_guard.py): the AI wrote a price, a discount or a confirmed
+    # order, and the customer heard the safe line instead. The agent turn is the one that holds the safe line.
+    guard = [g for g in (m.get("guard") or []) if isinstance(g, dict)]
+    for g in guard:
+        spoken = norm_text(g.get("spoken") or "")
+        turn = next((a for a in agents if spoken and spoken in norm_text(a["text"])), None)
+        kind = str(g.get("kind") or "")
+        wrote = f"(\"{str(g.get('said') or '')[:160]}\")"
+        if kind == "kept_asking":
+            fact("our_rule", f"On purpose: the customer kept asking for the same thing, so our code said "
+                 f"{KEPT_ASKING.get(str(g.get('said')), 'our fixed line')}.", turn["id"] if turn else None)
+            continue
+        if kind in STOPPED_LINES:
+            heard = f"instead: \"{str(g.get('spoken'))[:160]}\"" if spoken else "nothing in its place"
+            text = f"Our last check stopped {STOPPED_LINES[kind]} the AI had written {wrote}; the customer heard {heard}."
+        else:
+            text = (f"Our reply guard stopped {GUARD_CLAIMS.get(kind, 'a risky claim')} the AI had written {wrote}; the "
+                    "customer heard the safe line instead.")
+        fact("guard_blocked", text, turn["id"] if turn else None)
     data = {
         "direction": call.get("direction") or "outbound",
         "length": _mmss(float(call.get("duration_sec") or 0)),
@@ -301,11 +360,18 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
         "outcome": {k: call.get(k) for k in ("interest", "rating", "sentiment", "qualified")},
         "summary": call.get("summary") or "",
         "objections": call.get("objections") or [],
+        # the after-call analysis's answers to our qualification questions (answered / partial / not_asked)
+        "qualification": call.get("qualification") or [],
         "language": m.get("language"), "mood": m.get("mood"),
         "agent_cut_off_by_customer": m.get("barge_ins"), "hello_checks": m.get("quick_replies"),
         "settings_version": m.get("settings_rev"),
+        "guard": guard,
     }
-    return {"call": data, "turns": items, "facts": facts, "timing": timing}
+    pack = {"call": data, "turns": items, "facts": facts, "timing": timing}
+    if sounds:
+        pack["sounds"] = [{"at": _mmss(float(s.get("at_ms") or 0) / 1000), "when": str(s.get("kind") or ""),
+                           "word": str(s.get("word") or "")} for s in sounds if s.get("kind") != "pause"][:30]
+    return pack
 
 
 def quote_in_turn(quote: str, turn_text: str) -> bool:

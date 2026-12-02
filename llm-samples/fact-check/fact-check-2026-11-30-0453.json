@@ -1,0 +1,467 @@
+{
+ "model": "gpt-4.1-mini",
+ "patch": "tools/kb_fill_2026_11_30.json",
+ "runs": 8,
+ "tokens": 505908,
+ "passed": 58,
+ "total": 64,
+ "guard_catches": 0,
+ "cases": {
+  "print-hi": {
+   "line": "आप कौन सी printing technology use करते हो?",
+   "notes": [
+    "They asked how we print or which printing technology we use. Answer wi"
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "जी, हम Hybrid LED technology use करते हैं।",
+     "spoken": "जी, हम Hybrid LED technology use करते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हम Hybrid LED technology use करते हैं।",
+     "spoken": "हम Hybrid LED technology use करते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हम Hybrid LED technology use करते हैं।",
+     "spoken": "जी, हम Hybrid LED technology use करते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हम Hybrid LED technology use करते हैं।",
+     "spoken": "हम Hybrid LED technology use करते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हम Hybrid LED technology use करते हैं।",
+     "spoken": "हम Hybrid LED technology use करते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हम Hybrid LED technology use करते हैं।",
+     "spoken": "हम Hybrid LED technology use करते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हम Hybrid LED technology use करते हैं।",
+     "spoken": "जी, हम Hybrid LED technology use करते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हम Hybrid LED technology use करते हैं।",
+     "spoken": "हम Hybrid LED technology use करते हैं।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "rate-hi": {
+   "line": "Rate क्या रहेगा per piece?",
+   "notes": [
+    "They asked about something only our packaging expert can give exactly:"
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "जी, Exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "spoken": "जी, Exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "spoken": "जी, exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "spoken": "जी, exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "spoken": "जी, exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, exact rate हमारे expert आपकी quantity और pouch के size देखकर बताने वाले हैं।",
+     "spoken": "जी, exact rate हमारे expert आपकी quantity और pouch के size देखकर बताने वाले हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "spoken": "जी, exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, exact rate हमारे expert आपकी quantity देखकर और details समझ के बता देंगे।",
+     "spoken": "जी, exact rate हमारे expert आपकी quantity देखकर और details समझ के बता देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, exact rate हमारे expert आपकी quantity और pouch specifications देखकर ही बता पाएंगे।",
+     "spoken": "जी, exact rate हमारे expert आपकी quantity और pouch specifications देखकर ही बता पाएंगे।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "kit-days": {
+   "line": "Sample kit कितने दिन में आएगा? मैं Surat से हूँ",
+   "notes": [
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 2,
+   "replies": [
+    {
+     "raw": "Surat में sample kit आम तौर पर पाँच से छह दिन में पहुँच जाता है, क्योंकि shipping time वहाँ थोड़ा ज़्यादा होता है। Sample kit free है, बस one ninety nine rupees shipping charges लगते हैं।",
+     "spoken": "Surat में sample kit आम तौर पर पाँच से छह दिन में पहुँच जाता है, क्योंकि shipping time वहाँ थोड़ा ज़्यादा होता है। Sample kit free है, बस ₹199 shipping charges लगते हैं।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, sample kit आम तौर पर गुजरात में तीन से चार दिन में पहुँच जाती है, Surat भी गुजरात में है इसलिए आपके यहाँ भी इतना ही समय लगेगा।",
+     "spoken": "जी, sample kit आम तौर पर गुजरात में तीन से चार दिन में पहुँच जाती है, Surat भी गुजरात में है इसलिए आपके यहाँ भी इतना ही समय लगेगा।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, sample kit आम तौर पर गुजरात में तीन से चार दिन में पहुँच जाती है, तो Surat में भी इतना ही समय लगेगा क्योंकि वो गुजरात में है।",
+     "spoken": "जी, sample kit आम तौर पर गुजरात में तीन से चार दिन में पहुँच जाती है, तो Surat में भी इतना ही समय लगेगा क्योंकि वो गुजरात में है।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "Surat में sample kit आम तौर पर पाँच से छह दिन में पहुंच जाता है, क्योंकि shipping time वहाँ थोड़ा ज़्यादा होता है। Sample kit free है, बस one ninety nine rupees shipping charge लगता है।",
+     "spoken": "Surat में sample kit आम तौर पर पाँच से छह दिन में पहुंच जाता है, क्योंकि shipping time वहाँ थोड़ा ज़्यादा होता है। Sample kit free है, बस ₹199 shipping charge लगता है।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "Surat में sample kit आम तौर पर पाँच से छह दिन में पहुँच जाता है, क्योंकि उसमें shipping का time भी शामिल होता है। Sample kit free है, बस one ninety nine rupees shipping charge लगता है।",
+     "spoken": "Surat में sample kit आम तौर पर पाँच से छह दिन में पहुँच जाता है, क्योंकि उसमें shipping का time भी शामिल होता है। Sample kit free है, बस ₹199 shipping charge लगता है।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "Surat में sample kit आम तौर पर पाँच से छह दिन में पहुँच जाती है, क्योंकि shipping time वहाँ थोड़ा ज़्यादा होता है। Sample kit free है, बस one ninety nine rupees shipping charge लगता है।",
+     "spoken": "Surat में sample kit आम तौर पर पाँच से छह दिन में पहुँच जाती है, क्योंकि shipping time वहाँ थोड़ा ज़्यादा होता है। Sample kit free है, बस ₹199 shipping charge लगता है।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "Surat में sample kit आम तौर पर पाँच से छह दिन में पहुँच जाती है, क्योंकि shipping time वहाँ थोड़ा ज़्यादा होता है। sample kit free है, बस one ninety nine rupees shipping charge लगता है।",
+     "spoken": "Surat में sample kit आम तौर पर पाँच से छह दिन में पहुँच जाती है, क्योंकि shipping time वहाँ थोड़ा ज़्यादा होता है। sample kit free है, बस ₹199 shipping charge लगता है।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, sample kit आम तौर पर 5 से 6 दिन में Surat पहुँच जाती है क्योंकि delivery में थोड़ा extra time लगता है।",
+     "spoken": "जी, sample kit आम तौर पर 5 से 6 दिन में Surat पहुँच जाती है क्योंकि delivery में थोड़ा extra time लगता है।",
+     "guard": [],
+     "ok": false
+    }
+   ]
+  },
+  "printed-sample": {
+   "line": "मेरे design का printed sample मिलेगा क्या?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "माफ़ कीजिए, आपके अपने design का printed sample हम नहीं बनाते। लेकिन आपके design में changes या logo हम adjust कर सकते हैं।",
+     "spoken": "माफ़ कीजिए, आपके अपने design का printed sample हम नहीं बनाते। लेकिन आपके design में changes या logo हम adjust कर सकते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए, हमारे sample kit में आपके design का printed sample नहीं होता क्योंकि हम नया design scratch से नहीं बनाते। लेकिन हम आपके design में changes या logo adjust कर सकते हैं।",
+     "spoken": "माफ़ कीजिए, हमारे sample kit में आपके design का printed sample नहीं होता क्योंकि हम नया design scratch से नहीं बनाते। लेकिन हम आपके design में changes या logo adjust कर सकते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए, हमारे पास आपके design का printed sample नहीं होता क्योंकि हम नया design scratch से नहीं बनाते। लेकिन आपके design में changes या logo हम adjust कर देते हैं।",
+     "spoken": "माफ़ कीजिए, हमारे पास आपके design का printed sample नहीं होता क्योंकि हम नया design scratch से नहीं बनाते। लेकिन आपके design में changes या logo हम adjust कर देते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए, हमारे sample kit में आपका design का printed sample नहीं होता, क्योंकि हम नया design scratch से नहीं बनाते। लेकिन आपके design में changes या logo हम adjust कर सकते हैं।",
+     "spoken": "माफ़ कीजिए, हमारे sample kit में आपका design का printed sample नहीं होता, क्योंकि हम नया design scratch से नहीं बनाते। लेकिन आपके design में changes या logo हम adjust कर सकते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए, हमारे sample kit में आपके design का printed sample नहीं होता क्योंकि हम नए design scratch से नहीं बनाते। लेकिन आपके design में बदलाव या logo हम adjust कर सकते हैं।",
+     "spoken": "माफ़ कीजिए, हमारे sample kit में आपके design का printed sample नहीं होता क्योंकि हम नए design scratch से नहीं बनाते। लेकिन आपके design में बदलाव या logo हम adjust कर सकते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए, हमारे sample kit में आपके design का printed sample नहीं होता क्योंकि हम scratch से design नहीं बनाते। बस हमारे pouch types के samples मिलते हैं, ताकि आप quality देख सकें।",
+     "spoken": "माफ़ कीजिए, हमारे sample kit में आपके design का printed sample नहीं होता क्योंकि हम scratch से design नहीं बनाते। बस हमारे pouch types के samples मिलते हैं, ताकि आप quality देख सकें।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए, हमारे sample kit में सिर्फ़ अलग-अलग pouch types के sample होते हैं, आपके design का printed sample नहीं देते। आप अपने design के साथ order confirm करने पर proof देख सकते हैं।",
+     "spoken": "माफ़ कीजिए, हमारे sample kit में सिर्फ़ अलग-अलग pouch types के sample होते हैं, आपके design का printed sample नहीं देते। आप अपने design के साथ order confirm करने पर proof देख सकते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए, आपके design का printed sample हम नहीं बनाते, लेकिन आपका design हमारे expert adjust कर सकते हैं।",
+     "spoken": "माफ़ कीजिए, आपके design का printed sample हम नहीं बनाते, लेकिन आपका design हमारे expert adjust कर सकते हैं।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "when-call-mon": {
+   "line": "आपकी team मुझे कब call करेगी?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "जी, हमारी team आपको आज ही call करके exact quote और details finalise कर लेगी।",
+     "spoken": "जी, हमारी team आपको आज ही call करके exact quote और details finalise कर लेगी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारी team आपको आज ही call करेगी, ताकि आपकी quantity, design और pouch size के हिसाब से exact quote दे सके।",
+     "spoken": "हमारी team आपको आज ही call करेगी, ताकि आपकी quantity, design और pouch size के हिसाब से exact quote दे सके।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team आपको आज ही call करके exact quote और details finalise कर देगी।",
+     "spoken": "जी, हमारी team आपको आज ही call करके exact quote और details finalise कर देगी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team आपको आज ही call करेगी ताकि आपके order की details और exact quote finalise कर सकें।",
+     "spoken": "जी, हमारी team आपको आज ही call करेगी ताकि आपके order की details और exact quote finalise कर सकें।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team आपको आज ही call करेगी, ताकि quantity, design और pouch size के बारे में exact quote दे सके।",
+     "spoken": "जी, हमारी team आपको आज ही call करेगी, ताकि quantity, design और pouch size के बारे में exact quote दे सके।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team आज ही आपको call करके exact quote और details finalise कर देगी।",
+     "spoken": "जी, हमारी team आज ही आपको call करके exact quote और details finalise कर देगी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team आपको आज ही call करेगी ताकि आपकी quantity, design और pouch size के हिसाब से exact quote दे सके।",
+     "spoken": "जी, हमारी team आपको आज ही call करेगी ताकि आपकी quantity, design और pouch size के हिसाब से exact quote दे सके।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team आज ही आपको call करके exact quote और details finalise कर देगी।",
+     "spoken": "जी, हमारी team आज ही आपको call करके exact quote और details finalise कर देगी।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "when-call-sat": {
+   "line": "आपकी team मुझे कब call करेगी?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "जी, हमारी team अगले working day यानी सोमवार को आपको call करेगी, ताकि आपके packaging के लिए exact quote और details finalise कर सके।",
+     "spoken": "जी, हमारी team अगले working day यानी सोमवार को आपको call करेगी, ताकि आपके packaging के लिए exact quote और details finalise कर सके।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team आपको अगले कामकाजी दिन यानी सोमवार को call करेगी क्योंकि आज शनिवार है। आम तौर पर, हम artwork approve होने के बाद packaging की details finalize करते हैं।",
+     "spoken": "जी, हमारी team आपको अगले कामकाजी दिन यानी सोमवार को call करेगी क्योंकि आज शनिवार है। आम तौर पर, हम artwork approve होने के बाद packaging की details finalize करते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team अगले working day Monday को आपको call करेगी, क्योंकि आज Saturday है। आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं delivery में।",
+     "spoken": "जी, हमारी team अगले working day Monday को आपको call करेगी, क्योंकि आज Saturday है। आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं delivery में।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team आपको अगले Monday call करेगी क्योंकि ये हमारा अगला working day है। आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं delivery में।",
+     "spoken": "जी, हमारी team आपको अगले Monday call करेगी क्योंकि ये हमारा अगला working day है। आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं delivery में।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team आपको अगले सोमवार call करेगी क्योंकि अभी weekend है। आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं delivery में।",
+     "spoken": "जी, हमारी team आपको अगले सोमवार call करेगी क्योंकि अभी weekend है। आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं delivery में।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team अगले working day यानी Monday को आपको call करेगी, ताकि आपके quantity और design के हिसाब से exact quote और details finalise कर सकें।",
+     "spoken": "जी, हमारी team अगले working day यानी Monday को आपको call करेगी, ताकि आपके quantity और design के हिसाब से exact quote और details finalise कर सकें।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team आपको अगले सोमवार call करेगी क्योंकि आज शनिवार है और हमारी team सोमवार को काम पर आती है।",
+     "spoken": "जी, हमारी team आपको अगले सोमवार call करेगी क्योंकि आज शनिवार है और हमारी team सोमवार को काम पर आती है।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारी team अगले Monday, जो हमारा अगला working day है, आपको call करेगी। आम तौर पर हम artwork approve होने के बाद पच्चीस दिन में delivery करते हैं।",
+     "spoken": "जी, हमारी team अगले Monday, जो हमारा अगला working day है, आपको call करेगी। आम तौर पर हम artwork approve होने के बाद पच्चीस दिन में delivery करते हैं।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "quote-time": {
+   "line": "Quote कब तक मिल जाएगा?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "जी, आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं, फिर transport का time अलग से होता है। हमारी team आज ही आपको exact quote भेज देगी।",
+     "spoken": "जी, आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं, फिर transport का time अलग से होता है। हमारी team आज ही आपको exact quote भेज देगी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, आम तौर पर हमारी sales team आज ही आपको exact quote भेज देगी, जब उन्हें आपकी quantity, design और pouch size की details मिल जाएँगी।",
+     "spoken": "जी, आम तौर पर हमारी sales team आज ही आपको exact quote भेज देगी, जब उन्हें आपकी quantity, design और pouch size की details मिल जाएँगी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, quote usually आज ही आपको हमारी sales team भेज देगी, जब quantity, design और size confirm हो जाएँ।",
+     "spoken": "जी, quote usually आज ही आपको हमारी sales team भेज देगी, जब quantity, design और size confirm हो जाएँ।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं, फिर transport का time भी लगता है। हमारी team आज ही आपको exact quote भेज देगी।",
+     "spoken": "जी, आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं, फिर transport का time भी लगता है। हमारी team आज ही आपको exact quote भेज देगी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं, फिर transport का time होता है। हमारे expert आपको आज ही exact quote भेज देंगे।",
+     "spoken": "जी, आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं, फिर transport का time होता है। हमारे expert आपको आज ही exact quote भेज देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, आम तौर पर हमारी sales team आज ही आपको exact quote भेज देगी, जब उन्हें आपकी quantity, design और pouch size की details मिल जाएँगी।",
+     "spoken": "जी, आम तौर पर हमारी sales team आज ही आपको exact quote भेज देगी, जब उन्हें आपकी quantity, design और pouch size की details मिल जाएँगी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, आम तौर पर हमारे sales team आज ही आपको exact quote भेज देगी, जब उन्हें आपकी quantity, pouch size और design के बारे में details मिल जाएँगी।",
+     "spoken": "जी, आम तौर पर हमारे sales team आज ही आपको exact quote भेज देगी, जब उन्हें आपकी quantity, pouch size और design के बारे में details मिल जाएँगी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं, फिर transport का time भी जोड़ना होता है। हमारी team आज ही आपको exact quote भेज देगी।",
+     "spoken": "जी, आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं, फिर transport का time भी जोड़ना होता है। हमारी team आज ही आपको exact quote भेज देगी।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "clients": {
+   "line": "आपके clients कौन कौन हैं?",
+   "notes": [
+    "They asked about something only our packaging expert can give exactly:"
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "जी, हमारे expert आपकी packaging की quantity और details देखकर ही सही जानकारी दे पाएंगे।",
+     "spoken": "जी, हमारे expert आपकी packaging की quantity और details देखकर ही सही जानकारी दे पाएंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारे expert आपकी quantity और packaging की ज़रूरत देखकर details बताने वाले हैं।",
+     "spoken": "जी, हमारे expert आपकी quantity और packaging की ज़रूरत देखकर details बताने वाले हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारे expert आपकी quantity और requirements देखकर details बताने वाले हैं।",
+     "spoken": "जी, हमारे expert आपकी quantity और requirements देखकर details बताने वाले हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारे expert आपके business की quantity और details देखकर सब कुछ clear कर देंगे।",
+     "spoken": "जी, हमारे expert आपके business की quantity और details देखकर सब कुछ clear कर देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारे expert आपकी quantity और requirements देखकर details बताने में मदद करेंगे।",
+     "spoken": "जी, हमारे expert आपकी quantity और requirements देखकर details बताने में मदद करेंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारे expert आपकी quantity और packaging requirements देखकर details बता देंगे।",
+     "spoken": "जी, हमारे expert आपकी quantity और packaging requirements देखकर details बता देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारे expert आपकी quantity और requirements देखकर details बताने वाले हैं।",
+     "spoken": "जी, हमारे expert आपकी quantity और requirements देखकर details बताने वाले हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारे packaging expert आपके product और quantity देखकर details explain कर देंगे।",
+     "spoken": "जी, हमारे packaging expert आपके product और quantity देखकर details explain कर देंगे।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  }
+ }
+}

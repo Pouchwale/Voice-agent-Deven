@@ -1,0 +1,294 @@
+{
+ "model": "gpt-4.1-mini",
+ "patch": "tools/kb_fill_2026_11_30.json",
+ "runs": 8,
+ "tokens": 314484,
+ "passed": 38,
+ "total": 40,
+ "guard_catches": 0,
+ "cases": {
+  "moq-hi": {
+   "line": "MOQ कितना है आपका?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है। यह इसलिए है ताकि print quality और packaging consistency बनी रहे।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है। यह इसलिए है ताकि print quality और packaging consistency बनी रहे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारा MOQ एक हज़ार pieces per design है। कोई development cost या अलग charge नहीं लगता।",
+     "spoken": "जी, हमारा MOQ एक हज़ार pieces per design है। कोई development cost या अलग charge नहीं लगता।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है क्योंकि इससे printing और packaging की quality maintain रहती है।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है क्योंकि इससे printing और packaging की quality maintain रहती है।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है, ताकि quality और printing best रहे।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है, ताकि quality और printing best रहे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है, क्योंकि इतने में ही high-quality printing और packaging best बनी रहती है।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है, क्योंकि इतने में ही high-quality printing और packaging best बनी रहती है।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है। कोई development cost नहीं लगती।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है। कोई development cost नहीं लगती।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है, ताकि printing और packaging की quality अच्छी बनी रहे।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है, ताकि printing और packaging की quality अच्छी बनी रहे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है, जो कि low quantity में भी premium quality packaging के लिए सही रहता है।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है, जो कि low quantity में भी premium quality packaging के लिए सही रहता है।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "moq-hi2": {
+   "line": "Minimum order कितने pieces का है?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है, ताकि printing और packaging की quality अच्छी रहे।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है, ताकि printing और packaging की quality अच्छी रहे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है। MOQ कम होने से हम अच्छी printing quality और fast delivery दे पाते हैं।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है। MOQ कम होने से हम अच्छी printing quality और fast delivery दे पाते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है, क्योंकि इतने में ही हम premium quality और fast delivery दे पाते हैं।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है, क्योंकि इतने में ही हम premium quality और fast delivery दे पाते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है। ये इसलिए ताकि printing और packaging दोनों अच्छे quality में हो सके।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है। ये इसलिए ताकि printing और packaging दोनों अच्छे quality में हो सके।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है। यह इसलिए ताकि print quality और packaging consistency बनी रहे।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है। यह इसलिए ताकि print quality और packaging consistency बनी रहे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है। ये इसलिए ताकि print और packaging quality अच्छी बनी रहे।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है। ये इसलिए ताकि print और packaging quality अच्छी बनी रहे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है। यह इसलिए ताकि print quality और packaging अच्छी बनी रहे।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है। यह इसलिए ताकि print quality और packaging अच्छी बनी रहे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है। कोई development cost या एक-टाइम charge नहीं लगता।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है। कोई development cost या एक-टाइम charge नहीं लगता।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "accept-600": {
+   "line": "हमें एक design के छह सौ pieces चाहिए",
+   "notes": [],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी। क्या आप अभी अपने product के लिए किसी packaging use कर रहे हैं?",
+     "spoken": "जी, इतनी quantity भी हो जाएगी। क्या आप अभी अपने product के लिए किसी packaging use कर रहे हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?",
+     "spoken": "जी, इतनी quantity भी हो जाएगी। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी। क्या आप quality check के लिए हमारा free sample kit लेना चाहेंगे? इसमें सारे pouch types के samples होते हैं, बस one ninety nine rupees shipping charge लगेगा।",
+     "spoken": "जी, इतनी quantity भी हो जाएगी। क्या आप quality check के लिए हमारा free sample kit लेना चाहेंगे? इसमें सारे pouch types के samples होते हैं, बस ₹199 shipping charge लगेगा।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?",
+     "spoken": "जी, इतनी quantity भी हो जाएगी। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी। क्या आप पहले से किसी packaging use कर रहे हैं अपने product के लिए?",
+     "spoken": "जी, इतनी quantity भी हो जाएगी। क्या आप पहले से किसी packaging use कर रहे हैं अपने product के लिए?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?",
+     "spoken": "जी, इतनी quantity भी हो जाएगी। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी। क्या आप sample kit लेना चाहेंगे? इसमें सभी pouch types के samples होते हैं, बस one ninety nine rupees shipping charge लगता है। या आप अभी exact quote चाहते हैं?",
+     "spoken": "जी, इतनी quantity भी हो जाएगी। क्या आप sample kit लेना चाहेंगे? इसमें सभी pouch types के samples होते हैं, बस ₹199 shipping charge लगता है। या आप अभी exact quote चाहते हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी। क्या आप sample kit लेना चाहेंगे? इसमें सारे pouch types के samples होते हैं, बस one ninety nine rupees shipping लगेगा।",
+     "spoken": "जी, इतनी quantity भी हो जाएगी। क्या आप sample kit लेना चाहेंगे? इसमें सारे pouch types के samples होते हैं, बस ₹199 shipping लगेगा।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "below-500": {
+   "line": "हमें तो बस दो सौ pieces चाहिए एक design के, हो जाएगा?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 8,
+   "replies": [
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। इसलिए आप sample kit ले सकते हैं, जिसमें सारे pouch types के samples होते हैं, बस one ninety nine rupees shipping लगेगा। हमारी team sample kit की details WhatsApp पर भेज देगी।",
+     "spoken": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। इसलिए आप sample kit ले सकते हैं, जिसमें सारे pouch types के samples होते हैं, बस ₹199 shipping लगेगा। हमारी team sample kit की details WhatsApp पर भेज देगी।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। आप sample kit देखना चाहेंगे, जिसमें हमारे pouch types के samples होते हैं, बस one ninety nine rupees shipping charges लगते हैं।",
+     "spoken": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। आप sample kit देखना चाहेंगे, जिसमें हमारे pouch types के samples होते हैं, बस ₹199 shipping charges लगते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। अगर आप quality देखना चाहते हैं, तो हमारा sample kit ले सकते हैं, बस one ninety nine rupees shipping लगेगा।",
+     "spoken": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। अगर आप quality देखना चाहते हैं, तो हमारा sample kit ले सकते हैं, बस ₹199 shipping लगेगा।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। आप sample kit ले सकते हैं, जिसमें सारे pouch types के samples होंगे, बस one ninety nine rupees shipping लगेगा।",
+     "spoken": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। आप sample kit ले सकते हैं, जिसमें सारे pouch types के samples होंगे, बस ₹199 shipping लगेगा।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। इसलिए 200 pieces के लिए आप sample kit ले सकते हैं, जिसमें सभी pouch types के samples मिलेंगे। बस one ninety nine rupees shipping charges लगेंगे।",
+     "spoken": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। इसलिए 200 pieces के लिए आप sample kit ले सकते हैं, जिसमें सभी pouch types के samples मिलेंगे। बस ₹199 shipping charges लगेंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। इसलिए आप sample kit ले सकते हैं, जिसमें सारे pouch types के samples होते हैं। बस one ninety nine rupees shipping charge लगेगा।",
+     "spoken": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। इसलिए आप sample kit ले सकते हैं, जिसमें सारे pouch types के samples होते हैं। बस ₹199 shipping charge लगेगा।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। आप sample kit का option देख सकते हैं, जिसमें हमारे pouch types के samples मिलते हैं, बस one ninety nine rupees shipping charge लगता है।",
+     "spoken": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। आप sample kit का option देख सकते हैं, जिसमें हमारे pouch types के samples मिलते हैं, बस ₹199 shipping charge लगता है।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। इसलिए छोटे quantity के लिए हम sample kit suggest करते हैं, जिसमें सारे pouch types के samples होते हैं। बस one ninety nine rupees shipping लगेगा।",
+     "spoken": "जी, इतनी quantity भी हो जाएगी, लेकिन हमारा MOQ एक हज़ार pieces per design है। इसलिए छोटे quantity के लिए हम sample kit suggest करते हैं, जिसमें सारे pouch types के samples होते हैं। बस ₹199 shipping लगेगा।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "design-none": {
+   "line": "मेरे पास कोई design नहीं है, तो कैसे होगा?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 6,
+   "replies": [
+    {
+     "raw": "जी, आपके design नहीं होने पर भी कोई दिक्कत नहीं। हमारे पास ready-made design library है, जिसमें से आप अपने product के लिए design चुन सकते हैं। logo आप हमें देंगे, और label text आप या आपके designer लगाएंगे।",
+     "spoken": "जी, आपके design नहीं होने पर भी कोई दिक्कत नहीं। हमारे पास ready-made design library है, जिसमें से आप अपने product के लिए design चुन सकते हैं। logo आप हमें देंगे, और label text आप या आपके designer लगाएंगे।",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "जी, अगर आपके पास design ready नहीं है, तो कोई बात नहीं। हम आपके लिए पहले से बने design library से options देते हैं, और order confirm होने के बाद आपको access मिल जाता है। आपके logo और text आप हमें देंगे, हम उसे adjust कर देंगे।",
+     "spoken": "जी, अगर आपके पास design ready नहीं है, तो कोई बात नहीं। हम आपके लिए पहले से बने design library से options देते हैं, और order confirm होने के बाद आपको access मिल जाता है। आपके logo और text आप हमें देंगे, हम उसे adjust कर देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, अगर आपके पास design नहीं है, तो कोई बात नहीं। हमारे पास ready-made design library है, जिसे आप order confirm करने के बाद access कर सकते हैं। आपके logo और text आप हमें देंगे, हम उसे design में adjust कर देंगे।",
+     "spoken": "जी, अगर आपके पास design नहीं है, तो कोई बात नहीं। हमारे पास ready-made design library है, जिसे आप order confirm करने के बाद access कर सकते हैं। आपके logo और text आप हमें देंगे, हम उसे design में adjust कर देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, आपके पास design नहीं है तो कोई बात नहीं। हमारे पास एक बड़ी design library है जिसमें ready-made designs होते हैं। order confirm करने के बाद आपको उस library का access मिल जाएगा, और आप अपने logo के साथ use कर सकते हैं।",
+     "spoken": "जी, आपके पास design नहीं है तो कोई बात नहीं। हमारे पास एक बड़ी design library है जिसमें ready-made designs होते हैं। order confirm करने के बाद आपको उस library का access मिल जाएगा, और आप अपने logo के साथ use कर सकते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, आपके पास design नहीं है तो कोई बात नहीं। हमारे पास FMCG products के लिए ready-made design library होती है, जिससे आपको order confirm करने के बाद access मिल जाता है। आप अपने logo और label text हमें देंगे, हम उसमें changes या logo adjust कर देंगे।",
+     "spoken": "जी, आपके पास design नहीं है तो कोई बात नहीं। हमारे पास FMCG products के लिए ready-made design library होती है, जिससे आपको order confirm करने के बाद access मिल जाता है। आप अपने logo और label text हमें देंगे, हम उसमें changes या logo adjust कर देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, अगर आपका design ready नहीं है, तो कोई बात नहीं। हमारे पास एक बड़ी design library है जिसमें से आप अपने product के लिए design चुन सकते हैं। आप order confirm करने के बाद इस library का access पा सकते हैं।",
+     "spoken": "जी, अगर आपका design ready नहीं है, तो कोई बात नहीं। हमारे पास एक बड़ी design library है जिसमें से आप अपने product के लिए design चुन सकते हैं। आप order confirm करने के बाद इस library का access पा सकते हैं।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, आपके पास design नहीं है तो कोई बात नहीं। हमारे पास बहुत सारे ready-made designs होते हैं, जिन्हें आप अपने brand के हिसाब से चुन सकते हैं। order confirm करने के बाद आपको design library का access मिल जाता है।",
+     "spoken": "जी, आपके पास design नहीं है तो कोई बात नहीं। हमारे पास बहुत सारे ready-made designs होते हैं, जिन्हें आप अपने brand के हिसाब से चुन सकते हैं। order confirm करने के बाद आपको design library का access मिल जाता है।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, आपके पास design नहीं है तो कोई बात नहीं। हमारे पास बहुत सारे ready-made designs की library है, जिससे आप चुन सकते हैं। आपकी logo और product की details हम design में adjust कर देंगे।",
+     "spoken": "जी, आपके पास design नहीं है तो कोई बात नहीं। हमारे पास बहुत सारे ready-made designs की library है, जिससे आप चुन सकते हैं। आपकी logo और product की details हम design में adjust कर देंगे।",
+     "guard": [],
+     "ok": false
+    }
+   ]
+  }
+ }
+}

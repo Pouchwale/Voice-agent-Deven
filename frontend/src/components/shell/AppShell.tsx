@@ -8,6 +8,7 @@ import { useLive } from "@/components/providers/LiveProvider";
 import { useTestAgent } from "@/components/providers/TestAgentProvider";
 import { Dot } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { useEntranceBoot } from "@/hooks/useEntrance";
 import { isLoginPath } from "@/lib/auth";
 import { DesignToggle } from "./DesignToggle";
 import { OfflineBanner } from "./OfflineBanner";
@@ -37,6 +38,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   // close the mobile drawer on navigation
   useEffect(() => setNavOpen(false), [pathname]);
 
+  useEntranceBoot();
+
+  // The top bar gets a soft shadow once the page is scrolled under it (app/polish.css).
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   // Sign-in screen: no app chrome (and no API-backed widgets that would 401 before login).
   if (isLoginPath(pathname ?? "")) return <main id="main">{children}</main>;
 
@@ -51,7 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Sidebar open={navOpen} onClose={() => setNavOpen(false)} />
 
       <div className="lg:pl-[var(--sidebar-w)]">
-        <header className="sticky top-0 z-30 border-b border-line bg-white">
+        <header className="sticky top-0 z-30 border-b border-line bg-white" data-scrolled={scrolled || undefined}>
           <div className="flex h-14 items-center gap-3 px-4 sm:px-6">
             <button
               type="button"

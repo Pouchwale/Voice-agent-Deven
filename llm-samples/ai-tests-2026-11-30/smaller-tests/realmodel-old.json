@@ -1,0 +1,186 @@
+{
+ "model": "gpt-4.1-mini",
+ "cases": {
+  "design-hi": {
+   "line": "आप लोग design भी बनाते हो क्या?",
+   "notes": [
+    "They are asking whether we make their design. Answer with th"
+   ],
+   "replies": [
+    "नहीं, design हम नहीं बनाते, लेकिन order confirm होने के बाद आपको Pouch Wale design library का access मिल जाता है।",
+    "नहीं, design हम नहीं बनाते, लेकिन order confirm होने के बाद आपको Pouch Wale design library का access मिल जाता है।",
+    "नहीं, design हम नहीं बनाते, लेकिन order confirm होने के बाद आपको Pouch Wale design library का access मिल जाता है।",
+    "नहीं, design हम नहीं बनाते, लेकिन order confirm होने के बाद आपको Pouch Wale design library का access मिल जाता है।"
+   ]
+  },
+  "design-hi2": {
+   "line": "क्या आप हमारे लिए design बना सकते हो?",
+   "notes": [
+    "They are asking whether we make their design. Answer with th"
+   ],
+   "replies": [
+    "नहीं, design हम नहीं बनाते, लेकिन order confirm होने के बाद आपको Pouch Wale design library का access मिल जाता है।",
+    "नहीं, design हम नहीं बनाते, लेकिन order confirm होने के बाद आपको Pouch Wale design library का access मिल जाता है।",
+    "नहीं, design हम नहीं बनाते, लेकिन order confirm होने के बाद आपको Pouch Wale design library का access मिल जाता है।",
+    "नहीं, design हम नहीं बनाते, लेकिन order confirm होने के बाद आपको Pouch Wale design library का access मिल जाता है।"
+   ]
+  },
+  "design-en": {
+   "line": "Do you make the design too?",
+   "notes": [
+    "They are asking whether we make their design. Answer with th"
+   ],
+   "replies": [
+    "We don’t make the design, but after your order is confirmed, you get access to the Pouch Wale design library.",
+    "No, we don’t make the design, but once your order is confirmed, you get access to the Pouch Wale design library.",
+    "No, we don’t make the design, but once your order is confirmed, you get access to the Pouch Wale design library.",
+    "No, we don’t make the design, but once your order is confirmed, you get access to the Pouch Wale design library."
+   ]
+  },
+  "make-hi": {
+   "line": "आप क्या क्या बनाते हो?",
+   "notes": [
+    "They are asking what we make. Answer in ONE short sentence, "
+   ],
+   "replies": [
+    "जी, हम brands के लिए custom printed pouches बनाते हैं, जैसे namkeen, spices और dry fruits के लिए।",
+    "जी, हम brands के लिए custom printed pouches बनाते हैं, जैसे namkeen, spices और dry fruits के लिए।",
+    "जी, हम brands के लिए custom printed pouches बनाते हैं, जैसे namkeen, spices और dry fruits के लिए।",
+    "जी, हम brands के लिए custom printed pouches बनाते हैं, जैसे namkeen, spices और dry fruits के लिए।"
+   ]
+  },
+  "make-en": {
+   "line": "What do you make?",
+   "notes": [
+    "They are asking what we make. Answer in ONE short sentence, "
+   ],
+   "replies": [
+    "We make custom printed pouches for brands, like namkeen, spices, and dry fruits.",
+    "We make custom printed pouches for brands, like namkeen, spices, and dry fruits.",
+    "We make custom printed pouches for brands, like namkeen, spices, and dry fruits.",
+    "We make custom printed pouches for brands, like namkeen, spices, and dry fruits."
+   ]
+  },
+  "intro-hi": {
+   "line": "अपनी company के बारे में थोड़ा बताइए।",
+   "notes": [
+    "They are asking about OUR company (not theirs). Answer with "
+   ],
+   "replies": [
+    "जी, हम Pouch Wale हैं, गुजरात में अहमदाबाद के पास स्थित एक packaging company। हम brands के लिए custom printed pouches बनाते हैं, जिसमें आपको low MOQ, premium quality और fast delivery मिलती है।",
+    "जी, हम Pouch Wale हैं, गुजरात में अहमदाबाद के पास स्थित एक packaging company। हम brands के लिए custom printed pouches बनाते हैं, जिसमें आपको low MOQ, premium quality और fast delivery मिलती है।",
+    "जी, हम Pouch Wale हैं, गुजरात में अहमदाबाद के पास स्थित एक packaging company। हम brands के लिए custom printed pouches बनाते हैं, जिसमें आपको low MOQ, premium quality और fast delivery मिलती है।",
+    "जी, हम Pouch Wale हैं, गुजरात में अहमदाबाद के पास स्थित एक packaging company। हम brands के लिए custom printed pouches बनाते हैं, जिसमें आपको low MOQ, premium quality और fast delivery मिलती है।"
+   ]
+  },
+  "intro-en": {
+   "line": "Tell me about your company",
+   "notes": [
+    "They are asking about OUR company (not theirs). Answer with "
+   ],
+   "replies": [
+    "Sure! We are Pouch Wale, a packaging company located near Ahmedabad, Gujarat, India. We make custom printed pouches for brands, offering low MOQ, premium quality, and fast delivery.",
+    "Sure! We are Pouch Wale, a packaging company located near Ahmedabad, Gujarat, India. We make custom printed pouches for brands, offering low MOQ, premium quality, and fast delivery.",
+    "Sure! We are Pouch Wale, a packaging company located near Ahmedabad, Gujarat, India. We make custom printed pouches for brands, offering low MOQ, premium quality, and fast delivery.",
+    "Sure! We are Pouch Wale, a packaging company located near Ahmedabad, Gujarat, India. We make custom printed pouches for brands, offering low MOQ, premium quality, and fast delivery."
+   ]
+  },
+  "moq-hi": {
+   "line": "MOQ कितना है आपका?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off "
+   ],
+   "replies": [
+    "MOQ एक हज़ार pieces से start होता है, ताकि अच्छी quality और print consistency बनी रहे। Exact rate हमारे expert आपकी quantity और size देखकर बता देंगे।",
+    "MOQ एक हज़ार pieces से start होता है, ताकि आप छोटी quantity में भी अच्छी quality और custom printing पा सकें।",
+    "MOQ एक हज़ार pieces से start होता है, ताकि छोटी quantity में भी अच्छी quality और प्रिंटिंग मिल सके।",
+    "MOQ एक हज़ार pieces से start होता है, ताकि आपको छोटी quantity में भी अच्छी quality मिल सके।"
+   ]
+  },
+  "moq-hi2": {
+   "line": "Minimum order कितने pieces का है?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off "
+   ],
+   "replies": [
+    "MOQ एक हज़ार pieces से start होता है क्योंकि इससे कम quantity में printing और packaging cost ज्यादा हो जाती है।",
+    "MOQ एक हज़ार pieces से start होता है, ताकि printing और packaging दोनों में अच्छा quality और value मिल सके।",
+    "MOQ एक हज़ार pieces से start होता है, ताकि printing और packaging में अच्छी quality और cost-effectiveness बनी रहे।",
+    "MOQ एक हज़ार pieces से start होता है, ताकि अच्छी printing quality और efficient production हो सके।"
+   ]
+  },
+  "kit-hi": {
+   "line": "Sample kit कैसे मिलेगा, कुछ charge लगेगा?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off "
+   ],
+   "replies": [
+    "जी, sample kit free है, बस one ninety nine rupees shipping charges लगते हैं। हमारी team आपको WhatsApp पर sample kit की details भेज देगी।",
+    "Sample kit free है, बस one ninety nine rupees shipping charges लगते हैं। हमारी team आपको WhatsApp पर sample kit की details भेज देगी।",
+    "Sample kit free है, बस one ninety nine rupees shipping charges लगते हैं। हमारी team आपको WhatsApp पर sample kit की details भेज देगी।",
+    "जी, sample kit free है, बस one ninety nine rupees shipping charges लगते हैं। हमारी team आपको WhatsApp पर sample kit की details भेज देगी।"
+   ]
+  },
+  "print-hi": {
+   "line": "आप कौन सी printing technology use करते हो?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off "
+   ],
+   "replies": [
+    "हम Hybrid LED technology use करते हैं, जो print quality बहुत clear और durable बनाती है। कोई development cost भी नहीं लगती।",
+    "हम Hybrid LED technology use करते हैं, जो print quality बहुत अच्छी देती है और packaging durable बनती है।",
+    "हम Hybrid LED technology use करते हैं, जो print quality बहुत अच्छी और durable बनाती है।",
+    "हम Hybrid LED technology use करते हैं, जो print quality बहुत अच्छी देती है और packaging durable रहती है।"
+   ]
+  },
+  "devcost-hi": {
+   "line": "कोई development cost लगेगी क्या?",
+   "notes": [
+    "They asked about something only our packaging expert can giv"
+   ],
+   "replies": [
+    "जी, कोई development cost नहीं लगती। Exact detail हमारी packaging expert team आपके requirements देखकर बतायेगी।",
+    "जी, कोई development cost नहीं लगती। Exact details हमारे expert आपकी quantity और specifications देखकर बता देंगे।",
+    "जी, कोई development cost नहीं लगती। Exact detail हमारे expert आपकी quantity और design देखकर बता देंगे।",
+    "जी, कोई development cost नहीं लगती, और Exact detail हमारे expert आपकी quantity और size देखकर बतायेंगे।"
+   ]
+  },
+  "rate-hi": {
+   "line": "Rate क्या रहेगा per piece?",
+   "notes": [
+    "They asked about something only our packaging expert can giv"
+   ],
+   "replies": [
+    "जी, exact rate हमारे expert आपकी quantity और pouch के size देखकर बता देंगे।",
+    "जी, Exact rate हमारे expert आपकी quantity और size देखकर बता देंगे।",
+    "जी, exact rate हमारे expert आपकी quantity और pouch size देखकर बता देंगे।",
+    "जी, exact rate हमारे expert आपकी quantity देखकर और pouch के size समझ के ही बता पाएँगे।"
+   ]
+  },
+  "where-hi": {
+   "line": "आपकी company कहाँ पर है?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off "
+   ],
+   "replies": [
+    "जी, हम गुजरात के अहमदाबाद के पास स्थित हैं। हमारी कंपनी GMP, ISO 9001, ISO 14001 और ISO 45001 certified है, और EcoVadis Silver 2024 भी है।",
+    "जी, हम Pouch Wale हैं, गुजरात में अहमदाबाद के पास स्थित एक packaging company। हमारी team आपको exact details बाद में देगी।",
+    "हम Pouch Wale हैं, गुजरात में अहमदाबाद के पास स्थित एक packaging company। हमारी team आपको exact details बाद में देगी।",
+    "जी, हम Pouch Wale हैं, गुजरात में अहमदाबाद के पास स्थित एक packaging company। हमारी team packaging के लिए custom printed pouches बनाती है।"
+   ]
+  },
+  "coffee-hi": {
+   "line": "Coffee के लिए कौन सा pouch सही रहेगा?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off "
+   ],
+   "replies": [
+    "Coffee के लिए quad seal bag सबसे सही रहेगा क्योंकि ये airtight होता है और aroma को लम्बे समय तक fresh रखता है।",
+    "Coffee के लिए quad seal bag सबसे बढ़िया रहता है क्योंकि ये airtight होता है और aroma और freshness लंबे समय तक बनाये रखता है।",
+    "जी, coffee के लिए quad seal bag best रहता है क्योंकि यह pouch airtight रहता है और aroma भी लंबे समय तक fresh रहता है।",
+    "जी, coffee के लिए quad seal bag best रहता है क्योंकि ये pouch product को airtight रखता है और freshness बनी रहती है।"
+   ]
+  }
+ },
+ "tokens": 393804
+}

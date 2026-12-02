@@ -70,7 +70,7 @@ function CreateCampaignForm({ onClose, selectedIds, initialFilter, onCreated }: 
   const [interest, setInterest] = useState<Interest | "">(initialFilter?.interest ?? "");
   const [search, setSearch] = useState(initialFilter?.search ?? "");
   const [concurrency, setConcurrency] = useState(2);
-  const [maxAttempts, setMaxAttempts] = useState(2);
+  const [maxAttempts, setMaxAttempts] = useState(4); // the team: 4 tries per number (2026-11-30)
   const [retryDelay, setRetryDelay] = useState("30");
   const [respectWindow, setRespectWindow] = useState(true);
   const [busy, setBusy] = useState<"draft" | "start" | null>(null);

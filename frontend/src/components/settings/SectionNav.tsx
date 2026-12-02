@@ -8,10 +8,12 @@ export interface NavItem {
   id: string;
   label: string;
   icon: LucideIcon;
+  /** A heading shown above the first item of each group (wide screens only). */
+  group?: string;
 }
 
 /** Anchor list: horizontal scroller on small screens, sticky vertical list on wide screens. */
-export function SectionNav({ items }: { items: NavItem[] }) {
+export function SectionNav({ items, label = "Settings sections" }: { items: NavItem[]; label?: string }) {
   const [active, setActive] = useState(items[0]?.id);
 
   useEffect(() => {
@@ -29,12 +31,18 @@ export function SectionNav({ items }: { items: NavItem[] }) {
   }, [items]);
 
   return (
-    <nav aria-label="Settings sections" className="lg:sticky lg:top-24">
+    <nav aria-label={label} className="lg:sticky lg:top-24">
       <ul className="scroll-thin -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0">
-        {items.map(({ id, label, icon: Icon }) => {
+        {items.map(({ id, label, icon: Icon, group }, i) => {
           const on = active === id;
+          const heading = group && group !== items[i - 1]?.group ? group : null;
           return (
             <li key={id} className="shrink-0">
+              {heading ? (
+                <p className={cn("hidden px-3 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase lg:block", i > 0 && "pt-3")}>
+                  {heading}
+                </p>
+              ) : null}
               <a
                 href={`#${id}`}
                 onClick={() => setActive(id)}

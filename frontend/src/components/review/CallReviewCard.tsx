@@ -7,6 +7,7 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { formatShortDateTime } from "@/lib/format";
 import type { CallReview } from "@/lib/types";
 import { CAUSE_LABEL, categoryLabel, OUTCOME_LABEL, SEVERITY_LABEL } from "./labels";
+import { BetterLine, DealChips, earlierLabel, KbQuote, KnowledgeGaps, ScoreCheck } from "./ReviewExtras";
 
 /** "m:ss" (a turn's time in the call) -> milliseconds. */
 function toMs(at: string | null | undefined): number | null {
@@ -61,8 +62,10 @@ export function CallReviewCard({ review, onSeek }: { review: CallReview; onSeek?
             Customer lost at {ev.lost_at} <At at={ev.lost_at_time} onSeek={onSeek} />
           </span>
         ) : null}
+        <DealChips ev={ev} />
       </div>
       {ev.verdict ? <p className="text-mixed mt-3 text-sm">{ev.verdict}</p> : null}
+      <ScoreCheck ev={ev} />
       {ev.proof?.removed?.length ? (
         <p className="text-mixed mt-1 text-[12px] text-muted">
           The proof check removed what the call doesn&apos;t back up: {ev.proof.removed.join("; ")}.
@@ -96,17 +99,20 @@ export function CallReviewCard({ review, onSeek }: { review: CallReview; onSeek?
               })}
               {i.earlier && i.earlier_text ? (
                 <p className="text-mixed mt-1 text-[12px] text-subtle-fg">
-                  {i.category === "ignored_question" ? "The customer had asked" : "Already asked or answered"} at {i.earlier}: “
-                  {i.earlier_text}”
+                  {earlierLabel(i.category)} at {i.earlier}: “{i.earlier_text}”
                 </p>
               ) : null}
+              <KbQuote issue={i} />
               {i.why ? <p className="text-mixed mt-1 text-subtle-fg">{i.why}</p> : null}
+              <BetterLine issue={i} />
             </li>
           ))}
         </ul>
       ) : (
         <p className="mt-4 text-[13px] text-muted">No proven mistakes by the agent on this call.</p>
       )}
+
+      <KnowledgeGaps ev={ev} />
 
       {ev.strengths.length ? (
         <div className="mt-4 text-[13px]">

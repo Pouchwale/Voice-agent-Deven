@@ -18,6 +18,7 @@ import {
 import { Chip, type ChipColor } from "@/components/ui/Badge";
 import { InterestBadge } from "@/components/ui/InterestBadge";
 import { RatingPill } from "@/components/ui/RatingPill";
+import { DeletionChip } from "./DeletionFlag";
 import { CallStatusChip } from "@/components/ui/StatusChip";
 import { cn } from "@/lib/cn";
 import {
@@ -131,6 +132,11 @@ export function CallsTable({ calls, showLead = true, dim = false }: { calls: Cal
                   <CallStatusChip status={c.status} direction={c.direction} />
                   {c.follow_up && FOLLOW_UP_LABEL[c.follow_up] ? (
                     <span className="mt-1 block text-xs font-normal whitespace-nowrap text-muted">{FOLLOW_UP_LABEL[c.follow_up]}</span>
+                  ) : null}
+                  {c.deletion_requested ? (
+                    <span className="mt-1 block">
+                      <DeletionChip />
+                    </span>
                   ) : null}
                 </td>
                 <td>

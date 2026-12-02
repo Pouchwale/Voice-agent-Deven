@@ -1,6 +1,7 @@
 """Call 82 (2026-11-24): "क्या आप थोड़ा धीरे बात कर सकते हैं आपकी speed बहुत fast है" - she said "मैं थोड़ी धीरे बोलती हूँ"
 and her voice stayed as fast. Her normal pace stays quick, like a person on the phone (the team's wish); after a request
-to slow down or to repeat, the rest of the call is a little slower (SLOW_DOWN_PACE)."""
+to speak slower, the rest of the call is a little slower (SLOW_DOWN_PACE). "फिर से बोलिए" asks to hear it again, not slower:
+it used to slow the rest of the call, in 8 of the 9 calls that matched (found on 2026-11-30)."""
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +18,7 @@ from .test_humanize_live import _session, _wait, fakes  # noqa: F401  (autouse f
 @pytest.mark.parametrize("text", [
     "क्या आप थोड़ा धीरे बात कर सकते हैं आपकी speed बहुत fast है।", "थोड़ा धीरे बोलिए", "धीरे से बताइए", "आराम से बोलिए",
     "आप बहुत fast बोल रही हो", "जल्दी जल्दी मत बोलिए", "can you speak slowly", "slow down please", "you talk too fast",
-    "फिर से बोलिए", "दोबारा बोलिए", "क्या बोला आपने?", "please repeat", "say that again",
+    "फिर से धीरे बोलिए",
 ])
 def test_asks_to_slow_down(text):
     assert asks_to_slow_down(text)
@@ -26,6 +27,7 @@ def test_asks_to_slow_down(text):
 @pytest.mark.parametrize("text", [
     "धीरे धीरे business बढ़ रहा है", "delivery speed कितनी है?", "हमें जल्दी चाहिए", "fast delivery चाहिए",
     "मुझे standup pouch चाहिए", "हाँ जी बोलिए",
+    "फिर से बोलिए", "दोबारा बोलिए", "क्या बोला आपने?", "please repeat", "say that again", "समझ नहीं आया क्या बोल रहे हैं अभी",
 ])
 def test_not_a_request_to_slow_down(text):
     assert not asks_to_slow_down(text)

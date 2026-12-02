@@ -15,10 +15,10 @@ from .db import Base, engine
 from .routers import (activity, analytics, auth, calls, campaigns, dashboard, inbound, inbound_stats, leads, live,
                       review, settings as settings_router, telephony)
 from .security import AccessGuard
-from .services import inbound_audio, inbound_sync
+from .services import inbound_audio, inbound_sync, steady_voice
 from .services.agent_config import load_agent_settings
 from .services.audit import AuditMiddleware
-from .services.analysis import analyze_call
+from .services.analysis import RETRY_AFTER_SEC, analyze_call
 from .services.call_manager import manager
 from .services.dialer import dialer
 from .services.events import bus, spawn
@@ -144,7 +144,7 @@ async def lifespan(app: FastAPI):
         log.warning("closed %d call(s) left active by a previous run", recovered)
     _migrate()
     for call_uuid in to_analyze:  # answered calls whose analysis was lost in the restart
-        spawn(analyze_call(call_uuid))
+        spawn(analyze_call(call_uuid, RETRY_AFTER_SEC))
     if review_agent.recover_on_startup():
         log.warning("a call review was interrupted by the restart: marked failed")
     review_agent.ensure_since()  # automatic reviews start with the calls made from now on
@@ -155,6 +155,7 @@ async def lifespan(app: FastAPI):
     manager.start_watchdog()
     dialer.start()
     inbound_audio.schedule_prewarm(load_agent_settings())  # first-caller greeting + unavailable message
+    steady_voice.schedule(load_agent_settings(), steady_voice.STARTUP_DELAY_SEC)  # her questions, each in a calm take
     inbound_sync.start()  # calls that rang while we were offline -> missed calls to call back
     missing = manager.provider_problems(phone=True)
     if missing:

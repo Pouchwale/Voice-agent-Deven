@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 
 from app.defaults import DEFAULT_AGENT_SETTINGS
+from app.services.knowledge import render_business_knowledge
 from app.services.prompts import COMPANY_INTRO_NOTE, DESIGN_NOTE, WHAT_WE_MAKE_NOTE
 from app.services import analysis as analysis_mod
 from app.services.call_manager import caller_id_name
@@ -58,7 +59,7 @@ def test_a_question_about_our_company_gets_the_intro_note():
 
 
 def test_the_shipped_facts():
-    kb = DEFAULT_AGENT_SETTINGS["knowledge_base"]
+    kb = render_business_knowledge(DEFAULT_AGENT_SETTINGS)  # every Knowledge base section Heer reads
     assert DEFAULT_AGENT_SETTINGS["company_name"] == "Pouch Wale"
     assert "near Ahmedabad, Gujarat" in kb and "गुजरात में अहमदाबाद के पास" in kb
     assert "Hybrid LED technology" in kb and "don't name any other printing method" in kb

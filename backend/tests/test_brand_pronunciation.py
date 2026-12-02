@@ -61,7 +61,7 @@ def test_the_lines_the_team_wrote():
     # Settings -> Inbound closing line as typed on 2026-11-19: heard as "पूच वाले" before this fix
     line = ("अच्छा जी, मैं आपकी details हमारे expert को दे देती हूँ, वो आपको जल्दी call करेंगे। Pouch Wale को call "
             "करने के लिए thank youuu!")
-    assert f"। {HI} को call करने के लिए thank youuu!" in speakable(line, HINDI)
+    assert f"। {HI} को call करने के लिए thank you!" in speakable(line, HINDI)  # (a stretched word is said normally)
     # the saved "unavailable" message spelled it "Pouch wale"
     assert speakable("नमस्ते! Pouch wale में call करने के लिए धन्यवाद।", HINDI) == f"नमस्ते! {HI} में call करने के लिए धन्यवाद।"
 

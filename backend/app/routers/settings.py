@@ -10,10 +10,11 @@ from fastapi.responses import Response
 from ..config import get_settings
 from ..defaults import SETTING_LABELS
 from ..schemas import VoicePreview
-from ..services import inbound_audio, telephony
+from ..services import inbound_audio, steady_voice, telephony
 from ..services.agent_config import (UndoError, list_history, load_agent_settings, reset_agent_settings,
                                      save_agent_settings, undo_change)
 from ..services.audio import wav_bytes
+from ..services.knowledge import sections_out
 from ..services.llm import client
 from ..services.sarvam import (ALL_VOICES, VALID_VOICES, check_stt_stream, check_tts, check_tts_stream,
                                model_for, tts_rest, voice_for)
@@ -36,6 +37,7 @@ def put_agent_settings(patch: dict[str, Any] = Body(...)):
         raise HTTPException(422, str(e)) from None
     saved = save_agent_settings(clean)
     inbound_audio.schedule_prewarm(saved)  # greetings / unavailable message ready before the next caller
+    steady_voice.schedule(saved)  # her questions in a calm take, when their words, the voice or the speed changed
     return saved
 
 
@@ -43,6 +45,7 @@ def put_agent_settings(patch: dict[str, Any] = Body(...)):
 def reset():
     saved = reset_agent_settings()
     inbound_audio.schedule_prewarm(saved)
+    steady_voice.schedule(saved)
     return saved
 
 
@@ -53,10 +56,19 @@ def labels():
 
 
 @router.get("/history")
-def history(limit: int = 50, before_id: int | None = None):
+def history(limit: int = 50, before_id: int | None = None, keys: str | None = None):
     """Every saved change, newest first (each: who, which settings, old -> new, Undo state). Kept forever;
-    `before_id` loads the entries older than that one."""
-    return list_history(max(1, min(limit, 200)), before_id)
+    `before_id` loads the entries older than that one. `keys` (comma-separated setting names) keeps only the
+    changes that touched one of them: the Knowledge base page's own history."""
+    wanted = [k.strip() for k in (keys or "").split(",") if k.strip()][:50]
+    return list_history(max(1, min(limit, 200)), before_id, wanted or None)
+
+
+@router.get("/knowledge-sections")
+def knowledge_sections():
+    """The Knowledge base page's sections: key, title, who reads it (heer / scoring / team), the Word-file
+    question numbers it answers, a hint and an honest note."""
+    return sections_out()
 
 
 @router.post("/history/{change_id}/undo")
@@ -68,6 +80,7 @@ def undo(change_id: int, force: bool = False):
     except UndoError as e:
         raise HTTPException(e.status, {"message": str(e), "conflicts": e.conflicts}) from None
     inbound_audio.schedule_prewarm(saved)
+    steady_voice.schedule(saved)
     return {"settings": saved, "change": entry}
 
 

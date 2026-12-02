@@ -98,7 +98,7 @@ def test_fillers_are_said_plainly_not_drawn_out(monkeypatch):
 
 @pytest.mark.parametrize("said, her_last_line, closing", [
     ("नहीं नहीं ठीक है मैम।", "हमारी team details भेज देगी। कोई और पूछना है?", True),
-    ("ठीक है जी", "और कुछ जानना है आपको?", True),
+    ("ठीक है जी", "और कुछ जानना है आपको?", False),  # an "ok" never ends a call (the team, 2026-11-30)
     ("thank you madam", "", True),
     ("चलो phone रख दो", "", True),
     ("नहीं, rate क्या है?", "कोई और पूछना है?", False),

@@ -107,13 +107,23 @@ export function LineChart({
           ) : null}
           {hover !== null ? <line x1={x(hover)} x2={x(hover)} y1={M.top} y2={M.top + innerH} stroke={THEME.muted} strokeWidth={1} /> : null}
           {series.map((s) => (
-            <path key={s.key} d={pathFor(s.values)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            <path
+              key={s.key}
+              className="chart-line"
+              pathLength={1}
+              d={pathFor(s.values)}
+              fill="none"
+              stroke={s.color}
+              strokeWidth={2}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
           ))}
           {n > 0
             ? series.map((s) => {
                 const v = s.values[markerIndex];
                 if (v === null || v === undefined || !Number.isFinite(v)) return null;
-                return <circle key={s.key} cx={x(markerIndex)} cy={y(v)} r={4} fill={s.color} stroke={THEME.white} strokeWidth={2} />;
+                return <circle key={s.key} className="chart-dot" cx={x(markerIndex)} cy={y(v)} r={4} fill={s.color} stroke={THEME.white} strokeWidth={2} />;
               })
             : null}
           <rect

@@ -167,7 +167,7 @@ def create_campaign_from_csv(
     file: UploadFile = File(...),
     name: str = Form(..., max_length=200),
     concurrency: int = Form(2, ge=1, le=10),
-    max_attempts: int = Form(2, ge=1, le=5),
+    max_attempts: int = Form(4, ge=1, le=5),
     retry_delay_min: int = Form(30, ge=1, le=1440),
     respect_call_window: bool = Form(True),
     db: Session = Depends(get_db),

@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FunnelX, Headphones, PhoneCall, PhoneIncoming, PhoneOutgoing, RefreshCw } from "lucide-react";
+import { FunnelX, Headphones, PhoneCall, PhoneIncoming, PhoneOutgoing, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import useSWR from "swr";
 import { useTestAgent } from "@/components/providers/TestAgentProvider";
@@ -45,6 +45,7 @@ export function CallsView() {
   const channel = params.get("channel") === "phone" || params.get("channel") === "browser" ? (params.get("channel") as Channel) : "";
   const direction = (DIRECTIONS as string[]).includes(params.get("direction") ?? "") ? (params.get("direction") as CallDirection) : "";
   const outcome = (OUTCOMES as string[]).includes(params.get("outcome") ?? "") ? (params.get("outcome") as CallOutcome) : "";
+  const deletion = params.get("deletion") === "1"; // only calls with a deletion request (a person decides)
   const page = Math.max(1, Number(params.get("page")) || 1);
   const urlSearch = params.get("search") ?? "";
 
@@ -71,7 +72,7 @@ export function CallsView() {
   }, [debouncedQ]);
 
   const { data, error, isLoading, isValidating, mutate } = useSWR<Page<CallListItem>>(
-    keys.calls({ search: urlSearch, status, interest, channel, direction, outcome, page, page_size: CALLS_PAGE_SIZE }),
+    keys.calls({ search: urlSearch, status, interest, channel, direction, outcome, deletion, page, page_size: CALLS_PAGE_SIZE }),
     {
       keepPreviousData: true,
       // keep the log fresh while calls are running / being analysed
@@ -80,7 +81,7 @@ export function CallsView() {
     },
   );
   const rootRef = useEntrance<HTMLDivElement>(!!data);
-  const hasFilters = !!(urlSearch || status || interest || channel || direction || outcome);
+  const hasFilters = !!(urlSearch || status || interest || channel || direction || outcome || deletion);
 
   // A stale ?page= past the end jumps to the last real page instead of showing "No calls yet".
   const lastPage = data ? Math.max(1, Math.ceil(data.total / (data.page_size || CALLS_PAGE_SIZE))) : 1;
@@ -91,7 +92,7 @@ export function CallsView() {
 
   const clear = () => {
     setQ("");
-    setParams({ search: null, status: null, interest: null, channel: null, direction: null, outcome: null });
+    setParams({ search: null, status: null, interest: null, channel: null, direction: null, outcome: null, deletion: null });
   };
 
   return (
@@ -165,6 +166,15 @@ export function CallsView() {
             }),
           ]}
         />
+        <Button
+          size="sm"
+          variant={deletion ? "secondary" : "ghost"}
+          icon={<Trash2 />}
+          aria-pressed={deletion}
+          onClick={() => setParams({ deletion: deletion ? null : "1" })}
+        >
+          Deletion requests
+        </Button>
         {hasFilters ? (
           <Button size="sm" variant="ghost" icon={<FunnelX />} onClick={clear}>
             Clear filters

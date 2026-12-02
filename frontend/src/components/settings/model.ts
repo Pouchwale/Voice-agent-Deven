@@ -136,6 +136,12 @@ export function validate(f: AgentSettings): FieldErrors {
   if (!e.call_window_start && !e.call_window_end && f.call_window_start >= f.call_window_end) {
     e.call_window_end = "End time must be after the start time.";
   }
+  if (!f.team_days.length) e.team_days = "Choose at least one working day.";
+  if (!HHMM.test(f.team_hours_start)) e.team_hours_start = "Use HH:MM (24h).";
+  if (!HHMM.test(f.team_hours_end)) e.team_hours_end = "Use HH:MM (24h).";
+  if (!e.team_hours_start && !e.team_hours_end && f.team_hours_start >= f.team_hours_end) {
+    e.team_hours_end = "End time must be after the start time.";
+  }
   return e;
 }
 
@@ -160,6 +166,12 @@ export function normalize(f: AgentSettings): AgentSettings {
   };
   for (const key of SPOKEN_LINES) out[key] = f[key].trim();
   return out;
+}
+
+/** The team's working days as sorted weekday numbers (0 = Monday .. 6 = Sunday); Monday-Friday when unset. */
+function weekdays(v: unknown): number[] {
+  const days = Array.isArray(v) ? v.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : [];
+  return days.length ? Array.from(new Set(days)).sort((a, b) => a - b) : [0, 1, 2, 3, 4];
 }
 
 const TRUE_STRINGS = ["true", "1", "yes", "on"];
@@ -189,7 +201,6 @@ export function coerce(d: AgentSettings): AgentSettings {
     language_code: s(d.language_code),
     opening_line: s(d.opening_line),
     call_purpose: s(d.call_purpose),
-    knowledge_base: s(d.knowledge_base),
     objection_handling: s(d.objection_handling),
     interest_rules: s(d.interest_rules),
     closing_line: s(d.closing_line),
@@ -197,6 +208,9 @@ export function coerce(d: AgentSettings): AgentSettings {
     silence_goodbye_text: s(d.silence_goodbye_text),
     call_window_start: s(d.call_window_start).slice(0, 5),
     call_window_end: s(d.call_window_end).slice(0, 5),
+    team_days: weekdays(d.team_days),
+    team_hours_start: s(d.team_hours_start || "09:00").slice(0, 5),
+    team_hours_end: s(d.team_hours_end || "18:00").slice(0, 5),
     qualification_questions: list(d.qualification_questions),
     filler_words: list(d.filler_words),
     pronunciations: list(d.pronunciations),

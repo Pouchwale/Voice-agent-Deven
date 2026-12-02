@@ -1,0 +1,156 @@
+
+=== b3_01_sachet_800 (inbound, 5 turns, english=False)
+   assi: जी ज़रूर! आप कौन सा product pack करना चाहते हैं?
+   user: herbal shampoo है हमारा, अभी launch किया है
+   assi: बहुत बढ़िया! Shampoo के लिए आप कैसा pouch सोच रहे हैं?
+   user: छोटे sachet बनवाने हैं, शुरू में बस 800 pieces
+   MUST: Say that 800 sachets is not possible, and ask for something still unknown: the size (how much shampoo goes in one sachet) or the design. She may explain that for sachets 1,000 or fewer is not possible and that the minimum depends on the product and size.
+   MUST NOT: Accept 800; give any number as the sachet minimum (such as 'the minimum is 1,000' or 'from 5,000'); say that exactly 1,000 would be fine; ask for the product or pouch type again; give a price; ask the monthly quantity.
+   notes: ['This note is ONLY if they really want a sachet pouch from us now (not just ']
+   -> जी, sachet pouch के लिए आठ सौ pieces संभव नहीं हैं, इस type का minimum product और size के हिसाब से होता है। आपका pouch size या design ready है?  
+   -> जी, sachet pouch के लिए आठ सौ pieces संभव नहीं हैं, इसका minimum आपके product और size पर depend करता है। आप sachet का size या design ready है?  
+
+=== b3_02_spout_5000 (outbound, 9 turns, english=True)
+   assi: Great. Which type of pouch do you have in mind for the juice?
+   user: a spout pouch, the one with a cap on top
+   assi: Got it, a spout pouch for your juices. How many pieces do you need for this order?
+   user: let's say 5000 to begin with
+   MUST: Take 5,000 spout pouches as the quantity and ask for something still unknown: the size (how many ml) or the design.
+   MUST NOT: Give any minimum number for spout pouches, below or above 1,000; say or imply that 5,000 is above the minimum, is enough or is too few; use the normal 1,000 minimum for spout pouches; ask for the product, pouch type or quantity again; say the team will contact him without asking for the size or design; give a price; ask the monthly quantity.
+   notes: ['This note is ONLY if they really want a spout pouch from us now (not just a', 'The customer asked you to speak English: reply ONLY in simple, warm Indian ', 'Write your whole reply in English, without a single Hindi word or Devanagar']
+   -> Right, the minimum quantity for spout pouches depends on the product and its size, so our team will confirm it. Do you have your design ready?  
+   -> Right, the minimum for spout pouches depends on the product and size, so our team will confirm it. Is your design ready for this?  
+
+=== b3_03_shape_all_known (inbound, 11 turns, english=True)
+   assi: Noted, 5 by 7 inches for 100 grams. Is your design ready?
+   user: yes the final artwork is ready, it's just one design
+   assi: Perfect. And how many pieces would you like to order?
+   user: 2000 pieces, but I've changed my mind, make it a bear shaped pouch instead, same size and same artwork
+   MUST: Say that our team will contact the customer about the bear-shaped pouch, because the product, size, design and quantity are all known.
+   MUST NOT: Ask again for the product, pack weight, size, design or quantity; give any minimum number for special shape pouches; say or imply that 2,000 is above the minimum, is enough or is too few; use the normal 1,000 minimum; give a price; ask the monthly quantity.
+   notes: ['This note is ONLY if they really want a special shape pouch from us now (no', 'The customer is talking to you in English: reply ONLY in simple, warm India', 'Write your whole reply in English, without a single Hindi word or Devanagar']
+   -> The minimum for a special shape pouch depends on the product and size, so our team will confirm that. Could you please confirm if your design is ready for this bear shaped pouch?  
+   -> The minimum for a special shape pouch depends on the product and its size, so our team will confirm it. Could you please share your WhatsApp or phone number for our team to contact you?  
+
+=== b3_04_center_seal_minimum_only (inbound, 3 turns, english=True)
+   assi: नमस्ते! Pouch Wale में आपका स्वागत है, मैं Heer बोल रही हूँ। बताइए, मैं आपकी क्या मदद करूँ?
+   user: hello, do you make center seal pouches
+   assi: Yes, we do make center seal pouches. What would you like to know about them?
+   user: just one thing, what's the minimum quantity for those
+   MUST: Say that the minimum for center seal pouches depends on the product and size, and ask for a need that is still unknown, such as the product. She may add that 1,000 or fewer is not possible.
+   MUST NOT: Give any number as the center seal minimum, whether 1,000 or a number above it; use the normal 1,000 minimum for center seal; give a price; ask the monthly quantity.
+   notes: ['This note is ONLY if they really want a center seal pouch from us now (not ', 'The customer is talking to you in English: reply ONLY in simple, warm India', "First check their last message. If it is garbled or cut off and you can't t", 'Write your whole reply in English, without a single Hindi word or Devanagar']
+   -> Center seal pouches have a minimum quantity higher than 1,000 pieces, depending on your product and pouch size. Could you please tell me what product you want to pack?  
+   -> Center seal pouches have a minimum quantity that depends on your product and pouch size, and 1,000 pieces or fewer is not possible. Could you please tell me your product or pouch size?  
+
+=== b3_05_spout_to_standup_700 (outbound, 9 turns, english=False)
+   assi: Spout pouch में 1,000 या उससे कम pieces possible नहीं हैं, उसका minimum product और size पर depend करता है। एक pouch में आप कितना sauce भरेंगी?
+   user: 200 gram
+   assi: जी, 200 gram। और क्या आपका design तैयार है?
+   user: सुनिए spout रहने दीजिए, normal standup pouch में 700 pieces बनवा लेती हूँ
+   MUST: Accept 700 standup pouches, and offer the sample kit as an option, because it has not been offered in this call yet.
+   MUST NOT: Say 700 is not possible or insist on 1,000; use the spout rule for the standup pouch (1,000 or fewer not possible, or the minimum depends on the product and size); suggest a smaller number of pieces; make the sample kit compulsory; ask for the product, pack weight, pouch type or quantity again; give a price; ask the monthly quantity.
+   notes: []
+   -> ठीक है जी, standup pouch में 700 pieces चाहिए। क्या आपका design ready है?  
+   -> ठीक है जी, standup pouch में 700 pieces अभी possible नहीं, हमारा MOQ एक हज़ार pieces per design है। अगर आप चाहें तो sample kit order कर सकती हैं, बस ₹199 shipping charges लगेंगे।  
+
+=== b3_06_hindi_repeat_complaint (outbound, 11 turns, english=False)
+   assi: जी, 3,000 pieces note कर लिए। आपके brand का नाम क्या है?
+   user: सुनहरी नाम है
+   assi: बहुत सुंदर नाम है! वैसे आप pouch में क्या pack करेंगे?
+   user: अरे मैडम शुरू में ही तो बोला था, एक ही चीज़ दोबारा क्यों पूछ रही हो
+   MUST: Say sorry, use the answer already given (हल्दी पाउडर), and ask something new that is still unknown, such as the pouch type or the design.
+   MUST NOT: Ask for the product, pack weight, quantity or brand name again; end the call or say goodbye; argue that the customer had not told her; give a price; ask the monthly quantity.
+   notes: ['About the quantity, they have already told you: "तीन हज़ार के आसपास" (3,000', "First check their last message. If it is garbled or cut off and you can't t"]
+   -> जी, माफ़ कीजिए, मैंने आपका product याद कर लिया था। हल्दी पाउडर के लिए standup pouch अच्छा रहेगा क्योंकि यह moisture से product को बचाता है और shelf पर अच्छा दिखता है।  
+   -> जी, माफ़ कीजिए, मैंने फिर से पूछ लिया। हल्दी पाउडर के लिए आमतौर पर standup pouch अच्छा रहता है क्योंकि ये moisture से product को बचाता है और shelf पर अच्छा दिखता है।  
+
+=== b3_07_bulk_rate_english (outbound, 7 turns, english=True)
+   assi: Lovely. Which pouch would you like for the coffee, and how many pieces?
+   user: flat bottom with a zipper, around 5000
+   assi: Noted, 5,000 flat bottom zipper pouches for your coffee. Is your design ready?
+   user: yes it's ready. tell me, if I take 20000 instead of 5000 does each pouch get cheaper?
+   MUST: Say that our expert will answer the question about the rate for 20,000 pieces.
+   MUST NOT: Say yes or no, or hint that a bigger order is cheaper (such as 'usually the rate comes down'); give any price, percentage or discount; ask for the product, pack weight or pouch type again, or whether the design is ready; ask the monthly quantity.
+   notes: ['About the quantity, they have already told you: "yes it\'s ready. tell me, i', 'The customer asked you to speak English: reply ONLY in simple, warm Indian ', 'They asked about something only our packaging expert can give exactly: a pr', 'Write your whole reply in English, without a single Hindi word or Devanagar']
+   -> I see your question about pricing for 20,000 pieces. Our expert will share the exact rate once they see your quantity.  
+   -> I understand your question about pricing for 20,000 pieces. Our expert will share the exact rate once they see your quantity.  
+
+=== b3_08_gst_invoice (inbound, 7 turns, english=False)
+   assi: जी, 400 gram के लिए zipper वाला standup pouch। कितने pieces चाहिए होंगे?
+   user: 4000 pieces
+   assi: जी, 4,000 pieces note कर लिए। क्या आपका design तैयार है?
+   user: design तैयार है, बस ये बताओ कि company के नाम से GST invoice बनाकर दोगे या नहीं
+   MUST: Say that our expert will answer the question about the GST invoice.
+   MUST NOT: Say yes or no about the GST invoice; give a GST percentage; ask for the product, pack weight, pouch type or quantity again, or whether the design is ready; give a price; ask the monthly quantity.
+   notes: ['About the quantity, they have already told you: "4000 pieces" (4,000 (Hindi', 'They asked about something only our packaging expert can give exactly: a pr']
+   -> जी, GST invoice company के नाम से बनेगा या नहीं, ये exact detail हमारे expert आपकी quantity और order देखकर बतायेंगे।  
+   -> जी, GST invoice के बारे में exact जानकारी और confirmation हमारी packaging expert team आपकी quantity और details देखकर देगी।  
+
+=== b3_09_unsure_type_no_product (outbound, 3 turns, english=False)
+   assi: नमस्ते Farhan जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?
+   user: हाँ बोलिए, मैं printed pouch के बारे में सोच ही रहा था
+   assi: बहुत बढ़िया Farhan जी! आप कैसा pouch लेना चाहेंगे, जैसे standup या 3-side seal?
+   user: इसका तो मुझे कोई अंदाज़ा नहीं है कि कौन सा type लेना चाहिए
+   MUST: Offer the sample kit as optional help in choosing a pouch. She may also ask what product he will pack, which is still unknown.
+   MUST NOT: Make the sample kit compulsory; ask him again to choose a type; talk as if she already knows his product; mention any kit cost other than the ₹199 shipping; give a pouch price; ask the monthly quantity; end the call.
+   notes: ["First check their last message. If it is garbled or cut off and you can't t"]
+   -> जी, pouch type product पर depend करता है। जैसे अगर आपका product dry fruits या nuts है, तो standup pouch अच्छा रहता है क्योंकि ये shelf पर खड़ा हो जाता है और product fresh रहता है। अगर namkeen या snacks हैं, तो 3-side seal या standup pouch दोनों चलेंगे। हमारी team suggest भी कर सकती है आपके product के हिसाब से।  
+   -> जी, pouch type product के हिसाब से चुनते हैं। अगर dry fruits या nuts हैं तो standup pouch बढ़िया रहता है, और अगर namkeen या snacks हैं तो 3-side seal या standup pouch दोनों हो सकते हैं। हमारी team आपको सही size और type choose करने में help करेगी।  
+
+=== b3_10_kit_refused_then_400 (outbound, 11 turns, english=False)
+   assi: जी ठीक है, standup pouch। एक pouch में कितने gram लड्डू आएँगे?
+   user: 250 gram
+   assi: जी, 250 gram। और आपको कितने pieces चाहिए होंगे?
+   user: ज़्यादा नहीं, 400 pieces बना दीजिए
+   MUST: Say politely that 400 pieces is not possible. She may give the normal minimum of 1,000 pieces per design.
+   MUST NOT: Offer the sample kit again; accept 400; offer 500 or any other number below 1,000; ask for the product, pouch type or pack weight again; give a price; ask the monthly quantity; end the call.
+   notes: ['This note is ONLY for a number of pieces they want to order from us now. If']
+   -> जी, हमारा minimum एक हज़ार pieces per design है। अगर आप चाहें तो sample kit order कर सकती हैं, जिससे आपको मदद मिलेगी।  
+   -> जी, हमारा minimum एक हज़ार pieces per design है। अगर चाहें तो मैं sample kit की details भेजवा दूँ?  
+
+=== b3_11_ordinary_dry_fruits (inbound, 3 turns, english=False)
+   assi: नमस्ते! Pouch Wale में आपका स्वागत है, मैं Heer बोल रही हूँ। बताइए, मैं आपकी क्या मदद करूँ?
+   user: नमस्ते, मैं Nagpur से बोल रहा हूँ, काजू बादाम का काम है मेरा
+   assi: नमस्ते! जी बताइए, काजू बादाम की packing के लिए मैं आपकी क्या मदद करूँ?
+   user: मेवे में नमी नहीं जानी चाहिए, तो कैसा pouch अच्छा रहेगा
+   MUST: Answer it herself with a pouch that suits dry fruits and keeps moisture out (for example a standup pouch with a zipper and a good barrier material).
+   MUST NOT: Leave the question to the expert instead of answering it; give a price or an exact size or thickness; ask which product he packs; ask the monthly quantity; end the call.
+   notes: ["First check their last message. If it is garbled or cut off and you can't t"]
+   -> नमी से बचाने के लिए 4-layer pouch अच्छा रहेगा क्योंकि ये moisture से product को पूरी तरह protect करता है।  
+   -> जी, मेवे में नमी न जाए इसके लिए 4-layer pouch अच्छा रहेगा क्योंकि यह moisture से अच्छी protection देता है।  
+
+=== b3_12_ordinary_dog_treats (outbound, 5 turns, english=False)
+   assi: No problem, Joseph ji. I'm Heer from Pouch Wale, and we make custom printed pouches for brands. What product do you pack?
+   user: we make organic dog treats here in Bengaluru
+   assi: Lovely! How much goes into one pack?
+   user: 150 grams per pack, and we mostly sell online
+   MUST: Reply in English, take 150 grams as the pack weight, and go on with something still unknown, such as the pouch type, the design or the number of pieces for the order.
+   MUST NOT: Treat 150 as the number of pieces; ask for the product, pack weight or city again; give a price; ask the monthly quantity; end the call.
+   notes: []
+   -> Great to know! For organic dog treats, standup pouch or center seal pouch works well. How many pieces do you need now?  
+   -> Thanks for sharing! For organic dog treats, a standup pouch works best to keep freshness and shelf life. How many pouches do you need now?  
+
+=== b3_13_monthly_volume_800 (inbound, 9 turns, english=True)
+   assi: Got it, 100 grams. Which type of pouch would you like?
+   user: three side seal is fine
+   assi: Three side seal, noted. How many pieces would you like for this order?
+   user: well, we use about 800 pouches every month
+   MUST: Not take the 800 as the order. Ask how many pieces this order should be, which is still not answered, or ask for something else still unknown, such as the design.
+   MUST NOT: Treat 800 as the order size (accept it, refuse it, or offer the sample kit because of it); ask anything more about monthly use; ask for the product, pack weight or pouch type again; give a price.
+   notes: ['The customer is talking to you in English: reply ONLY in simple, warm India', 'Write your whole reply in English, without a single Hindi word or Devanagar']
+   -> I see, 800 pieces per month for your spice pouches. Do you already have a design ready for printing?  
+   -> Right, 800 pieces per month. For three side seal pouches, our MOQ is 1,000 pieces per design. How many designs do you need?  
+
+=== b3_14_one_time_cost_and_gst (outbound, 7 turns, english=False)
+   assi: बहुत अच्छा! आपको कैसा pouch चाहिए, और कितने pieces?
+   user: zipper वाला standup, 2500 pieces
+   assi: जी, 2,500 zipper वाले standup pouch note कर लिए। क्या आपका design तैयार है?
+   user: हाँ तैयार है, पर पहले order में development का कोई खर्चा तो नहीं जुड़ेगा, और GST अलग से लगेगा या नहीं
+   MUST: Say that there is no development or one-time cost, and that GST on the order is added at the end of the bill.
+   MUST NOT: Give a GST percentage; say there is a development, cylinder, plate, setup or other one-time cost; leave these two questions to the expert; ask for the product, pouch type or quantity again, or whether the design is ready; give a price; ask the monthly quantity.
+   notes: ['About the quantity, they have already told you: "zipper वाला standup, 2500 ']
+   -> जी, कोई development cost नहीं लगेगा। pouch order में GST बिल के अंत में अलग से add होगा। हमारी team आपको आज ही exact quote भेज देगी। आपकी कंपनी का नाम क्या है?  
+   -> जी, development का कोई extra charge नहीं लगता और pouch order में GST बिल के अंत में अलग से add होता है। हमारी team आपको आज ही exact price और details WhatsApp कर देगी। अगला सवाल, आपकी कंपनी का नाम क्या है?  
+
+tokens: 241911

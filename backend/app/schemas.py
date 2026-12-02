@@ -60,7 +60,7 @@ class CampaignCreate(BaseModel):
     lead_ids: list[int] | None = None
     filter: CampaignFilter | None = None
     concurrency: int = Field(default=2, ge=1, le=10)
-    max_attempts: int = Field(default=2, ge=1, le=5)
+    max_attempts: int = Field(default=4, ge=1, le=5)  # the team: 4 tries per number (2026-11-30)
     retry_delay_min: int = Field(default=30, ge=1, le=1440)
     respect_call_window: bool = True
 
@@ -135,6 +135,9 @@ def call_list_out(call: Call) -> dict[str, Any]:
         "callback_time": call.callback_time,
         # why an inbound caller called (set by the post-call analysis), e.g. enquiry / complaint
         "call_reason": (call.metrics or {}).get("call_reason") if isinstance(call.metrics, dict) else None,
+        # the customer asked us to delete their recording / number: a person decides (red flag on the dashboard)
+        "deletion_requested": bool((call.metrics or {}).get("deletion_request")) if isinstance(call.metrics, dict)
+        else False,
         # missed inbound calls only: pending | tried | done — filled by list endpoints, None elsewhere
         "follow_up": None,
         "analysis_status": call.analysis_status,

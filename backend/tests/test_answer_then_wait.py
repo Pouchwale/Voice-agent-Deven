@@ -9,7 +9,8 @@ import pytest
 
 from app.defaults import DEFAULT_AGENT_SETTINGS
 from app.services import session as session_mod
-from app.services.prompts import (ANSWER_THEN_WAIT_NOTE, CHECK_IN_LINES, COMPANY_NAME_NOTE, ENGLISH_TURN_NOTE, OUR_NAME_NOTE,
+from app.services.prompts import (ANSWER_THEN_WAIT_NOTE, CHECK_IN_LINES, COMPANY_NAME_NOTE, ENGLISH_LAST_NOTE,
+                                  ENGLISH_TURN_NOTE, OUR_NAME_NOTE,
                                   static_system_prompt)
 from app.services.session import CallSession, asks_for_info
 
@@ -108,7 +109,8 @@ def test_in_english_the_note_comes_after_the_language_note(monkeypatch):
         return llm
 
     notes = _notes(asyncio.run(scenario()).calls[0])
-    assert notes[-2:] == [ENGLISH_TURN_NOTE, ANSWER_THEN_WAIT_NOTE]
+    # then the language once more: the answer note's Hindi examples pulled English replies into Hinglish (2026-11-30)
+    assert notes[-3:-1] == [ENGLISH_TURN_NOTE, ANSWER_THEN_WAIT_NOTE] and notes[-1].startswith(ENGLISH_LAST_NOTE)
 
 
 def test_asking_our_name_is_not_taken_for_their_company_name(monkeypatch):

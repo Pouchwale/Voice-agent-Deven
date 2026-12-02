@@ -124,6 +124,44 @@ def trim_clip(pcm: bytes, rate: int) -> bytes:
     return out[max(0, voiced[0] - edge):min(len(out), voiced[-1] + frame + edge)]
 
 
+PITCH_LOW, PITCH_HIGH = 110.0, 420.0  # Hz: every voice we use lies in between
+
+
+def voice_pitch(pcm: bytes, rate: int) -> tuple[float, float] | None:
+    """(the usual, the highest) pitch in Hz of a short clip of one voice: median and 90th percentile over its voiced 40 ms
+    windows, by normalised autocorrelation (agrees with two other methods on real clips, 2026-11-30). None when there is
+    too little voice to tell."""
+    x = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2").astype(np.float32)
+    win, hop = int(rate * 0.04), int(rate * 0.01)
+    if len(x) < win + hop:
+        return None
+    frames = np.lib.stride_tricks.sliding_window_view(x, win)[::hop]
+    frames = frames - frames.mean(axis=1, keepdims=True)
+    frames = frames[np.sqrt((frames ** 2).mean(axis=1)) >= 250]
+    lo, hi = int(rate / PITCH_HIGH), int(rate / PITCH_LOW) + 1
+    if not len(frames):
+        return None
+    window = np.hanning(win).astype(np.float32)
+    size = 2 * win
+    r = np.fft.irfft(np.abs(np.fft.rfft(frames * window, size, axis=1)) ** 2, axis=1)[:, :hi + 2]
+    r = r / np.fft.irfft(np.abs(np.fft.rfft(window, size)) ** 2)[:hi + 2]
+    r = r / (r[:, :1] + 1e-9)
+    middle_part = r[:, lo:hi]
+    peaks = (middle_part >= r[:, lo - 1:hi - 1]) & (middle_part >= r[:, lo + 1:hi + 1])
+    near_best = peaks & (middle_part >= 0.97 * middle_part.max(axis=1, keepdims=True))
+    best = lo + np.argmax(near_best, axis=1)  # the first of them: the shortest repeat (two periods fit just as well)
+    rows = np.arange(len(r))
+    at, before, after = r[rows, best], r[rows, best - 1], r[rows, best + 1]
+    bend = before - 2 * at + after
+    shift = np.where(np.abs(bend) > 1e-9, 0.5 * (before - after) / np.where(np.abs(bend) > 1e-9, bend, 1.0), 0.0)
+    f0 = (rate / (best + np.clip(shift, -0.5, 0.5)))[at >= 0.6]
+    if len(f0) < 8:
+        return None
+    middle = float(np.median(f0))
+    f0 = f0[(f0 > middle * 0.6) & (f0 < middle * 1.9)]  # (a wrong octave is out, a shrill peak isn't)
+    return float(np.median(f0)), float(np.percentile(f0, 90))
+
+
 def scale_volume(pcm: bytes, factor: float) -> bytes:
     return audioop.mul(pcm, SAMPLE_WIDTH, factor) if pcm and factor != 1.0 else pcm
 

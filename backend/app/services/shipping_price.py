@@ -36,8 +36,8 @@ _ENGLISH_NUMBERS = (
     "eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand and a"
 ).split()
 _NUM_WORD = "|".join(sorted(map(re.escape, _HINDI_NUMBERS + _ENGLISH_NUMBERS), key=len, reverse=True))
-_TOKEN = rf"(?:\d[\d,]*|(?:{_NUM_WORD})(?![\wऀ-ॿ]))"
-_CURRENCY = r"(?:रुपये|रुपए|रुपया|रूपये|रूपए|rupees?|rs\.?|inr)(?![\wऀ-ॿ])"
+_TOKEN = rf"(?:\d[\d,]*|(?:{_NUM_WORD})(?![\wऀ-ॣ]))"
+_CURRENCY = r"(?:रुपये|रुपए|रुपया|रूपये|रूपए|rupees?|rs\.?|inr)(?![\wऀ-ॣ])"
 _PER_PIECE = r"(?!\s*(?:per\b|प्रति|/|pcs\b|pc\b|piece|पीस|a piece|each|का एक|हर piece))"
 # "एक सौ उनसठ रुपये", "one ninety nine rupees", "159 rupees", "₹159", "Rs. 159", "₹ 1,59"
 _AMOUNT = re.compile(
@@ -46,9 +46,10 @@ _AMOUNT = re.compile(
 )
 
 
-def kit_shipping_amount(knowledge_base: str | None) -> int | None:
-    """The sample kit's shipping charge as written in the business knowledge, or None (guard off)."""
-    m = _KB_AMOUNT.search(knowledge_base or "")
+def kit_shipping_amount(knowledge: str | None) -> int | None:
+    """The sample kit's shipping charge as written in the business knowledge (the Knowledge base's Sample kit
+    section: knowledge.sample_kit_text), or None (guard off)."""
+    m = _KB_AMOUNT.search(knowledge or "")
     if not m:
         return None
     try:

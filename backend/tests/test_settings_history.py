@@ -30,11 +30,16 @@ def _history(c) -> list[dict]:
     return r.json()["items"]
 
 
+def _total(c) -> int:
+    return c.get("/api/settings/history").json()["total"]
+
+
 def test_a_save_is_listed_with_old_and_new_values(client):
-    before = len(_history(client))
+    # counted with the total, not the first page: the page holds at most 50 and the test session keeps every entry
+    before = _total(client)
     assert client.put("/api/settings", json={"voice": "ishita", "tts_pace": 1.1}).status_code == 200
     items = _history(client)
-    assert len(items) == before + 1
+    assert _total(client) == before + 1
     entry = items[0]
     assert entry["source"] == "settings" and entry["label"].startswith("Changed ")
     by_key = {c["key"]: c for c in entry["changes"]}
@@ -42,7 +47,7 @@ def test_a_save_is_listed_with_old_and_new_values(client):
     assert by_key["voice"]["label"] == "Voice" and by_key["tts_pace"]["new"] == 1.1
     # saving the same values again is not a change
     client.put("/api/settings", json={"voice": "ishita"})
-    assert len(_history(client)) == before + 1
+    assert _total(client) == before + 1
 
 
 def test_undo_puts_the_old_value_back(client):

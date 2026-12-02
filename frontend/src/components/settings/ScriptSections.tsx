@@ -1,6 +1,7 @@
 "use client";
 
-import { BookOpen, Flame, MessageSquare, ShieldCheck } from "lucide-react";
+import { MessageSquare } from "lucide-react";
+import Link from "next/link";
 import { useRef } from "react";
 import { TextAreaField } from "@/components/ui/Input";
 import { fillPlaceholders, PLACEHOLDERS, type SectionProps } from "./model";
@@ -36,6 +37,13 @@ export function CallScriptSection({ form, set, errors }: SectionProps) {
       icon={<MessageSquare />}
       tone="subtle"
     >
+      <p className="rounded-lg bg-canvas px-3 py-2 text-[13px] text-subtle-fg">
+        Company facts, objection answers and the lead scoring rules are on the{" "}
+        <Link href="/knowledge" className="font-semibold text-primary hover:underline">
+          Knowledge base
+        </Link>{" "}
+        page.
+      </p>
       <div>
         <TextAreaField
           ref={openingRef}
@@ -90,67 +98,3 @@ export function CallScriptSection({ form, set, errors }: SectionProps) {
   );
 }
 
-export function KnowledgeBaseSection({ form, set }: SectionProps) {
-  return (
-    <SettingsSection
-      id="knowledge"
-      title="Knowledge base"
-      subtitle="Facts the agent can use: products, minimum order quantities, lead times, pricing guidance, contact details."
-      icon={<BookOpen />}
-      tone="subtle"
-    >
-      <TextAreaField
-        label="Knowledge base"
-        value={form.knowledge_base}
-        onChange={(e) => set("knowledge_base", e.target.value)}
-        rows={14}
-        inputClassName="min-h-[280px] font-mono !text-[13px]"
-        aside={<CharCount value={form.knowledge_base} />}
-        hint="Plain text or bullet points. Keep it factual. The agent won't invent anything that isn't here."
-      />
-    </SettingsSection>
-  );
-}
-
-export function ObjectionsSection({ form, set }: SectionProps) {
-  return (
-    <SettingsSection
-      id="objections"
-      title="Objection handling"
-      subtitle="How to respond to price, MOQ, lead-time and 'we already have a supplier' pushback."
-      icon={<ShieldCheck />}
-      tone="subtle"
-    >
-      <TextAreaField
-        label="Objection playbook"
-        value={form.objection_handling}
-        onChange={(e) => set("objection_handling", e.target.value)}
-        rows={10}
-        inputClassName="min-h-[200px]"
-        aside={<CharCount value={form.objection_handling} />}
-      />
-    </SettingsSection>
-  );
-}
-
-export function InterestRulesSection({ form, set }: SectionProps) {
-  return (
-    <SettingsSection
-      id="interest"
-      title="Interest rules"
-      subtitle="How each call gets scored: rating 1-10 and cold / warm / hot."
-      icon={<Flame />}
-      tone="subtle"
-    >
-      <TextAreaField
-        label="Scoring rules"
-        value={form.interest_rules}
-        onChange={(e) => set("interest_rules", e.target.value)}
-        rows={8}
-        inputClassName="min-h-[170px]"
-        aside={<CharCount value={form.interest_rules} />}
-        hint="Used by the post-call analysis that decides which leads reach your sales team."
-      />
-    </SettingsSection>
-  );
-}

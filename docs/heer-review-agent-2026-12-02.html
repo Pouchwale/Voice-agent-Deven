@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How Heer will learn from every call</title>
+<style>
+/* VOICE work: one plan the owner reads and may show to the directors
+IDEA the path one mistake takes: heard on a call, turned into a rule, a test and a checked change
+PICTURE the loop after every call, each station marked with its real state
+COLOUR white ground, near-black ink, PouchWale navy and logo blue; red only for warnings
+TYPE Segoe UI Variable, with Nirmala UI for the Hindi quotes
+LAYOUT title and three answers, then the loop at full width; one column on a phone */
+:root{color-scheme:light dark;--bg:#fff;--soft:#f5f8fb;--ink:#0f172a;--sub:#475569;--line:#dbe4ed;--rule:#0b3b5c;--head:#0b3b5c;--link:#0077b3;--old:#0b3b5c;--new:#0077b3;--on:#fff;--todo:#64748b;--warn:#b42318;--warnbg:#fef4f2;--mark:#e6f4fb}
+@media (prefers-color-scheme:dark){:root{--bg:#0c1722;--soft:#13222f;--ink:#e9f0f6;--sub:#a9b8c7;--line:#263a4c;--rule:#5aa9d6;--head:#cfe6f5;--link:#6cc2ee;--old:#2d5f84;--new:#0077b3;--on:#fff;--todo:#8ea3b6;--warn:#ff9c8f;--warnbg:#2c1a1a;--mark:#12344a}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.62 "Segoe UI Variable Text","Segoe UI","Nirmala UI","Noto Sans Devanagari",system-ui,sans-serif;padding:40px max(5vw,16px) 72px}
+main{max-width:1120px;margin:0 auto}
+h1,h2,h3{font-family:"Segoe UI Variable Display","Segoe UI","Nirmala UI",system-ui,sans-serif;color:var(--head);line-height:1.2;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.4vw,46px);margin:8px 0 12px;font-weight:700;letter-spacing:-.015em}
+h2{font-size:clamp(23px,2.6vw,29px);margin-bottom:12px}
+h3{font-size:18px;margin:24px 0 6px}
+p{margin:0 0 13px;max-width:78ch}
+ul,ol{margin:0 0 16px;padding-left:24px;max-width:78ch}
+li{margin-bottom:6px}
+a{color:var(--link);text-underline-offset:2px}
+a:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.when{color:var(--sub);font-size:15px;margin:0}
+.lead{font-size:18px;max-width:86ch}
+section{border-top:2px solid var(--rule);padding-top:24px;margin-top:48px}
+.answers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin:24px 0 30px}
+.answers>div{border-left:3px solid var(--new);padding-left:15px;min-width:0}
+.answers h3{margin:0 0 5px;font-size:17px}.answers p{margin:0;font-size:15.5px}
+.loopwrap{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:22px;margin:0}
+.keys{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 18px;padding:0;list-style:none;max-width:none;font-size:15px;color:var(--sub)}
+.keys li{display:flex;align-items:center;gap:8px;margin:0}
+.loop{list-style:none;margin:0;padding:0;max-width:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.loop li{margin:0;background:var(--bg);border:1.5px solid var(--line);border-top:5px solid var(--old);border-radius:10px;padding:12px 14px;min-width:0}
+.loop li.new{border-top-color:var(--new)}.loop li.todo{border-top-style:dashed;border-top-color:var(--todo)}
+.loop b{display:block;color:var(--head);font-size:16px}.loop span.d{display:block;font-size:14.5px;color:var(--sub)}
+figcaption{margin:15px 0 0;color:var(--sub);font-size:15px;max-width:90ch}
+.tw{overflow-x:auto;margin:0 0 18px;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:15.5px;line-height:1.5}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid var(--line)}
+th{background:var(--soft);color:var(--head)}
+tbody tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td b{color:var(--head)}
+.tag{display:inline-block;font-size:13px;font-weight:650;border-radius:5px;padding:1px 8px;white-space:nowrap;line-height:1.5}
+.tag.old{background:var(--old);color:var(--on)}.tag.new{background:var(--new);color:var(--on)}.tag.todo{border:1.5px dashed var(--todo);color:var(--ink)}.tag.miss{border:1.5px solid var(--warn);color:var(--warn)}
+.msg{background:var(--mark);border-radius:10px;padding:14px 18px;margin:0 0 16px;max-width:82ch}.msg p:last-child,.msg ol:last-child{margin:0}
+.warn{background:var(--warnbg);border-left:4px solid var(--warn);border-radius:0 8px 8px 0;padding:14px 18px;margin:0 0 18px}.warn p:last-child{margin:0}
+@media (max-width:980px){.loop{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:860px){.answers{grid-template-columns:1fr;gap:18px}}
+@media (max-width:560px){.loop{grid-template-columns:1fr}.loopwrap{padding:16px 14px}body{padding-top:26px}table{min-width:560px}}
+@media print{body{padding:0;font-size:12px}section{margin-top:24px}.tw{overflow:visible}.loop li{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<p class="when">PouchWale voice agent · for your approval · 2 December 2026</p>
+<h1>How Heer will learn from every call</h1>
+<p class="lead">You asked for a review agent that catches the mistakes you catch when you listen, and for the way you give feedback to become part of the system. This page shows what's built, what would be built after you approve it, and what it costs. The full technical details are in the <a href="review-agent-plan-2026-12-01.html">1 December plan</a>.</p>
+
+<div class="answers">
+<div><h3>Does anything learn by itself today?</h3><p>No. After every 5 calls, the review agent points out mistakes with proof and suggests changes. <b>You decide.</b></p></div>
+<div><h3>What's new?</h3><p>Your way of finding mistakes is now written as <b>9 lessons</b> for the review agent. This work is in a separate copy and is <b>not live</b>.</p></div>
+<div><h3>What comes after your approval?</h3><p>A loop after every call: find the mistake, write a fix, test it, ask you, then measure whether it helped once it's live.</p></div>
+</div>
+
+<figure class="loopwrap">
+<ul class="keys"><li><span class="tag old">Working now</span></li><li><span class="tag new">Ready in the copy</span></li><li><span class="tag todo">To build after approval</span></li></ul>
+<ol class="loop">
+<li><b>1. The call ends</b><span class="d">We save the recording, the transcript and the settings Heer had.</span></li>
+<li class="new"><b>2. Code measures it</b><span class="d">Slow replies and repeated questions. New: when fillers played and how long the silence after them was.</span></li>
+<li class="new"><b>3. Find the mistakes</b><span class="d">For each line, the review agent asks what the customer really wanted. New: your 9 lessons. For now, this runs after every 5 calls.</span></li>
+<li><b>4. Check the proof</b><span class="d">Code looks for each quote in the transcript. If there's no proof, the finding is removed.</span></li>
+<li class="todo"><b>5. Choose the fix</b><span class="d">It could be how she talks, missing data or a code problem. Each finding goes to the right place.</span></li>
+<li class="todo"><b>6. Test old against new</b><span class="d">Both versions face the same hard moments several times. If a change breaks an essential rule, it's stopped.</span></li>
+<li><b>7. You decide</b><span class="d">Approve or reject. Each change stays in the history and can be undone. Later, you'll also see the test results from step 6 here.</span></li>
+<li class="todo"><b>8. Measure the effect</b><span class="d">Does the mistake happen less often? What was the real sales result? The next round learns from this.</span></li>
+</ol>
+<figcaption>The path of one mistake. After your approval, steps 1 to 4 can run automatically after every call. No change reaches a customer unless you approve it.</figcaption>
+</figure>
+
+<section>
+<h2>1. What the review agent caught on the two calls</h2>
+<p>Review #12 finished at 5:38 pm on 1 December and had already covered both calls on its own. I compared its findings with 8 points: mistakes you pointed out and others found in the calls. It <b>fully caught 4, half caught 2 and missed 2</b>.</p>
+<div class="tw"><table>
+<thead><tr><th>Point</th><th>Review #12</th><th>What the copy does now</th></tr></thead>
+<tbody>
+<tr><td>She didn't say our company name</td><td><span class="tag old">Caught</span></td><td>When someone asks who we are, code makes sure the reply says <b>Pouch Wale</b>.</td></tr>
+<tr><td>She kept back the place when asked again and again</td><td><span class="tag old">Caught</span> but rated as minor</td><td>Once the customer knows the area, the next time they ask they get the exact place. The review agent will now rate this as more serious.</td></tr>
+<tr><td>She skipped “बहुत लंबा समय है” and talked about a quote</td><td><span class="tag old">Caught</span></td><td>She's told to take up the worry first, say only what we really know, and ask by which date they need it.</td></tr>
+<tr><td>She gave a vague answer about spout pouches and made up a reason</td><td><span class="tag old">Caught</span></td><td>An explanation can have up to four sentences, and she's told never to make up a reason. The missing data is in the list for your head.</td></tr>
+<tr><td>“Hybrid LED तो पहली बार सुना”</td><td><span class="tag todo">Half caught</span> It saw that the data was missing. But it marked explaining as a mistake, because our Knowledge base says “don't explain it”.</td><td>The review agent is told to report when our own rule blocks an answer. Until we have the data, Heer is told to make nothing up and to say that our expert will explain.</td></tr>
+<tr><td>The retort question, after the customer corrected a misheard word</td><td><span class="tag todo">Half caught</span> It caught the mishearing, but not that the question was still unanswered.</td><td>When a customer corrects a word, Heer is told to answer their original question. The review agent looks for this too.</td></tr>
+<tr><td>“अच्छा अब पन्नी बनाते हैं” was really a question</td><td><span class="tag miss">Missed</span></td><td>Both have the same new rule: go by the meaning, not the question mark.</td></tr>
+<tr><td>The timing of “अच्छा”, emotion in her voice, and knowledge of each product</td><td><span class="tag miss">Missed</span> It didn't have the evidence or data.</td><td>Filler timing will be saved. The Product details box is ready, and your head will provide the details. <b>The review agent still can't judge the emotion in her voice.</b></td></tr>
+</tbody></table></div>
+<p>So finding mistakes is only part of the job. After each call, the findings also need to <b>reach you clearly, follow your priorities, and lead to fixes that are tested before they go live</b>.</p>
+<p>Three suggestions from review #12 (#14, #15 and #16) are waiting for your decision. #14 blocks technical answers that our data doesn't support. That's safe until we have the data, but it's too strict for the detailed answers you want.</p>
+</section>
+
+<section>
+<h2>2. How your feedback becomes part of the system</h2>
+<p>I read 114 of your messages about the voice agent. You nearly always explain a mistake in this way:</p>
+<div class="msg"><ol>
+<li><b>The moment:</b> Shail said, “अच्छा अब पन्नी बनाते हैं।”</li>
+<li><b>What Heer did:</b> she took it as a statement and asked her next question.</li>
+<li><b>What a person would do:</b> first say whether we make plain polythene bags (पन्नी).</li>
+<li><b>The rule for every call:</b> go by the meaning, not the question mark. If it's a question, doubt or worry, deal with it first.</li>
+<li><b>The missing data:</b> do we make plain पन्नी? This question is in the list for your head.</li>
+</ol></div>
+<p>So one piece of feedback can become <b>four things</b>:</p>
+<ul>
+<li><b>A rule for Heer</b> that covers every call, not just that one line.</li>
+<li><b>A lesson for the review agent</b>, so it looks for the same mistake in other words.</li>
+<li><b>A test</b> based on a real line from the call. If a later change breaks that rule in the code, the test is there to catch it. How the AI replies is checked separately, in a paid test.</li>
+<li><b>A question about missing data</b>, so Heer doesn't have to fill the gap herself.</li>
+</ul>
+<h3>After approval: a feedback box on the call page</h3>
+<p>You or a director could choose a line from a call and write what you noticed, just as you tell me now. AI would <b>draft</b> the rule, lesson and test. Nothing would be added until you approve it.</p>
+<p><b>How we'd measure whether it listens like you:</b> we'd check how many of the mistakes you report it had already found <b>without seeing your feedback</b>, and how many of its own findings were right. Review #12 fully caught 4 of the 8 points, but two calls aren't enough to prove anything. The target is to <b>catch at least 80% of real mistakes, with at least 90% of its findings correct</b>.</p>
+</section>
+
+<section>
+<h2>3. The truth about RL and “super intelligence”</h2>
+<p>With <b>RL (reinforcement learning)</b>, a system tries different options, sees the results and uses the better ones more often. It needs <b>real results</b>, such as qualified leads, quotes, samples or orders. You told me that all 93 calls up to 26 November were team tests. I don't know yet whether the later calls were tests too. Until real customers give us results, RL has nothing to learn from.</p>
+<div class="tw"><table>
+<thead><tr><th>Level of learning</th><th>In simple words</th><th>When it can start</th></tr></thead>
+<tbody>
+<tr><td><b>1. Remember good answers</b></td><td>We save approved answers that led to good results. In a similar situation, Heer sees them as examples.</td><td>When real results are being saved and the review agent meets the targets in section 2</td></tr>
+<tr><td><b>2. Compare two approaches</b> (the first real RL step)</td><td>Each lead gets one of two approved approaches. We keep the one with better real results.</td><td>When there are enough calls. To detect a <b>large</b> improvement, from 20% to 35%, we need <b>about 138 calls for each approach</b>. At 50 real calls a week, that takes about 5½ weeks.</td></tr>
+<tr><td><b>3. Train our own AI model</b></td><td>We teach a model from our approved answers.</td><td>When we have thousands of approved answers with results, and only if the first two levels aren't enough. From 15 December 2026, nobody can start a new OpenAI training job, so we'd need another company or an open model.</td></tr>
+</tbody></table></div>
+<div class="warn"><p><b>No company has “super intelligence”. Be careful if anyone promises it.</b> What we can build is still very useful: a system that looks for the mistakes you've pointed out in every call it reviews, shows proof, tests fixes and measures whether they worked. I'll only call it industry-grade once results from real calls prove it.</p></div>
+<p>Heer shouldn't change herself after a single call. One unusual customer, a misheard word or plain luck could <b>teach her the wrong thing</b>.</p>
+</section>
+
+<section>
+<h2>4. Benefits, drawbacks and protection</h2>
+<div class="tw"><table>
+<thead><tr><th>Benefit</th><th>Drawback or risk</th><th>How we'd protect against it</th></tr></thead>
+<tbody>
+<tr><td>Once you point out a mistake, the review agent looks for it in every later call it reviews</td><td>If the review agent is wrong, we could fix the wrong thing</td><td>Code checks the proof, people check its work, and a second AI rechecks serious findings</td></tr>
+<tr><td>You won't have to listen to every call yourself</td><td>The system could learn to raise its score instead of selling well. In two studies, AI learned <a href="review-agent-plan-2026-12-01.html">more misleading or manipulative behaviour</a>.</td><td>Safety rules come first, followed by real results. We don't combine everything into one score, and customers must never be pressured.</td></tr>
+<tr><td>You can see in numbers whether a change helped</td><td>With few calls, luck can look like an improvement</td><td>We decide the number of calls beforehand. If there aren't enough, the dashboard says so.</td></tr>
+<tr><td>Reviews show which data is missing</td><td>The AI could fill a gap with a made-up answer</td><td>Company facts come only from the Knowledge base, and the review agent can't change them</td></tr>
+<tr><td>Real customer questions help improve the script</td><td>Reviews cost money, and checking them takes some of your directors' time</td><td>We set a spending limit first. Every paid test needs your OK.</td></tr>
+</tbody></table></div>
+</section>
+
+<section>
+<h2>5. What reviews cost</h2>
+<p>The last plan estimated 13,500 tokens and $0.13 per call. But review #12 used <b>119,445 tokens for 5 calls, or about 23,900 per call</b>. That includes looking for mistakes that repeat across the calls. So the earlier estimate was too low.</p>
+<div class="tw"><table>
+<thead><tr><th>Reviews</th><th class="n">Estimate with gpt-5.5</th></tr></thead>
+<tbody>
+<tr><td>1 call</td><td class="n">$0.21 to $0.30</td></tr>
+<tr><td>100 calls</td><td class="n">$21 to $30</td></tr>
+<tr><td>50 calls a week for 4 weeks</td><td class="n">$42 to $60</td></tr>
+</tbody></table></div>
+<p>This uses OpenAI's gpt-5.5 price: <a href="https://developers.openai.com/api/docs/models/gpt-5.5">$5 per million input tokens and $30 per million output tokens</a>. We only recorded the total, not input and output separately. I assumed that output was 15% to 30% of the tokens, so the real cost may be different. It doesn't include the extra information we now send for reviews, such as the lessons, or the cost of steps 5 and 6.</p>
+<p><b>To spend less</b>, we could skip very short calls. We could also try a cheaper model, after comparing both on calls that people have checked. I won't run any paid test without your OK.</p>
+</section>
+
+<section>
+<h2>6. How to make the calls better</h2>
+<p>This list comes from your voice-agent messages and our test results.</p>
+<div class="tw"><table>
+<thead><tr><th>What</th><th>Where it stands</th><th>What's next</th></tr></thead>
+<tbody>
+<tr><td><b>Understand first, then speak</b></td><td><span class="tag new">Ready in the copy</span> Our tests check the rules in the code. We haven't proved yet that the real AI follows them.</td><td>A small paid test (question 1 in the chat)</td></tr>
+<tr><td><b>Timing of “हम्म” and “अच्छा”</b></td><td><span class="tag new">Ready in the copy</span></td><td>Listen to it on a call after it goes live, and tell me how it feels</td></tr>
+<tr><td><b>Reply speed</b></td><td>About 2.9 seconds on average. She now starts writing her reply while a long message is still being read, but we haven't seen a clear improvement.</td><td>Test a newer model, such as gpt-6-luna, to see if it's faster. We need to replace the current model anyway, because it shuts down on 14 January 2027.</td></tr>
+<tr><td><b>Emotion in her voice</b></td><td>You chose sample 3 at speed 1.10. Expressiveness is 0.1, so her tone stays steady from line to line.</td><td>If you want, we can make samples with more emotion, after I give you the Sarvam cost. The changing-tone problem could come back, so listen before choosing.</td></tr>
+<tr><td><b>Deep knowledge of each product</b></td><td><span class="tag new">Ready in the copy</span> The box is built, and a list of 24 product names is ready</td><td>Details from your head</td></tr>
+<tr><td><b>Detailed technical answers</b></td><td><span class="tag new">Ready in the copy</span> Heer has room for longer answers, but we don't have enough data</td><td>Answers to the 14 questions in the <a href="PouchWale-Data-We-Need-Round-3.docx">Round 3 file</a></td></tr>
+<tr><td><b>Replies stopped by noise</b></td><td><span class="tag new">Ready in the copy</span> On Deven's call, their own words were taken for noise. Their question wasn't answered for about 10 seconds.</td><td>Check it on a real call</td></tr>
+<tr><td><b>Dropped phone line</b></td><td><span class="tag old">Live</span> Tested in simulation</td><td>Check it when a real line drops</td></tr>
+<tr><td><b>Understanding “आवाज़ नहीं आ रही”</b></td><td>On new test lines, the code recognised <b>only 6 of 28</b></td><td>Adding more phrases won't solve this. Before trying AI, we need to work out the cost.</td></tr>
+<tr><td><b>Not asking for the same thing twice</b></td><td><span class="tag old">Live</span> Code rules and tests are in place</td><td>Measure it on real customer calls</td></tr>
+<tr><td><b>Running all day</b></td><td>Heer can stop if the PC sleeps or restarts, or if the Wi-Fi drops</td><td>A computer or server that's always on</td></tr>
+<tr><td><b>Real sales results</b></td><td><span class="tag todo">Not built</span> For now, we only have the AI's hot, warm or cold rating</td><td>Your team records the result for each lead. Levels 1 and 2 learn from these results.</td></tr>
+<tr><td><b>Calling rules (TRAI)</b></td><td><span class="tag todo">Not confirmed</span></td><td>Check with Plivo and a lawyer before running real campaigns</td></tr>
+</tbody></table></div>
+</section>
+
+<section>
+<h2>7. What I need you to decide</h2>
+<ol>
+<li><b>Can I start phase 1?</b> It adds the feedback box on the call page, a sheet that checks every customer message, and checks on the review agent itself. Nothing would learn by itself yet.</li>
+<li><b>Should we review every call?</b> If so, what's the monthly spending limit? Until you decide, reviews still run after every 5 calls.</li>
+<li><b>Who will record the real result for each lead?</b> RL can't start without this.</li>
+<li><b>Which two people will check the review agent?</b> Each needs about 4 hours once, then about 30 minutes a month. It could be your two directors.</li>
+</ol>
+<p>The 6 questions about the paid test, going live, “हम्म” or “जी”, “अगर… तो call मत करना”, the address and voice samples are in the chat. The other technical decisions are in <a href="review-agent-plan-2026-12-01.html">section 15 of the 1 December plan</a>.</p>
+</section>
+</main>
+</body>
+</html>

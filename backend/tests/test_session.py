@@ -98,6 +98,7 @@ def test_full_conversation_end_call_recording_and_scoring(monkeypatch):
         llm = ScriptedLLM([
             "अच्छा जी, आप किस product के लिए pouch चाहते हैं?",
             "बहुत बढ़िया! हमारे packaging expert आज ही आपको quote भेजेंगे। धन्यवाद! [END_CALL]",
+            "जी, आपका time देने के लिए thank you! Pouch Wale को ज़रूर याद कीजिए। [END_CALL]",
         ])
         s, t = await _new_session(lead_id, _cfg(), llm, monkeypatch)
         run = asyncio.create_task(s.run())
@@ -111,6 +112,9 @@ def test_full_conversation_end_call_recording_and_scoring(monkeypatch):
         await stt.say("हाँ जी बताइए, हमें pouch चाहिए")
         await _wait(lambda: len(t.audio) > greeting_audio and s.state == "listening", timeout=6)
         await stt.say("rice के लिए, पाँच हज़ार pieces, दो हफ़्ते में")
+        await _wait(lambda: len(llm.calls) == 2 and s.state == "listening", timeout=6)
+        assert not s.ending  # an order is no reason to hang up, whatever the model wrote
+        await stt.say("ठीक है, thank you")
         await asyncio.wait_for(run, timeout=8)
         # post-call analysis runs as a background task in this loop
         await _wait(lambda: _call(s.uuid).analysis_status == "done", timeout=5)
@@ -121,11 +125,11 @@ def test_full_conversation_end_call_recording_and_scoring(monkeypatch):
     assert t.closed_reason == "agent_ended"
     # the LLM saw the greeting + the customer's words in order
     roles = [m["role"] for m in llm.calls[1]]
-    assert roles[0] == "system" and roles[-1] == "user"
+    assert roles[0] == "system" and [r for r in roles if r != "system"][-1] == "user"
     assert "[END_CALL]" not in " ".join(FakeTTSStream.sentences)  # marker never spoken
 
     turns = _turns(s.uuid)
-    assert [r for r, _, _ in turns] == ["agent", "user", "agent", "user", "agent"]
+    assert [r for r, _, _ in turns] == ["agent", "user", "agent", "user", "agent", "user", "agent"]
     assert turns[0][1].startswith("नमस्ते Rahul जी")
     assert "[END_CALL]" not in turns[-1][1]
 
@@ -135,7 +139,7 @@ def test_full_conversation_end_call_recording_and_scoring(monkeypatch):
     assert call.status == "completed" and call.end_reason == "agent_ended"
     assert call.duration_sec and call.duration_sec > 0
     assert call.recording_path and session_mod.recording_abs_path(call.recording_path) is not None
-    assert call.metrics["turns"] == 2 and call.metrics["user_words"] > 0
+    assert call.metrics["turns"] == 3 and call.metrics["user_words"] > 0
     assert "avg_latency_ms" in call.metrics
     with SessionLocal() as db:
         lead = db.get(Lead, call.lead_id)
@@ -312,6 +316,6 @@ def test_asked_for_english_stays_english_to_the_goodbye(monkeypatch):
         return s, llm
 
     s, llm = asyncio.run(scenario())
-    notes = [m[-1]["content"] if m[-1]["role"] == "system" else None for m in llm.calls]
-    assert notes == [ENGLISH_PREFERRED_NOTE, ENGLISH_PREFERRED_NOTE, None, None]
+    notes = [[m["content"] for m in call if m["role"] == "system"] for call in llm.calls]
+    assert [ENGLISH_PREFERRED_NOTE in n for n in notes] == [True, True, False, False]
     assert s.language_pref == "hindi"

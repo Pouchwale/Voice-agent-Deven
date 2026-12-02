@@ -223,6 +223,18 @@ def test_concurrent_call_now_dials_once(fakes):
         c.post(f"/api/calls/{ok[0]['uuid']}/hangup")
 
 
+def test_a_call_we_make_asks_for_a_calm_greeting(fakes, monkeypatch):
+    """While the phone rings there is time for a second take (steady_voice.calm_take)."""
+    asked = []
+    make = manager._tts_task
+    monkeypatch.setattr(manager, "_tts_task", lambda text, cfg, *, calm=False: asked.append(calm) or make(text, cfg))
+    with TestClient(app, client=LOCAL) as c:
+        lead = c.post("/api/leads", json={"name": "Calm", "phone": "9876522299"}).json()
+        call = c.post("/api/calls", json={"lead_id": lead["id"]}).json()
+        assert asked == [True]
+        c.post(f"/api/calls/{call['uuid']}/hangup")
+
+
 def test_cancelled_call_answer_hangs_up_and_duplicate_stream_rejected():
     with TestClient(app, client=LOCAL) as c:
         lead = c.post("/api/leads", json={"name": "Late", "phone": "9876533333"}).json()

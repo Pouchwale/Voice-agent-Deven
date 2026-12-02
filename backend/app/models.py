@@ -52,7 +52,7 @@ class Campaign(Base):
     name: Mapped[str] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(20), default="draft", index=True)  # draft|running|paused|completed
     concurrency: Mapped[int] = mapped_column(Integer, default=2)
-    max_attempts: Mapped[int] = mapped_column(Integer, default=2)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=4)  # the team: 4 tries per number (2026-11-30)
     retry_delay_min: Mapped[int] = mapped_column(Integer, default=30)
     respect_call_window: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -179,7 +179,7 @@ class SettingsChange(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    source: Mapped[str] = mapped_column(String(20), default="settings")  # settings|review|undo|reset
+    source: Mapped[str] = mapped_column(String(20), default="settings")  # settings|review|undo|reset|upgrade
     label: Mapped[str] = mapped_column(String(300), default="")
     changes: Mapped[Any] = mapped_column(JSONText)  # {key: {"old": value, "new": value}}
     ref_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # review suggestion / undone change id

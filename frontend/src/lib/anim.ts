@@ -2,9 +2,14 @@
 
 import anime from "animejs";
 
-/** Motion tokens (ms): subtle only, everything <= 200ms with ease-out. */
-export const DUR = { fast: 120, base: 160, slow: 200 } as const;
+/**
+ * Motion tokens (ms). fast/base/slow: small state changes. panel: dialogs, drawers, notifications.
+ * figure: numbers counting up and gauges filling on first show. Everything eases out and plays once.
+ */
+export const DUR = { fast: 120, base: 160, slow: 200, panel: 280, figure: 900 } as const;
 export const EASE_OUT = "easeOutCubic";
+/** Same curve as --ease-out in app/polish.css: quick start, long soft landing. */
+export const EASE_SOFT = "cubicBezier(0.22, 1, 0.36, 1)";
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || !window.matchMedia) return false;
@@ -27,7 +32,7 @@ export function fadeIn(el: Element | null): void {
 }
 
 /** Number count-up into an element's textContent. Returns a cancel fn. */
-export function countUp(el: HTMLElement, from: number, to: number, format: (n: number) => string, duration = DUR.slow): () => void {
+export function countUp(el: HTMLElement, from: number, to: number, format: (n: number) => string, duration: number = DUR.slow): () => void {
   if (prefersReducedMotion() || from === to) {
     el.textContent = format(to);
     return () => {};
@@ -37,7 +42,7 @@ export function countUp(el: HTMLElement, from: number, to: number, format: (n: n
     targets: state,
     v: to,
     duration,
-    easing: EASE_OUT,
+    easing: duration > DUR.slow ? "easeOutExpo" : EASE_OUT,
     update: () => {
       el.textContent = format(state.v);
     },

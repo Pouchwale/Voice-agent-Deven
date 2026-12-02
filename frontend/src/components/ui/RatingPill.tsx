@@ -17,7 +17,7 @@ export function RatingPill({ rating, className }: { rating: number | null | unde
       title={`Rating ${r} / 10`}
     >
       <span className="relative block h-1.5 w-10 overflow-hidden rounded-full bg-subtle" aria-hidden>
-        <span className="absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: `${r * 10}%` }} />
+        <span className="bar-grow absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: `${r * 10}%` }} />
       </span>
       <span>
         {r}

@@ -4,6 +4,7 @@ import { Providers } from "@/components/providers/Providers";
 import { AppShell } from "@/components/shell/AppShell";
 import { DESIGN_BOOT_SCRIPT } from "@/lib/design";
 import "./globals.css";
+import "./polish.css";
 import "./pouchwale.css";
 
 // Fonts ship with the project (variable woff2 from Google Fonts in ./fonts): next/font/google downloads them
