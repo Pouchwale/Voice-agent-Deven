@@ -2,10 +2,12 @@
 inbound caller called, what we promised them, and the customer's name / company / city."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from typing import Any
 
+from openai import APIConnectionError
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -13,11 +15,12 @@ from ..config import get_settings
 from ..db import SessionLocal
 from ..models import INTERESTS, Call
 from .agent_config import load_agent_settings
-from .events import bus
+from .events import bus, spawn
 from .llm import complete_json
 from .prompts import CALL_REASONS, OBJECTION_TAGS, build_analysis_prompt
 from .repo import run_db
 from ..schemas import call_list_out, lead_out
+from . import audit
 
 log = logging.getLogger("analysis")
 settings = get_settings()
@@ -29,6 +32,14 @@ _RANK = {"unknown": 0, "cold": 1, "warm": 2, "hot": 3}
 SUMMARY_SILENT_CALLER = "Caller didn't speak"
 SUMMARY_OUR_FAILURE = "Call failed on our side — call back"
 SUMMARY_HUNG_UP_FIRST = "Caller hung up before the agent answered"
+SUMMARY_LINE_DROPPED = "Our phone connection dropped before the customer spoke — call them again"
+# for the scoring AI: the conversation simply stops
+BROKE_OFF = "\n(The call broke off here: our own phone connection failed. The customer did not end it.)"
+
+# When OpenAI can't be reached, our own connection is down: on call 100 (2026-12-01) the Wi-Fi dropped as the call ended,
+# and the call was never scored. It is tried again after these waits (seconds). Until then it stays "pending", so a
+# restart picks it up too.
+RETRY_AFTER_SEC = (30, 120, 600)
 
 # What the model writes when it doesn't know: never stored as a name / company / city.
 _NULLISH = {"", "null", "none", "nil", "unknown", "not known", "n/a", "na", "-", "--", "?", "not mentioned",
@@ -60,6 +71,11 @@ def _clamp_rating(v: Any) -> int | None:
     except (TypeError, ValueError):
         return None
     return max(1, min(10, r))
+
+
+def _yes(v: Any) -> bool:
+    """A yes/no field of the analysis: only a clear true counts ("true" as text too); anything else is no."""
+    return v is True or (isinstance(v, str) and v.strip().lower() in ("true", "yes"))
 
 
 def _as_list(v: Any) -> list:
@@ -104,10 +120,11 @@ def customer_field(value: Any, kind: str, cfg: dict) -> str | None:
         s = _tidy_case(s)
     if not s or _plain(s) is None:
         return None
-    low = s.casefold()
-    company = (cfg.get("company_name") or "").strip().casefold()
-    agent = (cfg.get("agent_name") or "").strip().casefold()
-    # our side of the call, not the customer's ("PouchWale", "PouchWale Packaging", the agent's own name)
+    # compared without spaces or hyphens: our name is "Pouch Wale", written "PouchWale" too (2026-11-25)
+    low = re.sub(r"[\s_-]+", "", s.casefold())
+    company = re.sub(r"[\s_-]+", "", (cfg.get("company_name") or "").casefold())
+    agent = re.sub(r"[\s_-]+", "", (cfg.get("agent_name") or "").casefold())
+    # our side of the call, not the customer's ("PouchWale", "Pouch Wale Packaging", the agent's own name)
     if (agent and low == agent) or (company and (low == company or (len(company) >= 4 and company in low))):
         return None
     return s[:_FIELD_CAPS[kind]]
@@ -180,6 +197,10 @@ def _save(call_uuid: str, result: dict[str, Any], status: str, error: str | None
                                                   call.from_number if inbound else call.to_number),
                 # also kept on the call: a caller without a lead (international) is remembered by number
                 **{f"customer_{k}": v for k, v in found.items()},
+                # "never call me again" as the whole call shows it (not "call me later"): the lead becomes Do-Not-Call
+                "asked_not_to_be_called": _yes(result.get("asked_not_to_be_called")),
+                # a request to delete their recording / number, heard on the call or found here: a person decides
+                "deletion_request": _yes(result.get("deletion_request")) or bool(metrics.get("deletion_request")),
             }
         elif status == "skipped":
             call.interest = "unknown"
@@ -205,6 +226,16 @@ def _save(call_uuid: str, result: dict[str, Any], status: str, error: str | None
                 for k, v in found.items():
                     if v and not (getattr(lead, k) or "").strip():
                         setattr(lead, k, v)
+            if (call.metrics or {}).get("asked_not_to_be_called") and lead.status != "dnc":
+                # the team's rule (2026-11-30): "don't call me" means we never call them again. Campaigns and "Call
+                # now" skip a Do-Not-Call lead; the team can change it back in the lead's edit form. The activity log
+                # says why (the dashboard's log covers every change, this automatic one too).
+                lead.status = "dnc"
+                who = f"{lead.name} ({lead.phone})" if lead.name else lead.phone
+                audit.record(db, area="leads", action="lead.dnc", actor="",
+                             summary=f"Marked lead {who} Do-Not-Call: they asked not to be called on the call",
+                             target_type="lead", target_id=lead.id, details={"call_uuid": call.uuid})
+                log.info("lead %s marked Do-Not-Call: the customer asked not to be called (call %s)", lead.id, call.uuid)
         db.commit()
         db.refresh(call)
         out = call_list_out(call)
@@ -221,12 +252,24 @@ def _inbound_no_talk_summary(meta: dict) -> str:
     by_caller = ("user_hangup", "manual_hangup") if meta["channel"] == "browser" else ("user_hangup",)
     if not heard and ({meta["end_reason"], meta.get("session_end_reason")} & set(by_caller)):
         return SUMMARY_HUNG_UP_FIRST
-    if heard and meta["status"] == "completed" and meta["end_reason"] != "error":
+    if heard and meta["status"] == "completed" and meta["end_reason"] not in ("error", "connection_lost"):
         return SUMMARY_SILENT_CALLER
     return SUMMARY_OUR_FAILURE
 
 
-async def analyze_call(call_uuid: str) -> None:
+def _is_pending(call_uuid: str) -> bool:
+    with SessionLocal() as db:
+        return db.scalar(select(Call.analysis_status).where(Call.uuid == call_uuid)) == "pending"
+
+
+async def _analyze_later(call_uuid: str, waits: tuple[float, ...]) -> None:
+    await asyncio.sleep(waits[0])
+    if await run_db(_is_pending, call_uuid):  # (not when someone has scored it by hand meanwhile)
+        await analyze_call(call_uuid, waits[1:])
+
+
+async def analyze_call(call_uuid: str, waits: tuple[float, ...] = ()) -> None:
+    """Score a call. `waits`: how long to wait before each new try when OpenAI can't be reached (none: it fails at once)."""
     meta, turns, lead = await run_db(_load, call_uuid)
     if meta is None:
         return
@@ -250,19 +293,26 @@ async def analyze_call(call_uuid: str) -> None:
                 "objection_tags": ["not_interested"] if not silent else [],
             }, "done")
             return
-        await run_db(_save, call_uuid, {"summary": "No conversation — the customer did not speak on the call."},
-                     "skipped")
+        dropped = meta.get("end_reason") == "connection_lost"
+        await run_db(_save, call_uuid, {"summary": SUMMARY_LINE_DROPPED if dropped else
+                                        "No conversation — the customer did not speak on the call."}, "skipped")
         return
     if not settings.openai_ready:
         await run_db(_save, call_uuid, {}, "failed", "OPENAI_API_KEY not set — analysis skipped")
         return
     cfg = load_agent_settings()
     transcript = "\n".join(f"{'AGENT' if r == 'agent' else 'CUSTOMER'}: {t}" for r, t in turns)
+    if meta["end_reason"] == "connection_lost":
+        transcript += BROKE_OFF
     try:
         result = await complete_json(build_analysis_prompt(cfg, lead, transcript[-12000:], meta["direction"]))
         if not result:
             raise ValueError("empty analysis")
         await run_db(_save, call_uuid, result, "done", None, cfg)
     except Exception as e:  # noqa: BLE001
+        if waits and isinstance(e, APIConnectionError):
+            log.warning("analysis of %s: OpenAI can't be reached, next try in %.0f s", call_uuid, waits[0])
+            spawn(_analyze_later(call_uuid, waits))
+            return
         log.exception("analysis failed for %s", call_uuid)
         await run_db(_save, call_uuid, {}, "failed", f"Analysis failed: {str(e)[:200]}")

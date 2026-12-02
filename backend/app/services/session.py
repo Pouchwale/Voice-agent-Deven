@@ -27,27 +27,51 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import hashlib
 import logging
 import random
 import re
+import unicodedata
 import time
 from abc import ABC, abstractmethod
 from collections import deque
+from datetime import timedelta
 from pathlib import Path
-from typing import Any, AsyncIterator, Awaitable, Callable
+from typing import Any, AsyncIterator, Awaitable, Callable, NamedTuple
 
 from ..config import get_settings
-from . import repo
-from .audio import CallRecorder, EnergyVAD, Resampler, pcm_rms, rms_level, scale_volume
+from . import agent_config, call_memory, end_reader, pressing, repo, steady_voice
+from .audio import CallRecorder, EnergyVAD, Resampler, pcm_rms, rms_level, scale_volume, voiced_share
+from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
+                      nothing_more, only_agrees, only_thanks, read_later, says_bye, talks_on, turns_us_down,
+                      wants_to_end_call, wants_to_stop, without_asked_it, wrong_number)
 from .events import bus, spawn
-from .llm import SentenceChunker, stream_reply, strip_end_token, warmup
-from .numbers import LONG_DIGITS
-from .prompts import (ENGLISH_AUTO_NOTE, ENGLISH_FILLERS, ENGLISH_LINES, ENGLISH_PREFERRED_NOTE, ENGLISH_TURN_NOTE,
-                      HEAR_YOU_REPLY, HELLO_REPLY, LISTENING_SOUNDS, MOOD_NOTES, MOOD_PACE, detect_mood,
-                      fill_template, greeting_for, hello_check, language_request, lead_context, spoke_english,
+from .hearing import put_right
+from .line_reader import products_said, worth_reading
+from .line_talk import cant_hear as didnt_get_it
+from .llm import ListFlattener, SentenceChunker, stream_reply, strip_end_token, warmup
+from .no_smell import about_smell
+from .numbers import LONG_DIGITS, SPOKEN_NUMBER
+from . import ask_reader, line_reader, order_reader
+from .order_size import (OrderRead, OrderSoFar, combine, numbers_said, order_so_far, per_design, right_numbers,
+                         says_regular_volume, suggested_types, types_mentioned, types_named, types_refused, worth_checking)
+from .prompts import (ANSWER_THEN_WAIT_NOTE, CHECK_IN_LINES, COMPANY_INTRO_NOTE, DESIGN_NOTE, ENGLISH_AUTO_NOTE, CUT_OFF_NOTE, SAY_AGAIN_NOTE, ACK_WORDS, DETAIL_NOTE, THEIR_LINE_NOTE, where_next_note, ENGLISH_FILLERS, HAND_OVER_NOTE, HANG_UP_NOTE, OWN_ANSWER_NOTE, OUR_NAME_NOTE, EXPERT_CALL_NOTE, TIME_AGREED_NOTE, WHAT_WE_MAKE_NOTE, ENGLISH_LINES, ENGLISH_PREFERRED_NOTE, ENGLISH_TURN_NOTE,
+                      DELETE_REQUEST_NOTE, GOODBYE_NOTE, HEAR_YOU_REPLY, JUST_OK_NOTE, HELLO_REPLY, LINE_BACK, LET_THEM_TALK_NOTE, SMELL_NOTE, SMELL_SAID_NOTE, LISTENING_SOUNDS, LOCATION_NOTE, MOOD_NOTES,
+                      NO_CALLS_NOTE, NO_DESIGN_NOTE, OPENING_REPLY, ORDER_STATUS_NOTE, TEAM_WHEN_NOTE, AI_QUESTION_NOTE, NUMBER_SOURCE_NOTE,
+                      address_note, kit_place_note, quantity_note, visit_note,
+                      COLOUR_NOTE, DEADLINE_NOTE, ENGLISH_ANSWER_WAIT, ENGLISH_LAST_NOTE, ENGLISH_NO_QUESTION, GST_EXPERT_NOTE, GST_NOTE, KIT_ALREADY_OFFERED, KIT_HELP_ANSWER_NOTE, KIT_HELP_NOTE, TOLD_YOU_NOTE, designs_unclear_note,
+                      asks_for_less_note, known_quantity_note, minimum_note, regular_volume_note, says_already_told, unclear_quantity_note, special_type_note, special_type_reminder,
+                      UNDERSTOOD_FIRST, pressed_note, understood_note, company_name_note, cut_answer_note, supplier_name_note, detect_mood, fill_template, first_call_lead, misheard_note, greeting_for, hello_check, language_request, lead_context, spoke_english,
                       spoke_hindi, static_system_prompt)
-from .sarvam import RealtimeSTT, TTSStream, tts_rest
+from .hindi_words import WORDS
+from .sarvam import RealtimeSTT, TTSStream, english_text_cfg, forget_clip, tts_rest
+from .knowledge import BUSINESS_KEYS, exact_address, moq_rule, sample_kit_text, section_text, special_types
+from .phone_line import GIVE_UP_SEC, NEVER_SEC, PhoneLine
+from .refused import (NOTE as REFUSED_NOTE, Drug, just_heard, names_drug, new_product, refusal, refused_drug, refuses,
+                      rule_on, says_more_products, says_no)
+from .reply_guard import SAFE_LINES, guard_sentence
+from .shipping_price import fix_shipping_amount, kit_shipping_amount
 
 log = logging.getLogger("session")
 settings = get_settings()
@@ -56,8 +80,18 @@ BACKCHANNELS = {
     "हाँ", "हां", "हा", "जी", "हाँजी", "हांजी", "जी हाँ", "हम्म", "हम", "अच्छा", "ओके", "ठीक", "ठीक है", "हूँ",
     "haan", "han", "ha", "ji", "hmm", "hm", "ok", "okay", "achha", "acha", "accha", "right", "yes", "yeah",
     "uh", "huh", "mm", "hmmm", "theek", "ठीक है जी",
+    # reactions while she explains: on call 77 "अच्छा, ओह" stopped her in the middle of the MOQ answer
+    "ओह", "ओहो", "ओह्ह", "ओ", "अरे", "वाह", "सही", "सही है", "बढ़िया", "बढिया", "बिल्कुल", "बिलकुल", "हूं", "हुं", "हुँ",
+    "हं", "उम्म", "अं", "समझ गया", "समझ गई", "समझ गए", "oh", "ohh", "oho", "wow", "sahi", "nice", "great", "sure",
+    "got it", "i see",
 }
 GREETING_WORDS = {"hello", "helo", "hallo", "hi", "हेलो", "हैलो", "हेल्लो", "हलो", "बोलिए", "बोलो", "हाँ बोलिए", "जी बोलिए"}
+# a run of reactions ("अच्छा ओह", "हाँ हाँ हाँ", "ओके जी, समझ गया") counts as one, up to this many of them
+MAX_BACKCHANNEL_WORDS = 5
+_REACTION_PHRASE_WORDS = max(len(p.split()) for p in BACKCHANNELS | GREETING_WORDS)
+_SINGLE_REACTIONS = {p for p in BACKCHANNELS if " " not in p}
+_REACTION_WORDS = {w for p in BACKCHANNELS for w in p.split()}
+_GREETING_REACTION_WORDS = {w for p in GREETING_WORDS for w in p.split()}
 _PUNCT = re.compile(r"[\s\.,!?।'\"…-]+")
 
 # A turn that trails off on one of these is usually not finished ("मुझे pouch चाहिए, और..."): people pause
@@ -74,6 +108,13 @@ UNFINISHED_GRACE_SEC = 0.7  # extra wait for the customer to finish such a sente
 # who rang us expects US to speak first: a short window that runs while the greeting is synthesised.
 HELLO_WAIT_SEC = 0.9
 INBOUND_HELLO_WAIT_SEC = 0.3
+# Words said over her greeting, before she had even said who she is, can't answer it and are often heard wrong: on call 97
+# (2026-11-28, inbound) a short sound 1.5 s into it stopped the greeting, came out as "हाँ, पर वो तो sample kit है।", and
+# she began with the sample kit. So only someone who wants to stop the call stops her greeting, and only words that
+# clearly ask or need something are answered after it (clear_at_the_start). For anything else she waits for them, and
+# after OPENING_WAIT_SEC of quiet asks how she can help.
+GREETING_TAIL_SEC = 1.0   # words that begin in its last second do answer it ("...बात कर सकते हैं?" -> "हाँ")
+OPENING_WAIT_SEC = 2.5
 
 # Question detection picks a "thinking" filler (हम्म, एक second) over an acknowledgement (जी, अच्छा).
 _QUESTION_WORDS = {"क्या", "कितना", "कितने", "कितनी", "कैसे", "कैसा", "कब", "कहाँ", "कहां", "कौन", "कौनसा", "क्यों",
@@ -82,11 +123,170 @@ _QUESTION_STARTS = {"what", "how", "when", "where", "which", "who", "why", "can"
                     "are", "will", "would"}
 _THINKING_MARKERS = ("हम्म", "hmm", "second", "सेकंड", "मिनट", "minute", "देखती", "देखता", "let me")
 
+# "The customer asked us something" (asks_for_info): they get the answer and then time to react to it.
+_ASK_WORDS = {"क्या", "कितना", "कितनी", "कितने", "कौन", "कौनसा", "कौनसी", "कौनसे", "कैसे", "कैसा", "कैसी", "कब", "कहाँ",
+              "कहां", "क्यों", "किस", "किसका", "किसकी", "किसके", "kya", "kitna", "kitni", "kitne", "kaise", "kab", "kahan",
+              "kaun", "kyun", "what", "which", "where", "when", "why", "who", "how"}
+_ASK_STARTS = {"can", "could", "do", "does", "is", "are", "will", "would", "did"}
+_ASK_TOPICS = {"rate", "price", "cost", "moq", "रेट", "प्राइस"}  # "Rate?" is a question in one word
+_ASK_PHRASES = ("बताओ", "बताइए", "बताइये", "बता दो", "बता दीजिए", "बता दीजिये", "बता दें", "बता सकते", "बता सकती", "बताना",
+                "बताएंगे", "बताएँगे", "समझाओ", "समझाइए", "समझा दो", "suggest", "recommend", "explain", "tell me",
+                "like to understand", "like to know", "want to know", "दे दो", "दे दीजिए", "दे दीजिये", "जानना है", "जानना था", "जानना चाहता",
+                "जानना चाहती", "पूछना है", "पूछना था")
+_CAN_YOU = re.compile(r"(सकते|सकती) (हैं|हो)")
+_SAY_AGAIN = re.compile(r"(फिर से|दोबारा) (बोल|कह)|repeat|क्या (बोल|कह)|say (that|it) again")
+# on their own these only invite the agent to speak ("हाँ जी बताइए") or ask to hear it again ("क्या? फिर से")
+_GO_AHEAD_WORDS = {"हाँ", "हां", "हा", "जी", "ज़रूर", "जरूर", "बिल्कुल", "ठीक", "है", "तो", "अच्छा", "बोलिए", "बोलिये", "बोलो",
+                   "बताइए", "बताइये", "बताओ", "सर", "sir", "madam", "मैडम", "ok", "okay", "yes", "हम्म", "आप", "अब", "चलो",
+                   "please", "tell", "me"}
+_SAY_AGAIN_WORDS = {"क्या", "बोला", "बोले", "बोली", "कहा", "सुनाई", "नहीं", "दिया", "आया", "हेलो", "hello", "हैलो", "फिर", "से",
+                    "दोबारा", "आपने", "what", "sorry", "जी", "हाँ", "हां", "बोलिए", "है", "आवाज़", "आवाज", "आ", "रही"}
+# What only a person can commit to (needs_expert): she never says a number or a promise about these.
+_PRICE_WORDS = {"rate", "rates", "price", "prices", "pricing", "cost", "costing", "quote", "quotation", "discount", "budget",
+                "total", "रेट", "प्राइस", "कीमत", "दाम", "भाव", "डिस्काउंट", "छूट", "कोटेशन", "बजट", "टोटल"}
+_PRICE_PHRASES = ("कितने का", "कितने में", "का पड़ेगा", "में पड़ेगा", "how much is", "how much for", "how much does",
+                  # a better rate for more pieces (the team, 2026-11-30: never yes or no, our expert tells them)
+                  "सस्ता", "सस्ते", "सस्ती", "cheaper", "better deal", "कम में मिल", "कम कर दोगे", "कम करोगे",
+                  "estimate", "एस्टीमेट", "खर्चा", "कितना खर्च", "क्या लगेगा", "कितने पैसे", "कितना पैसा", "what will it cost")
+_EXPERT_WORDS = {
+    # exact size and specs
+    "size", "sizes", "dimension", "dimensions", "micron", "microns", "thickness", "gsm", "inch", "inches", "cm", "mm",
+    "capacity", "length", "width", "height", "साइज़", "साइज", "डायमेंशन", "माइक्रोन", "मोटाई", "जीएसएम", "इंच", "सेंटीमीटर",
+    "कैपेसिटी", "लंबाई", "चौड़ाई", "ऊंचाई",
+    # firm promises (delivery time is in the Knowledge base since 2026-11-30: she says the usual time herself)
+    "payment", "payments", "advance", "credit", "cod", "cash", "emi", "upi",
+    "cheque", "neft", "पेमेंट", "एडवांस", "क्रेडिट", "कैश",
+    # company facts we were not given (where we are, visits and export are in the Knowledge base since 2026-11-30)
+    "machine", "machines", "machinery", "मशीनरी", "policy", "policies", "पॉलिसी", "client", "clients", "gst", "invoice", "bill", "turnover", "employees",
+    "मशीन", "मशीनें", "क्लाइंट", "क्लाइंट्स", "जीएसटी", "बिल",
+    # things only the team can do after the call
+    "whatsapp", "catalogue", "catalog", "brochure", "व्हाट्सएप", "कैटलॉग", "ब्रोशर",
+    # complex or unusual work
+    "compostable", "biodegradable", "recyclable", "fda", "bis", "halal", "कम्पोस्टेबल", "बायोडिग्रेडेबल", "रिसाइकिल",
+}
+# Delivery days ("कितने दिन में", "कब तक दे दोगे"), colours and where we ship are answered from the Knowledge base since
+# 2026-11-30 (the usual time, said as "usually"); years, grams, sending things and big brands still go to the expert.
+_EXPERT_PHRASES = ("कितने साल", "कितनी पुरानी", "कितना पुराना", "कब से", "कितने gram",
+                   "कितना gram", "भेज दो", "भेज दीजिए", "भेज देना", "भेज दें",
+                   "send me", "भेज सकते", "भेज सकती", "भिजवा", "कितना बड़ा", "कितनी बड़ी", "कितने बड़े", "how big",
+                   "कितने लोग", "कितने employees", "बड़ी companies", "बड़े brands", "किन companies", "किन brands",
+                   "which companies", "which brands", "raw material", "रॉ मटेरियल", "per sku", "पर sku", "combine", "child-resistant", "child resistant", "eco-friendly", "how old", "how many years",
+                   # (a blind practice call: "eco-friendly lamination भी available है", which we were never told)
+                   "eco friendly", "ecofriendly", "environment friendly", "environment-friendly", "environmental friendly",
+                   "environmentally friendly", "sustainable", "पर्यावरण", "इको फ्रेंडली", "ईको फ्रेंडली")
+# a few words that say nothing on their own and don't finish a sentence: "तो कौन", "आप क्या अपना" (real calls)
+_CUT_OFF_WORDS = {"आप", "तुम", "मैं", "हम", "क्या", "कौन", "कौनसा", "कैसे", "कैसा", "कब", "कहाँ", "कहां", "किस", "अपना", "अपनी",
+                  "अपने", "मेरा", "मेरी", "मेरे", "आपका", "आपकी", "आपके", "हमारा", "हमारी", "हमारे", "वो", "ये", "यह", "वह", "तो",
+                  "कि", "और", "का", "की", "के", "को", "में", "से", "पर", "भी", "ना"}
+_KIT_WORDS = {"sample", "samples", "kit", "shipping", "सैंपल", "किट", "शिपिंग"}  # the kit's charge is in the knowledge
+_TEAM_WORDS = {"team", "टीम", "expert", "experts", "एक्सपर्ट"}
+# "सब आपकी team करेगी तो आप क्या करेंगे": tired of being sent to the team, they want HER answer
+_PUSH_BACK = re.compile(r"(?:तो|फिर) (?:आप|तुम) क्या (?:कर|बता)|(?:आप|तुम) (?:ही|ख.?ुद) (?:बता|कुछ)"
+                        r"|सब (?:कुछ )?(?:आपकी |आपके |तुम्हारी |तुम्हारे )?(?:team|टीम|expert|एक्सपर्ट)"
+                        r"|(?:बार[- ]बार|हर बार|हर बात).*(?:team|टीम|expert|एक्सपर्ट)(?: की बात|.{0,12}(?:बोल|कह))"
+                        r"|(?:team|टीम) (?:team|टीम)|(?:team|टीम|expert|एक्सपर्ट) को छोड"
+                        r"|keep (?:saying|telling)|then what do you|what do you do then|you tell me", re.IGNORECASE)
+# Asking for a person or a booked time: she can't connect the call, our expert calls them (call 68)
+_WANTS_EXPERT = re.compile(
+    r"(?:expert|एक्सपर्ट|team|टीम|sales|senior|manager|मैनेजर|किसी).{0,30}connect|connect.{0,20}(?:expert|एक्सपर्ट|team|टीम|sales)"
+    r"|(?:call|कॉल).{0,12}(?:transfer|ट्रांसफर)|(?:meeting|मीटिंग) *(?:schedule|शेड्यूल|fix|फिक्स|set|सेट|रख|करवा|करा)"
+    r"|schedule|शेड्यूल|sales *person"
+    r"|(?:expert|एक्सपर्ट|senior|manager|मैनेजर|इंसान|human) *(?:से|के साथ) *बात"
+    r"|(?:आपकी|आपके|तुम्हारी|तुम्हारे|your) +(?:[^ ]+ +)?(?:team|टीम) *(?:से|के साथ) *बात"
+    r"|(?:talk|speak) +(?:to|with) +(?:your|an? +(?:expert|person|human)|someone|the +team|the +expert)", re.IGNORECASE)
+_SAYS_A_TIME = re.compile(unicodedata.normalize("NFC",
+    r"[0-9]{1,2}(?::[0-9]{2})? *(?:बजे|baje|(?:am|pm|a[.]m|p[.]m|o'?clock)(?![a-z]))"
+    r"|(?:एक|दो|तीन|चार|पाँच|पांच|छह|छः|सात|आठ|नौ|दस|ग्यारह|बारह|डेढ़|ढाई) *बजे"
+    r"|(?:सुबह|दोपहर|शाम) +(?:को +|के +|में +)?(?:(?:साढ़े|सवा|पौने) +)?(?:एक|दो|तीन|चार|पाँच|पांच|छह|छः|सात|आठ|नौ|दस|ग्यारह|बारह|"
+    r"[0-9]{1,2}(?::[0-9]{2})?)(?: +(?:तीस|पंद्रह|पैंतालीस|30|15|45))?(?= +(?:को|तक|के|पे|पर|call|कॉल|phone|फ़ोन|फोन|बात)| *[,।.!?]| *$)"
+    r"|(?<![a-z])at +[0-9]{1,2}(?![0-9])"), re.IGNORECASE)
+_CALL_ME = re.compile(unicodedata.normalize("NFC", r"(?:call|कॉल|phone|फ़ोन|फोन) *(?:कर|लगा|me(?![a-z]))"), re.IGNORECASE)
+# What we make is said once in a call (calls 68-70: it was added to nearly every answer)
+_PITCH_STARTS = ("हम ", "और हम ", "साथ ही हम ", "हमारी company ", "हमारी कंपनी ", "we ", "and we ", "our company ",
+                 "pouchwale ", "pouch wale ", "पाउचवाले ", "पाउच वाले ")
+_PITCH_WHAT = ("pouch", "पाउच", "packet", "पैकेट", "packaging", "पैकेजिंग")
+_PITCH_MADE = ("बनाते", "बनाती", "make", "manufacture", "produce")
+_ASKS_WHAT_WE_MAKE = re.compile(
+    r"(?:क्या|कौन|किस).{0,40}(?:बनाते|बनाती|बनता|बनती|pack करते)|(?:बनाते|बनाती)[^?]{0,12}[?]"
+    r"|क्या +(?:काम +)?(?:करते|करती)|service|सर्विस"
+    r"|(?:what|which)(?: all| kind| type)?.{0,30}(?:make|sell|offer|produce|do you do)", re.IGNORECASE)
+_ASKS_OUR_NAME = re.compile(r"(?:आपके|आपकी|आपका|तुम्हारे|तुम्हारी|तुम्हारा|your) +(?:[^ ]+ +)?(?:company|कंपनी|कम्पनी|brand|ब्रांड|ब्रैंड)"
+                            r"(?:'s)?(?: +का| +की| +के)? +(?:नाम|name)"
+                            # "आपका कुछ नाम तो होगा ना? एक packaging company थोड़ी ना नाम होता है" (call 104, 2026-12-01)
+                            r"|(?:आपका|आपकी|आपके|तुम्हारा) +(?:[^ ]+ +){0,2}?(?:नाम|name) +(?:तो +|भी +)?(?:होगा|होना)", re.IGNORECASE)
+# A customer who asks her to speak slower ("थोड़ा धीरे बोलिए", "आपकी speed बहुत fast है") hears the rest of the call a
+# little slower. Call 82 (2026-11-24): she promised "मैं थोड़ी धीरे बोलती हूँ" and her voice stayed as fast. Her normal
+# pace is unchanged: quick, like a person on the phone (the team's wish). Asking her to say it again is not asking for
+# a slower voice: that slowed 8 of 9 calls nobody had asked to slow down (call 97 ran at 0.81), and the user wants her
+# faster (2026-11-30).
+SLOW_DOWN_PACE = 0.88
+_SLOW_DOWN = re.compile(
+    r"धीरे[- ]*(?:धीरे)?\s*(?:से)?\s*(?:बोल|बात|बता|समझा|कहि)|आराम\s*से\s*(?:बोल|बात|बता)"
+    r"|slow(?:ly)?\s*(?:बोल|बात|बता|speak|talk|down|please)|(?:speak|talk)\s+(?:more\s+)?slow"
+    r"|speed\s.{0,25}(?:fast|ज़्यादा|ज्यादा|तेज़|तेज|कम\s*कर)|(?:बहुत|ज़्यादा|ज्यादा|इतना)\s*(?:fast|तेज़|तेज)\s*(?:बोल|बात)"
+    r"|(?:जल्दी\s*जल्दी|इतना\s*जल्दी|इतनी\s*जल्दी)\s*(?:मत\s*|ना\s*)?(?:बोल|बात)|too\s+fast", re.IGNORECASE)
+
+
+def asks_to_slow_down(text: str) -> bool:
+    """They want her slower ("धीरे बोलिए", "आपकी speed बहुत fast है"), not just said again ("फिर से बोलिए")."""
+    return bool(_SLOW_DOWN.search(text))
+
+
+# The conversation the AI model sees: the whole call (a 10-minute call is ~100 messages, ~5k tokens, mostly cached).
+# Only a safety bound, never reached on a real call.
+MAX_HISTORY_MESSAGES = 200
+FILLER_MAX_SEC = 2.5  # a filler longer than this would hold up the real answer queued behind it
+# The AI model's first word comes 0.6-0.9 s after the request (measured 2026-11-24 on the live prompt: median 0.84 s,
+# slowest 1.7 s); a rare stall lasts 5+ s. A reply with no word HEDGE_SEC after its request started gets a second,
+# identical request racing it, and whichever answers first is used. With still no word at FIRST_TOKEN_SEC[0] a filler
+# keeps the line alive, and FIRST_TOKEN_SEC[1] after that the reply gives up (the apology path).
+HEDGE_SEC = 1.2
+FIRST_TOKEN_SEC = (2.5, 6.0)
+
+# After an answer that asked nothing, the customer gets this long to react before a gentle "anything else?".
+# Measured on 10 real calls: 99% of the customers who answered had started speaking within 5.4 s, none after 8 s.
+ANSWER_WAIT_SEC = 6.0
+
+# The phone line was down (phone_line.py) and is back. What either side said meanwhile isn't lost, it comes late, so after
+# a short break she simply goes on. After a longer one she says sorry and asks whether they can hear her, as a person
+# would, unless one of them is already talking.
+LINE_SORRY_SEC = 4.0      # a shorter break needs no words
+LINE_BACK_WAIT_SEC = 2.0  # they go first: what they said during the break is only arriving now
+MAX_LINE_SORRIES = 2      # in one call
+
+# A long message is read by the AI before she answers it (line_reader), so she takes in all of it. On its first real
+# call (101, 2026-12-01) her reply was only started after that: 7 replies came 1.25-1.6 s later, and 4 of the readings
+# weren't even in time. Her reply is now written meanwhile, as if the reading finds nothing new, and is used when that is
+# so. Once it has begun it waits READ_GRACE_SEC more at most. A reading that comes later counts from her next reply on.
+READ_MAX_SEC = 2.0
+READ_GRACE_SEC = 0.6
+
 VOICED_RMS = 400  # a 20 ms phone frame louder than this has voice in it (line hiss sits far below)
+VOICE_BEFORE_SEC = 3.2  # how far back to look for the voice of words whose own stretch has none (_voice_level)
+SAME_BREATH_SEC = 1.0   # a transcript this soon after another one is the rest of the same words
+# A transcript with no human voice behind it is noise the recogniser turned into a word: on loud traffic with nobody
+# speaking, both Sarvam models wrote a word in 3 of 3 clips ("4", "वो"; "हाँ" with saaras:v4). It is not answered when
+# at most this share of its audio sounds like a voice (traffic / rumble 0.04-0.11, speech in heavy traffic 0.43+, real
+# customer speech median 0.97), judged only on enough audio (NO_VOICE_MIN_FRAMES active 40 ms frames).
+NO_VOICE_SHARE = 0.2
+NO_VOICE_MIN_FRAMES = 8
+# Noise became a single word in every clip. More than two words are somebody speaking: on call 104 (2026-12-01) the
+# customer's "regular pouch से।" was 19% voice-like, and was thrown away.
+NOISE_MAX_WORDS = 2
+# Their sound stopped a reply she hadn't begun to say, and then turned out to be noise: within this time their words are
+# answered after all. On call 104 a question got no answer for 10 s, until "मेरी आवाज़ आ रही है आपको?".
+ANSWER_AGAIN_SEC = 6.0
+
+# "अच्छा" belongs after they have finished, with her answer right behind it, as a person does (the user, 2026-12-01). It
+# answers a longer message that tells her something.
+ACK_MIN_WORDS = 8
+_NO_ACK = re.compile(unicodedata.normalize("NFC",  # to a worry, a problem or a "but", "अच्छा" sounds as if she didn't care
+    r"लंबा|लम्बा|महँग|महंग|(?:ज़्यादा|ज्यादा)\s+(?:time|टाइम|समय|लग|पैस|नहीं)|problem|प्रॉब्लम|दिक्कत|दिक़्क़त|परेशान|struggle|नुकसान|loss|"
+    r"मुश्किल|\blate\b|लेट|खराब|ख़राब|शिकायत|complain|cancel|लेकिन|मगर|\bbut\b|issue|\bdamage|गलत|ग़लत|सहाय|help|"
+    r"नहीं\s+चाहिए|(?:ज़रूरत|जरूरत)\s+(?:नहीं|ही\s+नहीं)|not\s+interested|don'?t\s+need"), re.IGNORECASE)
 
 ERROR_LINE = "माफ़ कीजिए, line पर थोड़ी problem आ रही है। हमारी team आपको जल्दी call back करेगी। धन्यवाद!"
 CUT_LINE = "माफ़ कीजिए, आपकी बात थोड़ी cut हो गई। क्या आप दोबारा बता सकते हैं?"
-_DEVANAGARI_CHAR = re.compile(r"[ऀ-ॿ]")
 
 
 # Listening sounds ("हम्म", "जी" while the customer talks): only in a real pause of a long sentence, softly, and
@@ -97,6 +297,14 @@ LISTEN_GAP_SEC = 6.0         # at most one every this many seconds (and two per 
 LISTEN_PAUSE = (0.16, 0.3)   # s of quiet inside their sentence that invites one (STT ends a turn at 0.35 s)
 QUICK_REPLY_LIMIT = 2        # "Hello?" answered without the LLM at most this often per 30 s
 QUICK_REPLY_ECHO_SEC = 5.0   # another "Hello" this soon after the instant answer is the same one
+
+# False start: a short sound from the customer in the first moments of the agent's sentence cuts the agent off,
+# and speech recognition then labels that fragment with a stock phrase ("ठीक है?", "हाँ", "Okay"). Measured on a
+# live call: a 0.4 s sound that began 0.6 s after the agent started speaking became the customer's "ठीक है?" and
+# was answered as agreement. The customer had heard a word or two, so it cannot be an answer to that sentence:
+# it is not counted as their words, and the agent answers what they really said once more, from the start.
+FALSE_START_HEARD_SEC = 1.5  # the agent's sentence had been audible for at most this long when their sound began
+FALSE_START_FINAL_SEC = 3.0  # the transcript of that sound arrives within this long after the cut
 
 
 def _turn_key(text: str) -> str:
@@ -116,12 +324,16 @@ def out_of_credit(err: BaseException | str) -> bool:
 class _Prefetch:
     """A reply the LLM started writing the moment the customer stopped talking (STT's end of speech, ~0.4 s
     before the final transcript). It is only used if the final transcript says the same words and nothing
-    else changed; otherwise it is cancelled. Its tokens are buffered, never spoken on their own."""
+    else changed; otherwise it is cancelled. Its tokens are buffered, never spoken on their own.
 
-    def __init__(self, key: str, history_len: int, notes: tuple[str, ...]):
+    The same buffer runs each request of a reply that races for the first word (see _reply_tokens): the HTTP
+    stream stays in the task that opened it."""
+
+    def __init__(self, key: str, history_len: int, notes: tuple[str, ...], *, ahead: bool = False):
         self.key = key
         self.history_len = history_len
         self.notes = notes
+        self.ahead = ahead  # written for their final words, while the AI still checks them (_write_ahead)
         self.started = time.monotonic()
         self.tokens: list[str] = []
         self.finished = False
@@ -163,8 +375,7 @@ class _Prefetch:
 def english_voice_cfg(cfg: dict) -> dict:
     """The same voice reading English the Indian-English way (numbers, abbreviations), without the
     Hindi-spelled pronunciation fixes ("PouchWale = पाउचवाले") that only make sense in a Hindi sentence."""
-    rules = [r for r in cfg.get("pronunciations") or [] if not _DEVANAGARI_CHAR.search(str(r))]
-    return {**cfg, "language_code": "en-IN", "pronunciations": rules}
+    return english_text_cfg(cfg)
 
 
 def _norm_words(text: str) -> list[str]:
@@ -190,15 +401,1187 @@ def is_question(text: str) -> bool:
     return bool(words) and (words[0] in _QUESTION_STARTS or any(w in _QUESTION_WORDS for w in words))
 
 
+_NEEDS_SOMETHING = re.compile(unicodedata.normalize("NFC",
+    r"चाहिए|चाहिये|लेन[ाे]\s+(?:है|हैं|था)|बनवान|बनाना\s+(?:है|था)|जानना|पूछना|order|ऑर्डर|enquiry|inquiry|इन्क्वायरी|quotation|"
+    r"(?:call|कॉल|फ़ोन|फोन)\s+(?:आय|आई|किय|मिस)|missed\s+call|\b(?:need|want|looking\s+for|require)\b|"
+    r"(?:^|\s)(?:बोलो|बोलिए|बोलिये|बताओ|बताइए|बताइये)(?:\s|[।.!?,]|$)|सुन\s+रह|go\s+ahead|tell\s+me"), re.IGNORECASE)
+_WHO_IS_IT = re.compile(r"कौन\s+(?:बोल|हो|हैं|है|से)|कहाँ\s+से\s+(?:बोल|हो|हैं)|who\s+(?:is|are|am)\b|who's", re.IGNORECASE)
+
+
+def clear_at_the_start(text: str) -> bool:
+    """Words said over her greeting that need an answer all the same: they ask for something, say what they need, tell
+    her to go ahead, or want to stop. "कौन बोल रहा है?" doesn't: her greeting says who she is."""
+    if wants_to_stop(text):
+        return True
+    if _WHO_IS_IT.search(text) and len(_norm_words(text)) <= 6:
+        return False
+    return asks_for_info(text) or bool(_NEEDS_SOMETHING.search(text)) or bool(types_named(text))
+
+
 def is_backchannel(text: str, *, greeting: bool = False) -> bool:
+    """Only reaction sounds ("हाँ", "अच्छा ओह", "हाँ हाँ हाँ", "ओके जी"): no request, no answer of their own.
+    greeting=True also counts "Hello?" / "बोलिए" (while she greets them, or while she is audibly talking: her voice
+    already answers the line check)."""
     words = _norm_words(text)
     if not words:
         return True
     allowed = BACKCHANNELS | (GREETING_WORDS if greeting else set())
-    joined = " ".join(words)
-    if joined in allowed:
+    units, i = 0, 0
+    while i < len(words):  # whole reactions, longest first: "ठीक है जी" is one, a lone "है" is none
+        for size in range(min(_REACTION_PHRASE_WORDS, len(words) - i), 0, -1):
+            if " ".join(words[i:i + size]) in allowed:
+                i += size
+                units += 1
+                break
+        else:
+            return False
+    return units <= MAX_BACKCHANNEL_WORDS
+
+
+def could_be_reaction(partial: str, *, greeting: bool = False) -> bool:
+    """A partial transcript that may still be growing into a reaction ("ओके जी समझ" of "ओके जी समझ गया", "है" of
+    "ठीक है"): it does not stop her yet; the final transcript decides (is_backchannel)."""
+    words = _norm_words(partial)
+    allowed = _REACTION_WORDS | (_GREETING_REACTION_WORDS if greeting else set())
+    return len(words) <= MAX_BACKCHANNEL_WORDS and all(w in allowed for w in words)
+
+
+_RHETORICAL = re.compile(unicodedata.normalize("NFC", r"(?:जानकर|जान\s+(?:के|कर)|पूछकर|पूछ\s+(?:के|कर)|बताकर|बता\s+(?:के|कर))\s+क्या\s+"
+                                                      r"(?:कर(?:ोगी|ोगे|ेंगी|ेंगे|ना)|होगा|मिलेगा)"), re.IGNORECASE)
+
+
+def asks_for_info(text: str) -> bool:
+    """The customer is asking us for something: a fact, a suggestion, an explanation ("आपका MOQ कितना है", "location
+    बता दो", "आप suggest करो"). Not an acknowledgement, not "हाँ जी बताइए" (go ahead), not "क्या? फिर से बोलिए" or a
+    language request: after those the agent's own question still stands."""
+    if bye_to_somebody_else(text):
+        return False  # "bye बेटा, पानी की bottle ले ली ना? ... हाँ sorry, आप बोलिए" asks a child
+    t = _RHETORICAL.sub(" ", without_asked_it(text)).strip()  # "बस यही पूछना था", "नाम जानकर क्या करोगी" ask nothing
+    words = _norm_words(t)
+    if (not words or is_backchannel(t) or all(w in _GO_AHEAD_WORDS for w in words)
+            or all(w in _SAY_AGAIN_WORDS for w in words)):
+        return False
+    low = t.lower()
+    if pushes_back_on_team(t):
+        return True  # wants an answer, even with no question word
+    if language_request(t) or _SAY_AGAIN.search(low):
+        return False
+    if any(p in low for p in _ASK_PHRASES) or ("आप" in words and _CAN_YOU.search(low)):
         return True
-    return len(words) <= 2 and all(w in allowed for w in words)
+    if "चाहिए" in words and _ASK_TOPICS.intersection(words):
+        return True  # "मुझे rate चाहिए"
+    # speech recognition also puts "?" on a short answer ("Omix Foods?"): alone it needs a real sentence
+    if t.endswith(("?", "？")) and (len(words) >= 3 or _ASK_TOPICS.intersection(words) or _ASK_WORDS.intersection(words)):
+        return True
+    if "पता नहीं" in t:
+        return False  # "पता नहीं कितना चाहिए होगा" answers our question
+    if any(len(_norm_words(q)) >= WHOLE_QUESTION_WORDS for q in re.findall(r"[^।.?!？]+[?？]", t)):
+        return True  # a question with more after it ("... eco-friendly option भी होता है? हमें वही चाहिए।")
+    return bool(_ASK_WORDS.intersection(words)) or words[0] in _ASK_STARTS
+
+
+WHOLE_QUESTION_WORDS = 5  # (the recogniser puts "?" on short pieces too: "ठीक है ना? Bye.")
+
+
+def needs_expert(text: str) -> bool:
+    """A question only a person can commit to: a price (also whether more pieces cost less), an exact size or spec,
+    payment terms, complex custom work, why our minimum is what it is, or a fact about our company the knowledge doesn't
+    have. Everything else about packaging she answers herself. The sample kit's own charge, payment and sending are in the
+    Knowledge base; a kit word in a question about the order ("sample के बाद 5000 pieces का rate?") changes nothing."""
+    words = set(_norm_words(text))
+    low = text.lower()
+    asked = words & _EXPERT_WORDS
+    phrases = {p for p in _EXPERT_PHRASES if p in low}
+    # "quote कब तक मिलेगा?" asks WHEN, not how much: the call's team-time line answers it (today / next working day)
+    price = any(p in low for p in _PRICE_PHRASES) or (bool(words & _PRICE_WORDS) and not _ASKS_WHEN.search(low))
+    if asks_gst(text):  # ("order के total में GST जुड़ा है?" asks about GST, not the total)
+        asked -= _GST_WORDS
+        price = price and bool((words - {"total", "टोटल"}) & _PRICE_WORDS or any(p in low for p in _PRICE_PHRASES))
+    if words & _KIT_WORDS and not _ABOUT_THE_ORDER.search(_KIT_ORDER.sub(" ", low)):
+        asked -= _KIT_PAYMENT
+        phrases -= _KIT_SENDING
+        price = False
+    elif price and _ONE_TIME_CHARGE.search(low):  # "development cost लगेगी?": the MOQ & orders section says none
+        rest = _ONE_TIME_CHARGE.sub(" ", low)
+        price = any(p in rest for p in _PRICE_PHRASES) or bool(set(_norm_words(rest)) & _PRICE_WORDS)
+    return bool(asked or phrases or price) or asks_why_minimum(text) or bool(_ABOUT_OUR_WORK.search(low))
+
+
+# how much we can make, and who we make for (facts we weren't given)
+_ABOUT_OUR_WORK = re.compile(
+    r"(?:आपकी|आपका|आप|तुम्हारी|your|you)\b.{0,40}(?:production|प्रोडक्शन|बना\s+(?:लेत|पात))|कितने\s+(?:\S+\s+)?(?:pouch|पाउच|pieces)\s+बना\s+(?:लेत|पात)|"
+    r"(?:brands?|companies|company|कंपनी|customers?|clients?)\b.{0,40}(?:आपसे|आपके\s+(?:साथ|यहाँ|यहां|पास)\s+(?:से\s+)?(?:बनवा|काम)|with\s+you|from\s+you)"
+    r".{0,25}(?:बनवा|लेत|लेता|काम|work|buy|order)", re.IGNORECASE)
+_KIT_PAYMENT = {"payment", "payments", "upi", "cod", "cash", "पेमेंट", "कैश", "whatsapp", "व्हाट्सएप"}
+_KIT_SENDING = {p for p in _EXPERT_PHRASES if p.startswith(("भेज", "भिजवा", "send me"))}
+# "sample kit order करना है" is about the kit; an order, pieces, a bulk rate or a price of the pouch is not
+_KIT_ORDER = re.compile(r"(?:sample\s+|सैंपल\s+)?(?:kit|किट|samples?|सैंपल)\s+(?:(?:का|को|भी|के\s+लिए)\s+)?(?:order|ऑर्डर)"
+                        r"|(?:order|ऑर्डर)\s+(?:(?:a|the|your|one)\s+)?(?:free\s+)?(?:sample|kit)", re.IGNORECASE)
+_ABOUT_THE_ORDER = re.compile(
+    r"order|ऑर्डर|bulk|बल्क|pieces?|पीस|\bpcs\b|quantity|क्वांटिटी|हज़ार|हजार|लाख|thousand|lakh|(?<!\d)(?!199(?!\d))\d[\d,]{2,}"
+    r"|(?<!sample )(?<!सैंपल )(?:pouch(?:es)?|पाउच|packets?|पैकेट)\s+(?:का|की|के)\s+(?:\S+\s+)?(?:rate|price|cost|रेट|प्राइस|दाम|भाव)"
+    r"|(?:rate|price|cost)s?\s+(?:of|for)\s+(?:the\s+|a\s+|your\s+)?(?:pouch|order|printed|custom)", re.IGNORECASE)
+_ONE_TIME_CHARGE = re.compile(
+    r"(?:development|डेवलपमेंट|cylinder|सिलेंडर|plates?|प्लेट|set[- ]?up|सेटअप|one[- ]time|tooling|proof)\s+"
+    r"(?:(?:का|की|के|extra|कोई|any|वगैरह|अलग|से|separate)\s+)*(?:charges?|cost|costs|costing|चार्ज|खर्च[ाे]?|fees?|price|rate)", re.IGNORECASE)
+_GST_WORDS = {"gst", "जीएसटी", "bill", "बिल"}
+_GST = re.compile(r"(?<![a-z])gst(?![a-z])|जीएसटी", re.IGNORECASE)
+# how much GST, invoices and tax credit stay with the expert ("GST bill मिलेगा?" got "हाँ, मिलेगा" in 3 of 3)
+_GST_DETAIL = re.compile(
+    r"कितन|how\s+much|percent|परसेंट|प्रतिशत|%|\brate|रेट|slab|invoice|इनवॉइस|input|credit|\bitc\b|return|refund|number|नंबर|"
+    r"regist|certificate|(?:gst|जीएसटी|tax|पक्का|proper)\s+(?:(?:का|वाला|की|wala)\s+)?(?:bill|बिल)(?!\s+(?:के|की|में))|"
+    r"(?:bill|बिल)\s+(?:\S+\s+){0,2}?(?:मिल|दोगे|देंगे|देते|दे\s+द|चाहिए|भेज|बना|copy|issue|provide)", re.IGNORECASE)
+
+
+def asks_gst_detail(text: str) -> bool:
+    """A GST bill or invoice, its percentage, or tax credit, and no other price: with the general hand-over note she filled
+    in the rest herself ("sample kit में GST केवल shipping charge पर लगता है")."""
+    rest = _GST.sub(" ", text.lower())
+    return (bool(_GST.search(text)) and not asks_gst(text) and bool(_GST_PAPERS.search(text))
+            and not any(p in rest for p in _PRICE_PHRASES)
+            and not set(_norm_words(rest)) & (_PRICE_WORDS - {"rate", "rates", "रेट", "total", "टोटल"}))
+
+
+_GST_PAPERS = re.compile(
+    r"invoice|इनवॉइस|bill|बिल|input|credit|\bitc\b|percent|परसेंट|प्रतिशत|%|slab|return|refund|rate\s+of\s+gst|"
+    r"(?:gst|जीएसटी)\s+(?:का\s+|की\s+)?(?:rate|रेट)", re.IGNORECASE)
+
+
+def asks_gst(text: str) -> bool:
+    """GST on the order or the kit, in general ("GST अलग से लगेगा?"): the MOQ & orders section answers it."""
+    return bool(_GST.search(text)) and not _GST_DETAIL.search(text)
+
+
+_MINIMUM = re.compile(r"\bmoq\b|एमओक्यू|minimum|मिनिमम|(?:कम\s+से|सबसे)\s+कम\s+(?:\S+\s+)?कितन|"
+                      r"(?:least|smallest)\s+(?:\S+\s+)?(?:quantity|number|order)", re.IGNORECASE)
+_WHY = re.compile(r"(?<!\w)(?:क्यों|क्यूँ|क्यूं|किसलिए|किस\s+वजह|why|reason|वजह|कारण)(?!\w)", re.IGNORECASE)
+
+
+def asks_why_minimum(text: str) -> bool:
+    """"MOQ इतना ज़्यादा क्यों है?", "why 1000?": we weren't given the reason, so our expert explains (she invented one in 6
+    of 8 replies, and on call 99)."""
+    return bool(_WHY.search(text)) and bool(
+        _MINIMUM.search(text) or re.search(r"हज़ार|हजार|1,?000|thousand", text, re.IGNORECASE))
+
+
+_A_COLOUR = (r"(?:colou?rs?|कलर|रंग|shades?|शेड|pantone|पैंटोन|\b(?:red|green|blue|yellow|orange|purple|pink|brown|maroon|golden|"
+             r"black|white)\b|लाल|हर[ाेी]|नील[ाेी]|पील[ाेी]|नारंगी|केसरिया|गुलाबी|बैंगनी|भूर[ाेी])")
+_COLOUR_LIKE = r"(?:match|मैच|same|सेम|exact|identical|वही|वैसा|जैसा|उसी|copy|कॉपी|how\s+close|अलग\s+तो|फर्क\s+तो|वाला\s+(?:\S+\s+)?ही)"
+_COLOUR_MATCH = re.compile(
+    rf"(?=.*{_A_COLOUR})(?=.*{_COLOUR_LIKE})(?=.*(?:colou?r|कलर|रंग|shade|शेड|pantone|पैंटोन|print|प्रिंट|छप|pouch|पाउच))|"
+    r"(?:colou?rs?|कलर|रंग|shades?|शेड|pantone|पैंटोन).{0,60}?(?:match|मैच|same|सेम|exact|वही|वैसा|जैसा|मिल\s*(?:जाए|पाए)|equal)"
+    r"|(?:उसी|इसी|same|सेम)\s+(?:\S+\s+)?(?:colou?rs?|कलर|रंग|shades?|शेड)"
+    r"|(?:match|मैच|same|सेम|exact|वही|वैसा).{0,40}?(?:colou?rs?|कलर|रंग|shades?|शेड|pantone|पैंटोन)", re.IGNORECASE)
+
+
+# "25 दिन में मिल जाएगा क्या?", "can I get them in ten days?": whether THEIR days are enough is a date promise (and a
+# comparison: she said yes to 25 days, when 25 is only the making, before transport; 2 of 2)
+_THEIR_DAYS = re.compile(
+    rf"(?:{SPOKEN_NUMBER}|एक)\s*(?:दिन|दिनों|हफ़्ते|हफ्ते|महीने|days?|weeks?|months?)\s*(?:में|तक|के\s+अंदर|के\s+अन्दर)|"
+    rf"(?:in|within)\s+(?:{SPOKEN_NUMBER}|a)\s*(?:days?|weeks?|months?)|(?:tomorrow|next\s+week|this\s+week|कल|परसों|अगले\s+हफ़्ते|"
+    r"अगले\s+हफ्ते|इसी\s+हफ़्ते|इसी\s+हफ्ते|इस\s+हफ़्ते|इस\s+हफ्ते)\s*(?:तक|में|by)?", re.IGNORECASE)
+_GET_THEM = re.compile(r"मिल|deliver|डिलीवर|डिलिवर|दे\s*(?:दो|दोगे|देंगे|सक|पाओ)|दोगे|पहुँच|पहुंच|हो\s*(?:जाए|पाए|सक)|आ\s*जाए|ready|तैयार|"
+                       r"\bget\b|receive|reach|possible|make|send", re.IGNORECASE)
+
+
+def asks_if_by_then(text: str) -> bool:
+    """Whether an ORDER can come within a time they name (not the sample kit, and not when we will call)."""
+    # each part of the sentence on its own: "design ready है। 25 दिन में मिल जाएगा?" is about the order
+    return any(_THEIR_DAYS.search(part) and _GET_THEM.search(part) and not set(_norm_words(part)) & _KIT_WORDS
+               and not _NOT_THE_ORDER.search(part) for part in re.split(r"[।.?!]", text))
+
+
+_NOT_THE_ORDER = re.compile(r"call|कॉल|फ़ोन|फोन|quote|rate|(?:design|डिज़ाइन|डिजाइन|artwork|logo).{0,30}(?:ready|तैयार|मिल|दे|भेज)",
+                            re.IGNORECASE)
+
+
+def asks_colour_match(text: str) -> bool:
+    return bool(_COLOUR_MATCH.search(text))
+
+
+_ASKS_WHEN = re.compile(r"कब|\bwhen\b|how soon|कितनी देर|कितने (?:दिन|घंटे|घंटों|मिनट)|कितना (?:time|टाइम|समय)", re.IGNORECASE)
+
+
+# Where we are (the exact address is given only on a second ask: _turn_notes). Not an ask about us: "पता नहीं" (don't
+# know), their own or an email address ("मेरा address", "email address"), "मेरा order कहाँ है" (order status) or a line
+# check ("आप कहाँ हो?").
+_NOT_OURS = (r"(?<!मेरा )(?<!मेरी )(?<!मेरे )(?<!हमारा )(?<!हमारी )(?<!हमारे )(?<!अपना )(?<!अपनी )(?<!अपने )(?<!my )(?<!our )"
+             r"(?<!mail )(?<!mail)(?<!delivery )")
+# "design में नाम और address भी छपवाना है" got "हम अहमदाबाद के पास हैं", and the next ask would have given the exact address
+_NOT_PRINTED = r"(?![\s,]+(?:\S+\s+){0,4}?(?:छप|छाप|print|प्रिंट|लिख|डाल))"
+_WHERE = r"(?:कहाँ|कहां|किधर)"
+_WORD_END = r"(?![\w\u0900-\u0963])"
+_SENT = r"(?:deliver|डिलीवर|डिलिवर|भेज|supply|सप्लाई|ship|शिप|courier|कूरियर|export|एक्सपोर्ट|मिल(?:ेगा|ता|ती|ेगी)|shop|दुकान|market)"
+_ASKS_LOCATION = re.compile(
+    rf"{_NOT_OURS}(?:location|लोकेशन|address|एड्रेस|एड्रैस){_NOT_PRINTED}|पता\s+(?:क्या|बता|दीजिए|दो|भेज|बोल)"
+    rf"|(?:company|कंपनी|कम्पनी|factory|फैक्ट्री|फैक्टरी|office|ऑफिस|ऑफ़िस|plant|प्लांट|unit|यूनिट)\s+(?:\S+\s+){{0,3}}{_WHERE}"
+    rf"|(?:आप|आपकी|आपका|आपके|तुम|तुम्हारी|तुम्हारा)\s+(?:\S+\s+){{0,2}}{_WHERE}\s*"
+    rf"(?:से\s*(?:हो|हैं|है|बोल)|(?:पर|पे)?\s*(?:हैं|है|located|स्थित|पड़ता|पड़ती))"
+    rf"|{_WHERE}\s+से\s+(?:हो|हैं|है|बोल)"
+    r"|where\s+(?:is|are)\s+your\s+(?:company|factory|office|plant|unit)|where\s+are\s+you\s+(?:located|based|from)"
+    r"|your\s+(?:address|location)"
+    # "कौन से city में?", "city कौन सा है", "PIN code क्या है", "Ahmedabad के पास कहाँ पे?" (call 104, 2026-12-01: asked three
+    # times, and none of the three was known here). Not where we deliver.
+    rf"|(?!.*{_SENT})(?:(?:कौन\s*से|कौनसे|कौन\s*सा|कौनसा|कौन\s*सी|कौनसी|किस|which|what)\s+(?:city|सिटी|शहर|town|area|एरिया|इलाक[ाे]|जगह|गाँव|गांव|जिले|ज़िले|gidc|जीआईडीसी)"
+    rf"|(?:city|सिटी|शहर|area|एरिया|इलाका|जगह)\s+(?:का\s+नाम\s+)?(?:कौन\s*स[ाीे]|कौनस[ाीे]|क्या\s+है)"
+    rf"|{_NOT_OURS}(?<!मेरा )(?<!हमारा )(?<!my )(?:pin\s*code|पिन\s*कोड|पिनकोड)\s+(?:\S+\s+){{0,2}}?(?:क्या|बता|दीजिए|दो{_WORD_END})"
+    rf"|(?:अहमदाबाद|ahmedabad|गुजरात|gujarat)\s+(?:\S+\s+){{0,3}}?(?:{_WHERE}|किस\s+(?:जगह|एरिया|area)|where))", re.IGNORECASE)
+
+
+def asks_our_location(text: str) -> bool:
+    """"आपकी company कहाँ है?", "location बता दो", "where are you located?": they ask where we are."""
+    return bool(_ASKS_LOCATION.search(unicodedata.normalize("NFC", text)))
+
+
+# "मेरी recording delete कर दो", "मेरा number list से हटा दो", "delete my data": the team decides (5.6, 2026-11-30)
+_DELETE_WHAT = r"(?:recording|रिकॉर्डिंग|रेकॉर्डिंग|record|रिकॉर्ड|number|नंबर|नम्बर|data|डेटा|डाटा|details|डिटेल|जानकारी|information)"
+_DELETE_HOW = r"(?:delete|डिलीट|डिलिट|हटा|मिटा|remove|रिमूव|erase)"
+_ASKS_DELETE = re.compile(rf"{_DELETE_WHAT}.{{0,30}}{_DELETE_HOW}|{_DELETE_HOW}.{{0,30}}{_DELETE_WHAT}", re.IGNORECASE)
+
+
+def asks_to_delete(text: str) -> bool:
+    """They ask us to delete their call recording, their number or their details."""
+    return bool(_ASKS_DELETE.search(unicodedata.normalize("NFC", text)))
+
+
+# "मेरे पास कोई design नहीं है, तो कैसे होगा?": a question from a customer with no design (not "आप design नहीं बनाते?")
+_NO_DESIGN = re.compile(
+    r"(?:कोई|no|not any)\s+design|design\s+(?:अभी\s+)?(?:ready\s+|तैयार\s+)?(?:नहीं|नही)\s+(?:है|हैं|हुआ|बना)"
+    r"|without\s+(?:a\s+)?design|don'?t\s+have\s+(?:a\s+|any\s+)?design|design\s+(?:is\s+)?not\s+ready", re.IGNORECASE)
+
+
+def has_no_design(text: str) -> bool:
+    return bool(_NO_DESIGN.search(text)) and not asks_if_we_design(text)
+
+
+_REFUSED = re.compile(r"gutk[ah]|गुटखा|गुटका|pan\s*masala|पान\s*मसाला", re.IGNORECASE)  # (Boundaries: we don't make these)
+_KIT_NAMED = re.compile(r"(?:sample|सैंपल|सैम्पल|सेम्पल)\s*(?:kit|किट)", re.IGNORECASE)
+
+
+def kit_was_offered(history: list[dict[str, Any]]) -> bool:
+    """She has already brought up the sample kit in this call: it is offered once."""
+    return any(m.get("role") == "assistant" and _KIT_NAMED.search(str(m.get("content") or "")) for m in history)
+
+
+def _refused_product(history: list[dict[str, Any]], text: str) -> bool:
+    return bool(_REFUSED.search(text)) or any(
+        m.get("role") == "user" and _REFUSED.search(str(m.get("content") or "")) for m in history)
+
+
+def order_note(history: list[dict[str, Any]], text: str, cfg: dict[str, Any], *, kit: bool = True,
+               english: bool = False, reads: dict[tuple[str, str], OrderRead] | None = None) -> str | None:
+    """The note about how many pieces they need, from the whole call (`history` is everything before `text`): which side
+    of the MOQ & orders rules their quantity falls on for the pouch type they want, what our minimum is when they ask,
+    or the number they already gave (she asked for it nine times on call 99). `kit`: she may offer the sample kit.
+    `reads`: the lines that were read twice (_check_order).
+    The numbers and the types come from the section's own text; when it doesn't state them the usual way, the model
+    goes by the text alone."""
+    note = _order_note(history, text, cfg, kit=kit, english=english, reads=reads)
+    return note + KIT_ALREADY_OFFERED if note and kit_was_offered(history) else note
+
+
+def _order_note(history: list[dict[str, Any]], text: str, cfg: dict[str, Any], *, kit: bool, english: bool,
+                reads: dict[tuple[str, str], OrderRead] | None) -> str | None:
+    if _refused_product(history, text):
+        return None
+    order = order_so_far(history, text, skip=lambda said: bool(misheard_note(said)), reads=reads)
+    rule, special = moq_rule(cfg), special_types(cfg)
+    kit = kit and not kit_was_offered(history)
+    asks_minimum = (not order.new_pieces and bool(_MINIMUM.search(text)) and asks_for_info(text)
+                    and not asks_why_minimum(text))
+    names, limit = special or (frozenset(), 0)
+    ours, others = order.types & names, order.types - names
+    known = (known_quantity_note(*order.pieces, english, small=under_minimum(order, cfg)) if order.pieces else None)
+    if not order.new_pieces and says_regular_volume(text):
+        return f"{regular_volume_note(bool(known))} {known or ''}".strip()
+    if order.unclear:
+        return unclear_quantity_note(*order.unclear, known=bool(order.pieces), english=english)
+    if rule and not ours and not order.new_pieces and not numbers_said(text) and _ASKS_LESS.search(text) and (
+            _MINIMUM.search(_last_said(history)) or re.search(r"हज़ार|1,?000|thousand", _last_said(history))):
+        return asks_for_less_note(rule[1])
+    if "undecided" in order.types or (ours and others):  # "standup या center seal": the rule differs, nothing chosen
+        return None if order.new_pieces else known
+    if ours:
+        label, chosen_now = " / ".join(sorted(ours)), order.types != order.types_before
+        if order.pieces and (order.new_pieces or chosen_now or asks_minimum):
+            return special_type_note(label, tuple(order.pieces), limit, kit=kit and order.pieces.low < limit, english=english)
+        if asks_minimum:
+            return special_type_note(label, None, limit, kit=False, english=english)
+        contact_said = any(m.get("role") == "assistant" and _TEAM_CONTACTS_THEM.search(str(m.get("content") or ""))
+                           for m in history)
+        return f"{known} {special_type_reminder(label, contact_said)}" if known else None
+    if rule and order.pieces and (order.new_pieces or order.types_before & names):
+        return _normal_quantity_note(order, rule, kit, english) or known
+    if rule and asks_minimum:
+        return minimum_note(rule[1])
+    return known
+
+
+def under_minimum(order: OrderSoFar, cfg: dict[str, Any]) -> bool:
+    """Their quantity is surely under our minimum per design, for a pouch type the normal minimum is for."""
+    rule, special = moq_rule(cfg), special_types(cfg)
+    if not rule or not order.pieces or (special and order.types & special[0]):
+        return False
+    each, _, known = per_design(order.source, order.pieces)
+    return known and each.high < rule[1]
+
+
+_TEAM_CONTACTS_THEM = re.compile(r"team\s+(?:\S+\s+){0,4}?contact|team\s+will\s+(?:\S+\s+)?contact|टीम\s+(?:\S+\s+){0,4}?contact",
+                                 re.IGNORECASE)
+# "थोड़ा कम नहीं हो सकता क्या?", "can't you do less?": a smaller quantity without a number
+_ASKS_LESS = re.compile(r"(?:थोड़[ाे]\s+|और\s+|इससे\s+|उससे\s+)?कम\s+(?:\S+\s+){0,3}?(?:हो|कर|मिल|बन|दे|चल)|कम\s+(?:quantity|pieces)|"
+                        r"\b(?:less|fewer|lower|smaller)\b", re.IGNORECASE)
+
+
+def _last_said(history: list[dict[str, Any]]) -> str:
+    return next((str(m.get("content") or "") for m in reversed(history) if m.get("role") == "assistant"), "")
+
+
+def _normal_quantity_note(order: OrderSoFar, rule: tuple[int, int], kit: bool, english: bool) -> str | None:
+    each, designs, known = per_design(order.source, order.pieces)
+    if not known and designs:
+        def side(pair: tuple[int, int]) -> tuple[bool, bool]:
+            return pair[0] >= rule[0], pair[0] >= rule[1]
+
+        if side((each.low // designs, each.high // designs)) != side(tuple(each)):
+            return designs_unclear_note(*each, designs, english)
+        designs = None
+    return quantity_note(each.low, each.high, designs, *rule, kit=kit, english=english)
+
+
+_UNSURE = re.compile(
+    r"no\s+clue|(?:haven'?t|don'?t\s+have)\s+a\s+clue|make\s+up\s+my\s+mind|sounds?\s+the\s+same\s+to\s+me|"
+    r"(?:पता|मालूम|अंदाज़ा|अंदाजा|idea|आइडिया|decide|डिसाइड|select|choose|तय|final|finali[sz]e|sure|clear|confirm|सोचा)\s+(?:\S+\s+)?(?:नहीं|नही)(?![ऀ-ॣ])"
+    r"|(?:नहीं|नही)\s+(?:पता|मालूम|सोचा|decide)|समझ\s+(?:में\s+)?(?:ही\s+)?नहीं\s+आ|confus|कन्फ्यू|not\s+sure|"
+    r"(?:don'?t|do\s+not)\s+(?:really\s+)?know|no\s+idea|(?:haven'?t|not)\s+(?:yet\s+)?decided|undecided|can'?t\s+decide",
+    re.IGNORECASE)
+_STYLE = re.compile(
+    r"(?:pouch|पाउच|packaging|पैकेजिंग|packet|पैकेट)\s*(?:types?|टाइप|style|स्टाइल|का\s+type)|\btypes?\b|टाइप|\bstyles?\b|स्टाइल|"
+    r"designs?\b|डिज़ाइन|डिजाइन|\bwhich\s+one\b|(?:कौन\s*सा|कौनसा|कौन\s*सी|कैसा|कैसी|which|what\s+kind\s+of)\s+(?:\S+\s+)?"
+    r"(?:pouch|पाउच|packet|पैकेट|packaging|पैकेजिंग)", re.IGNORECASE)
+_NOT_STYLE = re.compile(r"size|साइज|quantity|क्वांटिटी|कितन|how\s+many|कब|\bwhen\b|date|month|महीन|rate|price|company|कंपनी|दिन",
+                        re.IGNORECASE)
+
+
+def unsure_of_the_type(text: str, last: str = "") -> bool:
+    """They don't know which pouch type, style or design they want (the team, 2026-11-30: then the sample kit helps, at
+    any quantity): "कौन सा pouch लूँ पता नहीं", or "पता नहीं" to her question about the type."""
+    if not _UNSURE.search(text) or _NOT_STYLE.search(text):
+        return False
+    questions = re.findall(r"[^।.?!]*\?", last)
+    asked = questions[-1] if questions else ""
+    return bool(_STYLE.search(text)) or (bool(_STYLE.search(asked)) and not _NOT_STYLE.search(asked))
+
+
+# "आपकी team कब call करेगी?", "quote कब तक मिल जाएगा?", "when will you send the quote?"
+_ASKS_TEAM_WHEN = re.compile(
+    r"(?:quote|quotation|कोटेशन|कोटेशन|rate|रेट|call|कॉल|फ़ोन|फोन|details|डिटेल|whatsapp|व्हाट्सएप)[^?।.]{0,30}"
+    r"(?:कब|when)|(?:कब|when)[^?।.]{0,30}(?:quote|quotation|कोटेशन|call|कॉल|फ़ोन|फोन|details|डिटेल)", re.IGNORECASE)
+
+
+# "आपको मेरा number कहाँ से मिला?", "how did you get my number?"
+_ASKS_NUMBER_SOURCE = re.compile(
+    r"(?:मेरा|मेरी|मेरे|my)\s+(?:\S+\s+)?(?:number|नंबर|नम्बर|contact|कॉन्टैक्ट|details|डिटेल)[^?।.]{0,25}"
+    r"(?:कहाँ|कहां|कैसे|किसने|किधर|where|how|who)|(?:कहाँ|कहां|कैसे|किसने|where|how)\s+(?:से\s+)?(?:\S+\s+){0,3}?"
+    r"(?:मेरा|मेरी|my)\s+(?:number|नंबर|नम्बर|contact)", re.IGNORECASE)
+# "क्या आप AI हो?", "are you a robot?", "आप इंसान हो?"
+_ASKS_IF_AI = re.compile(
+    r"(?:आप|तुम|you|are\s+you)\b[^?।.]{0,25}(?<![\w])(?:ai|एआई|ए\s?आई|robot|रोबोट|bot|बॉट|इंसान|insaan|human|ह्यूमन|real\s+person|"
+    r"computer|कंप्यूटर|machine\s+(?:हो|हैं|है)|मशीन\s+(?:हो|हैं|है))(?![\w])"
+    r"|(?<![\w])(?:ai|एआई|robot|रोबोट|bot|बॉट)\s+(?:हो|हैं|है)\b", re.IGNORECASE)
+
+
+# "क्या हम आपकी factory visit कर सकते हैं?", "can we come and see your plant?"
+_ASKS_VISIT = re.compile(r"visit|विजिट|विज़िट|मिलने\s+आ|(?:factory|फैक्ट्री|plant|प्लांट|office|ऑफिस)\s+(?:\S+\s+){0,2}?(?:देख|आ\s+सक|आए|आएं)"
+                         r"|come\s+(?:and\s+|to\s+)?(?:see|visit)", re.IGNORECASE)
+
+
+def asks_visit(text: str) -> bool:
+    return bool(_ASKS_VISIT.search(text))
+
+
+def asks_number_source(text: str) -> bool:
+    return bool(_ASKS_NUMBER_SOURCE.search(unicodedata.normalize("NFC", text)))
+
+
+def asks_if_ai(text: str) -> bool:
+    return bool(_ASKS_IF_AI.search(unicodedata.normalize("NFC", text)))
+
+
+# "मेरा order कहाँ तक पहुँचा?", "हमारा sample कब आएगा?", "where is my order?": their OWN order / sample / parcel
+_ORDER_STATUS = re.compile(
+    r"(?:मेरा|मेरी|मेरे|हमारा|हमारी|हमारे|\bmy\b|\bour\b)\s+(?:\S+\s+){0,2}?(?:order|ऑर्डर|आर्डर|माल|sample|सैंपल|parcel|पार्सल|"
+    r"delivery|डिलीवरी|shipment|kit|किट)[^?।.]{0,30}(?:कहाँ|कहां|कब|status|स्टेटस|पहुँच|पहुंच|dispatch|डिस्पैच|आया|आई|"
+    r"आएगा|आएगी|where|when|update)|(?:where|status)\s+(?:is|of)\s+(?:my|our)\s+(?:order|sample|parcel|delivery)",
+    re.IGNORECASE)
+
+
+def asks_order_status(text: str) -> bool:
+    return bool(_ORDER_STATUS.search(unicodedata.normalize("NFC", text)))
+
+
+def asks_when_team(text: str) -> bool:
+    """When our team will call them or send the quote (not when the ORDER comes: that is the delivery time)."""
+    return bool(_ASKS_TEAM_WHEN.search(text)) and not re.search(
+        r"order|ऑर्डर|माल|delivery|डिलीवरी|pouch|पाउच|sample|सैंपल|kit|किट|करूँ|करूं|करू(?![ऀ-ॣ])|should i|can i call",
+        text, re.IGNORECASE)  # "कब call करूँ?" is them calling us: not a promise of ours
+
+
+# Where the customer is, for "how many days will the sample kit take?" (general geography, not company facts: the days
+# themselves stay in the Sample kit section)
+_GUJARAT = ("gujarat", "गुजरात", "ahmedabad", "अहमदाबाद", "surat", "सूरत", "vadodara", "वडोदरा", "baroda", "बड़ौदा", "rajkot",
+            "राजकोट", "gandhinagar", "गांधीनगर", "mehsana", "मेहसाणा", "मेहसाना", "bhavnagar", "भावनगर", "jamnagar", "जामनगर",
+            "junagadh", "जूनागढ़", "anand", "आणंद", "आनंद", "nadiad", "नडियाद", "bharuch", "भरूच", "vapi", "वापी", "valsad",
+            "वलसाड", "navsari", "नवसारी", "morbi", "मोरबी", "palanpur", "पालनपुर", "patan", "पाटन", "bhuj", "भुज", "kutch",
+            "कच्छ", "gandhidham", "गांधीधाम", "porbandar", "पोरबंदर", "amreli", "अमरेली", "godhra", "गोधरा", "himmatnagar",
+            "हिम्मतनगर", "kalol", "कलोल", "unjha", "ऊंझा", "ankleshwar", "अंकलेश्वर", "surendranagar", "सुरेंद्रनगर",
+            "dahod", "दाहोद", "botad", "बोटाद", "veraval", "वेरावल")
+_OUTSIDE = ("mumbai", "मुंबई", "delhi", "दिल्ली", "pune", "पुणे", "bangalore", "bengaluru", "बेंगलुरु", "बैंगलोर", "chennai",
+            "चेन्नई", "hyderabad", "हैदराबाद", "kolkata", "कोलकाता", "jaipur", "जयपुर", "indore", "इंदौर", "lucknow", "लखनऊ",
+            "kanpur", "कानपुर", "nagpur", "नागपुर", "bhopal", "भोपाल", "patna", "पटना", "ludhiana", "लुधियाना", "agra", "आगरा",
+            "nashik", "नासिक", "udaipur", "उदयपुर", "jodhpur", "जोधपुर", "noida", "नोएडा", "gurgaon", "gurugram", "गुड़गांव",
+            "chandigarh", "चंडीगढ़", "kerala", "केरल", "punjab", "पंजाब", "rajasthan", "राजस्थान", "maharashtra", "महाराष्ट्र",
+            "goa", "गोवा", "bihar", "बिहार", "tamil nadu", "तमिलनाडु", "karnataka", "कर्नाटक")
+_DAYS_ASKED = re.compile(r"कितने\s+(?:दिन|दिनों)|कब\s+तक|how\s+(?:many\s+days|long|soon)|days|दिन\s+में|पहुँच|पहुंच|आएगा|आएगी|"
+                         r"आ\s+जाएग|reach|arrive|kitne\s+din|kab\s+tak|kitna\s+time", re.IGNORECASE)
+_KIT_OR_DELIVERY = re.compile(r"sample|सैंपल|सेम्पल|kit|किट|deliver|डिलीवरी|courier|कूरियर|shipping|शिपिंग", re.IGNORECASE)
+
+
+def kit_place(text: str) -> tuple[str, bool] | None:
+    """(the place, whether it is in Gujarat) for a sample-kit / delivery days question that names where they are."""
+    if not (_KIT_OR_DELIVERY.search(text) and _DAYS_ASKED.search(text)):
+        return None
+    low = unicodedata.normalize("NFC", text.lower())
+    for names, inside in ((_GUJARAT, True), (_OUTSIDE, False)):
+        for name in names:
+            if re.search(rf"(?<![\wऀ-ॣ]){re.escape(name)}(?![\wऀ-ॣ])", low):
+                return name.title() if name.isascii() else name, inside
+    return None
+
+
+def location_note(history: list[dict], upto: int | None, cfg: dict[str, Any]) -> str:
+    """The note for "where are you?": the exact place from the "Exact address:" line, at once (the user, 2026-12-02: no
+    general area first any more. Until then only a second ask got it, and on call 104 the place was asked for three
+    times). Without that line: what "Where we are" says. (history and upto: kept for the callers.)"""
+    address = exact_address(cfg)
+    return address_note(address) if address else LOCATION_NOTE
+
+
+_OUR_AREA = re.compile(r"अहमदाबाद|ahmedabad", re.IGNORECASE)
+
+
+_OUR_PLACE = re.compile(r"gidc|जीआईडीसी|mehsana|मेहसाण|मेहसान|महेसाण|महसान", re.IGNORECASE)
+
+
+def area_told(history: list[dict]) -> bool:
+    """She has said that we are near Ahmedabad."""
+    return any(m.get("role") == "assistant" and _OUR_AREA.search(str(m.get("content") or "")) for m in history)
+
+
+def place_told(history: list[dict]) -> bool:
+    """She has given the exact place."""
+    return any(m.get("role") == "assistant" and _OUR_PLACE.search(str(m.get("content") or "")) for m in history)
+
+
+# "थोड़ा explain करेंगे?", "और specific बताइए", "क्या अलग होता है?": a reply of two short sentences can't do it
+_WANTS_DETAIL = re.compile(unicodedata.normalize("NFC",
+    r"explain|समझा(?:इए|इये|ओ|ना|एंगे|एँगे|एंगी|एँगी|\s+(?:दो|दीजिए|दें|सकत))|detail|डिटेल|डीटेल|विस्तार|specific|स्पेसिफिक|process|प्रोसेस|"
+    r"कैसे\s+(?:बन|होत|काम|कर)|difference|फ़र्क|फर्क|अंतर|क्या\s+अलग|अलग\s+(?:क्या|होत)|layer|लेयर|technology|टेक्नोलॉजी|technical|"
+    r"क्यों|क्यूँ|\bwhy\b|\bhow\s+(?:does|do|is|are|it)\b|compare|retort|रिटॉर्ट"), re.IGNORECASE)
+
+
+def wants_detail(text: str) -> bool:
+    """Their question asks for an explanation, not for one fact."""
+    return bool(_WANTS_DETAIL.search(unicodedata.normalize("NFC", text)))
+
+
+def pushes_back_on_team(text: str) -> bool:
+    """"सब आपकी team करेगी तो आप क्या करेंगे": they are tired of being sent to our team and want her own answer.
+    Not an ordinary question about the team ("आपकी team कब call करेगी")."""
+    low = unicodedata.normalize("NFC", text.lower())  # speech recognition spells ड़ and ख़ two ways
+    return bool(_TEAM_WORDS.intersection(_norm_words(low))) and bool(_PUSH_BACK.search(low))
+
+
+# "बस इतना ही पूछना था, आगे आपकी team से बात करूँगा": later, so there is nobody to connect now
+_TALKS_LATER = re.compile(unicodedata.normalize("NFC", r"(?:आगे|बाद\s+में|फिर)\s+(?:\S+\s+){0,5}?बात\s+कर(?:ूँग|ूंग|ेंग)"), re.IGNORECASE)
+
+
+def wants_our_expert(text: str) -> bool:
+    """They ask to talk to a person or to book a time ("expert से connect कर दो", "कल एक बजे meeting रख दो")."""
+    return bool(_WANTS_EXPERT.search(text)) and not _TALKS_LATER.search(unicodedata.normalize("NFC", text))
+
+
+# "रुको, मेरी बात बाकी है", "let me finish": they want to say something
+_WANTS_TO_SPEAK = re.compile(unicodedata.normalize("NFC",
+    r"(?:मेरी|हमारी)\s+(?:पूरी\s+|पहले\s+)?बात\s+(?:(?:तो|अभी|पहले|पूरी)\s+)*(?:बाकी|बाक़ी|सुन|नहीं\s+हुई|पूरी|खत्म|ख़त्म|होने)|"
+    r"(?:रुको|रुकिए|रुकिये|ठहरो|ठहरिए)\s*(?:बेटा|बेटी|madam|मैडम|मैम|जी|ज़रा|जरा)?\s*[,।.]?\s*(?:पहले\s+)?(?:मुझे|मैं|अभी\s+मैं)\s+(?:\S+\s+){0,3}?(?:बोल|बता|कह|पूछ)|"
+    r"\b(?:let\s+me\s+(?:finish|speak|complete)|hear\s+me\s+out|i(?:'m|\s+am|\s+have|\s+haven'?t)\s+not\s+(?:done|finished)|"
+    r"i\s+haven'?t\s+finished)\b"), re.IGNORECASE)
+WANTS_TO_SPEAK_WORDS = 8  # in a longer line they are saying it already
+
+
+def wants_to_speak(text: str) -> bool:
+    s = unicodedata.normalize("NFC", text).replace("’", "'")
+    return len(_norm_words(s)) <= WANTS_TO_SPEAK_WORDS and "?" not in s and bool(_WANTS_TO_SPEAK.search(s))
+
+
+@functools.lru_cache(maxsize=4096)
+def says_a_time(text: str) -> bool:
+    """A clock time: "कल दोपहर 1 बजे", "3:00 बजे", "साढ़े तीन बजे", "tomorrow at 11". A day alone is not one."""
+    return bool(_SAYS_A_TIME.search(unicodedata.normalize("NFC", text.lower())))
+
+
+def asks_for_a_call(text: str) -> bool:
+    return bool(_CALL_ME.search(unicodedata.normalize("NFC", text.lower())))
+
+
+# "क्या आप flat bottom pouch बनाते हो?" asks about one kind (a yes or no from the Knowledge base), not what we make
+# (real-model check 2026-11-30: the what-we-make line answered it twice in four, and never said we don't make them)
+_NAMES_A_KIND = re.compile(
+    r"flat|bottom|spout|zip|window|stand ?up|seal|quad|sachet|vacuum|kraft|paper|foil|matte|gloss|metallic|valve|"
+    r"\bbox|carton|label|bottle|jar|roll|फ्लैट|बॉटम|स्पाउट|ज़िप|जिप|विंडो|स्टैंड|सील|क्वाड|सैशे|सेशे|वैक्यूम|क्राफ्ट|"
+    r"पेपर|फॉइल|मैट|ग्लॉस|मेटैलिक|मेटालिक|वाल्व|बॉक्स|डिब्बा|डिब्बे|कार्टन|लेबल|बोतल|जार|रोल", re.IGNORECASE)
+
+
+def asks_what_we_make(text: str) -> bool:
+    """"आप क्या बनाते हो", "what kind of pouches do you make": then telling them is the answer. A question about one
+    kind of pouch or packaging ("flat bottom pouch बनाते हो?", "boxes बनाते हो?") is answered from the knowledge instead."""
+    return bool(_ASKS_WHAT_WE_MAKE.search(text)) and not _NAMES_A_KIND.search(text)
+
+
+_ASKS_ABOUT_OUR_COMPANY = re.compile(
+    r"(?:आपकी|अपनी|आपके|अपने|तुम्हारी|तुम्हारे|your)\s+(?:company|कंपनी|कम्पनी|firm|फर्म|business|बिज़नेस)\s+"
+    r"(?:के\s+बारे\s+में|की\s+(?:details|जानकारी)|के\s+details|about)"
+    r"|^\s*(?:company|कंपनी|कम्पनी)\s+के\s+बारे\s+में\s+(?:बताइए|बताइये|बताओ|बता)"
+    r"|(?:about|tell\s+me\s+about)\s+your\s+(?:company|firm|business)", re.IGNORECASE)
+
+
+def asks_about_our_company(text: str) -> bool:
+    """"अपनी company के बारे में बताइए", "tell me about your company": the team's company intro is the answer (a
+    real-model check read "अपनी company" once in four as the customer's own company)."""
+    return bool(_ASKS_ABOUT_OUR_COMPANY.search(text))
+
+
+_DESIGN = r"(?:design|डिज़ाइन|डिजाइन)"
+_ASKS_IF_WE_DESIGN = re.compile(
+    _DESIGN + r".{0,30}(?:बनाते|बनाती|बनाता|बनाएगा|बनाएगी|बना\s*(?:दे|के|कर|सकत)|बनवा|बनाओगे|बनाएंगे|बनाएँगे|बनाओ|करते|करती"
+    r"|make|create)"
+    r"|(?:बनाते|बनाती|बनाता|बना\s*(?:दे|के|कर|सकत)|बनवा|बनाओगे|बनाएंगे|बनाएँगे|make|create)\b.{0,30}" + _DESIGN,
+    re.IGNORECASE)
+
+
+# "आप कौन सी printing technology use करते हो?", "print कैसे करते हो?": the Products section's own words, and only those
+# (the team: "say only that, don't explain it"; the model added "print quality बहुत durable होती है" in 2 of 4 replies)
+_ASKS_PRINT_TECH = re.compile(
+    r"(?:कौन\s*सी|कौनसी|किस|क्या|which|what)\s+(?:technology|टेक्नोलॉजी|तकनीक)|"
+    r"(?:printing|प्रिंटिंग)\s+(?:technology|टेक्नोलॉजी|method|तरीका|process|प्रोसेस)|(?:technology|टेक्नोलॉजी)\s+.{0,20}"
+    r"(?:print|प्रिंट)|print\s+(?:कैसे|किस\s+तरह|kaise)|कैसे\s+print|how\s+do\s+you\s+print|which\s+printing", re.IGNORECASE)
+PRINT_TECH_NOTE = ("They asked how we print or which printing technology we use. Answer with ONLY the Printing technology "
+                   "line of the business knowledge, in its own words, in one short sentence: no benefit, no explanation, no "
+                   "other method or machine. Then STOP: your reply must NOT contain a question mark.")
+
+
+# "Hybrid LED क्या होता है?" asks what it is (call 103): the name again is no answer. It gets what the business knowledge
+# says about it, and until that explains it, an honest "our expert will explain it".
+_NAMES_OUR_TECH = re.compile(r"hybrid|हाइब्रिड|हायब्रिड|(?<![a-z])led(?![a-z])|एलईडी|एल\s*ई\s*डी", re.IGNORECASE)
+
+
+def asks_print_tech(text: str) -> bool:
+    return bool(_ASKS_PRINT_TECH.search(text)) and not _NAMES_OUR_TECH.search(text)
+
+
+def asks_if_we_design(text: str) -> bool:
+    """"आप design भी बनाते हो?", "design बना देंगे?", "do you make the design?". The answer is the design library (the
+    team, 2026-11-25), not what we make: "बनाते हो क्या?" alone would get the what-we-make line."""
+    return bool(_ASKS_IF_WE_DESIGN.search(text))
+
+
+def asks_our_name(text: str) -> bool:
+    """"आपके brand का नाम क्या है": the answer is the name and nothing more (call 68 added what we make to it)."""
+    return bool(_ASKS_OUR_NAME.search(text))
+
+
+# "आप कौन सी company से बात कर रहे हैं?" got "हम अहमदाबाद के पास एक packaging company हैं", without our name (call 104)
+_ASKS_WHICH_COMPANY = re.compile(
+    r"(?:कौन\s*सी|कौनसी|किस)\s+(?:company|कंपनी|कम्पनी|brand|ब्रांड)\s+(?:से|के\s+(?:यहाँ|यहां|तरफ़|तरफ))(?![\w\u0900-\u0963])"
+    r"(?!\s+(?:\S+\s+){0,3}?(?:ले(?:त|ना|ते)|मंग|मँग|बनव|खरीद))"  # (whom they buy from)
+    r"|(?:company|कंपनी|कम्पनी)\s+(?:कौन\s*सी|कौनसी)\s+(?:है|हो|हैं)|\b(?:which|what)\s+company\s+(?:are\s+you|is\s+this|you)",
+    re.IGNORECASE)
+
+
+# "अच्छा" doesn't fit in front of these first words of hers ("अच्छा... माफ़ कीजिए, आवाज़ साफ़ नहीं आई")
+_NO_ACK_BEFORE = re.compile(unicodedata.normalize("NFC",
+    r"^\s*(?:जी[,\s]+)?(?:माफ़|माफ|क्षमा|sorry|ओह|अरे|वाह|हम्म|हाँ|हां|नहीं|बिल्कुल|बिलकुल|ज़रूर|जरूर|thank|धन्यवाद|शुक्रिया|नमस्ते|hello)"
+    r"(?![\w\u0900-\u0963])"), re.IGNORECASE)
+# her own "अच्छा," is left out when the sound is played ("अच्छा जी," alone too: the rest of her sentence follows)
+_OWN_ACK = re.compile(rf"^\s*(?:{'|'.join(ACK_WORDS)})(?:\s+जी)?\s*(?:,\s*|[।!…-]+\s*(?=\S))")
+_ONLY_ACK = re.compile(rf"\s*(?:{'|'.join(ACK_WORDS)})(?:\s+जी)?[\s।.!…-]*")
+
+
+def ack_fits(first_words: str, first_reply: bool = False) -> bool:
+    """"अच्छा" can stand right before these first words of her reply."""
+    first_words = unicodedata.normalize("NFC", first_words)
+    return not (_NO_ACK_BEFORE.search(first_words) or _ONLY_ACK.fullmatch(first_words)
+                or is_goodbye(first_words, first_reply=first_reply))
+
+
+def asks_which_company(text: str) -> bool:
+    """"आप कौन सी company से बात कर रहे हैं?", "which company is this?": they want to know who is calling."""
+    return bool(_ASKS_WHICH_COMPANY.search(text))
+
+
+def asks_who_we_are(text: str) -> bool:
+    """Which company this is, its name, who is speaking: our name must be in the answer, whatever else is."""
+    return bool(asks_which_company(text) or asks_our_name(text) or asks_about_our_company(text)
+                or _ASKS_WHO.search(unicodedata.normalize("NFC", text)))
+
+
+def with_our_name(sentence: str, name: str, english: bool, started: bool = False, agent: str = "") -> str:
+    """Her first sentence to somebody who asks who we are: with our name in it, put in front when it is missing (the
+    user's rule, 2026-11-25 and again after call 104), or after her own name."""
+    def plain(text: str) -> str:
+        return re.sub(r"[\s_-]+", "", unicodedata.normalize("NFC", text).casefold())
+
+    if not sentence.strip() or not name.strip() or plain(name) in plain(sentence) or "पाउचवाले" in plain(sentence):
+        return sentence
+    if agent and plain(agent) in plain(sentence) and _ends_a_sentence(sentence) and "?" not in sentence:
+        end = sentence.rstrip()[-1]
+        return sentence.rstrip()[:-1].rstrip() + (f", from {name}" if english else f", {name} से") + end
+    rest = re.sub(r"^\s*(?:हाँ जी|जी हाँ|जी|हाँ|अच्छा)\s*[,।]\s*", "", sentence)
+    if english:
+        return f"We are {name}. {rest}"
+    return f"{'' if rest == sentence and started else 'जी, '}हम {name} हैं। {rest}"
+
+
+_ASKS_WHO = re.compile(
+    r"(?:आपका|आपकी|तुम्हारा|\byour)\s+(?:शुभ\s+|good\s+)?(?:नाम|name)(?![\w\u0900-\u0963])(?!\s+(?:भी\s+)?(?:छप|print|लिख|design|pouch))|"
+    r"(?:कौन|किस\s+(?:company|कंपनी)\s+से)\s+(?:(?:हो|हैं|है)(?:\s+आप)?\s*(?:[?।.!]|$)|(?:मैडम|madam|जी|आप)?\s*(?:बोल|बात\s+कर)\s*रह)|"
+    r"(?:ये|यह|आप|this|it)\s+(?:\S+\s+)?(?:कौन\s*सी|which|what)\s+(?:company|कंपनी)|"
+    r"\bwho\s+(?:is\s+this|are\s+you|is\s+(?:calling|speaking))", re.IGNORECASE)
+_FOR_WHOM = re.compile(r"किस(?:क[ाेी]|\s*-?\s*किस)?\s+(?:\S+\s+){0,4}?(?:बनात|करत)[ाीे]")  # "और किसकी करते हो?"
+_WHY_NOT = re.compile(r"नहीं|नही|क्यों|क्यूँ|क्यूं|इस[कसमे]|उस[कसमे]|\bwhy\b|\bnot\b|n't|\b(?:it|this|that)\b", re.IGNORECASE)
+
+
+def asks_about_us(text: str) -> bool:
+    """Who we are and what we make: "आपका नाम क्या है?", "कौन बोल रहा है?", "आप किस-किस product के लिए बनाते हो?". Not "क्यों नहीं
+    बनाते?"."""
+    s = unicodedata.normalize("NFC", text)
+    return bool(asks_our_name(s) or asks_if_ai(s) or asks_about_our_company(s) or asks_our_location(s)
+                or asks_number_source(s) or _ASKS_WHO.search(s)
+                or ((asks_what_we_make(s) or _FOR_WHOM.search(s)) and not _WHY_NOT.search(s)))
+
+
+def is_our_pitch(sentence: str) -> bool:
+    """A whole sentence telling what we make ("हम namkeen, spices जैसे products के pouches बनाते हैं")."""
+    s = sentence.strip().lower()
+    return s.startswith(_PITCH_STARTS) and any(w in s for w in _PITCH_WHAT) and any(w in s for w in _PITCH_MADE)
+
+
+def is_cut_off(text: str) -> bool:
+    """A fragment that asks nothing yet: up to four little words, no verb, no question mark ("तो कौन", "आप क्या अपना")."""
+    t = text.strip()
+    words = _norm_words(t)
+    return (len(words) >= 2 and len(words) <= 4 and not t.endswith(("?", "？"))
+            and all(w in _CUT_OFF_WORDS for w in words))
+
+
+def ends_the_conversation(text: str, last_agent_text: str = "") -> bool:
+    """"thank you", "bye", "phone रखो", or "नहीं नहीं ठीक है मैम" right after she asked whether there is anything else: her
+    reply is a goodbye, and a filler in front of it ("अच्छा जी ... आपका time देने के लिए thank you!") is not what a person says
+    at the end of a call (call 74)."""
+    return (wants_to_end_call(text) or says_bye(text) or only_thanks(text)
+            or (asks_anything_else(last_agent_text) and nothing_more(text)))
+
+
+# ---------------------------------------------------------------- what is settled, and the last check before her voice
+@functools.lru_cache(maxsize=4096)  # the whole call is read again on every turn
+def answer_kind(text: str) -> str:
+    """What a line of theirs can be (call_memory): "" nothing (a line check, words nobody could make out, "I didn't
+    understand", a language request), "asks" (a question), "yes" (only a reaction), "full" (anything else, also "I already
+    told you")."""
+    if misheard_note(text) or is_cut_off(text) or hello_check(text) or language_request(text) or didnt_get_it(text):
+        return ""
+    if says_already_told(text):
+        return "full"
+    if asks_for_info(text):
+        return "asks"
+    return "yes" if is_backchannel(text) else "full"
+
+
+def call_plan(before: list[dict[str, Any]], text: str, cfg: dict[str, Any], notes: call_memory.Memory = call_memory.EMPTY,
+              reads: dict[tuple[str, str], OrderRead] | None = None) -> call_memory.Plan:
+    """What this call has settled and what she asks next, for the customer's line `text` (`before`: all before it)."""
+    order = order_so_far(before, text, skip=lambda said: bool(misheard_note(said)), reads=reads)
+    theirs = [str(m.get("content") or "") for m in before if m.get("role") == "user"] + [text]
+    hers = [str(m.get("content") or "") for m in before if m.get("role") == "assistant"]
+    suggested = (not any(order.types & types_named(said) for said in theirs)
+                 and any(order.types <= suggested_types(said) for said in hers))
+    pieces = None
+    if order.pieces:
+        low, high = order.pieces
+        pieces = f"{low:,}" if low == high else f"{low:,} to {high:,}"
+    return call_memory.plan(
+        cfg, before, text, notes, kind=answer_kind, pieces=pieces, types=order.types, suggested=suggested,
+        refused=types_refused(text), repeat=bool(hello_check(text)) or didnt_get_it(text),
+        check_pieces=order.unclear is not None, kit_offered=kit_was_offered(before),
+        time_given=any(says_a_time(said) for said in theirs), new_product=new_product(theirs),
+        items=their_products(theirs, notes))
+
+
+def their_products(theirs: list[str], notes: call_memory.Memory = call_memory.EMPTY) -> tuple[str, ...]:
+    """The separate products they named: from the notes, else from their newest plain list of them ("chilli and
+    turmeric", not "आप chips और namkeen के लिए बनाते हो?"). None once they say that there are many more."""
+    for line in range(len(theirs), 0, -1):
+        said = theirs[line - 1]
+        if says_more_products(said):
+            return ()
+        if notes.items and line <= notes.items_line:
+            return notes.items
+        if not notes.items and (found := products_said(said)) and not asks_what_we_make(said):
+            return found
+    return ()
+
+
+def all_of_it(text: str, before: list[dict[str, Any]], notes: call_memory.Memory, cfg: dict[str, Any],
+              english: bool) -> str | None:
+    """The note for a message that tells two new things or more: she shows that she took in all of it."""
+    if call_memory.best_kind(text, answer_kind) != "full":
+        return None
+    earlier = [str(m.get("content") or "") for m in before if m.get("role") == "user"]
+    line = len(earlier) + 1
+    here = notes.items if notes.items_line == line else () if asks_what_we_make(text) else products_said(text)
+    if len(here) > 1 and any(set(here) == set(products_said(said)) for said in earlier):
+        here = ()  # the same products again
+    if len(call_memory.new_in(text, earlier, notes, here)) < 2 and len(here) < 2:
+        return None
+    return understood_note(call_memory.shown_now(line, notes, cfg), here, english)
+
+
+def read_first(before: list[dict[str, Any]], text: str, cfg: dict[str, Any], notes: call_memory.Memory,
+               reads: dict[tuple[str, str], OrderRead] | None = None) -> bool:
+    """A message that may tell several things, while one of her questions is still open: it is read before she answers
+    (line_reader)."""
+    how = call_memory.best_kind(text, answer_kind)
+    if not worth_reading(text, kind=how, product_open="product" not in notes.topics):
+        return False
+    return ((says_already_told(text) or call_plan(before, text, cfg, notes, reads).next is not None)
+            and drug_refused(before, text, cfg, notes) is None)
+
+
+def nothing_to_ask(plan: call_memory.Plan) -> call_memory.Plan:
+    """The plan for a customer she asks none of her questions."""
+    return plan._replace(settled={**dict.fromkeys(call_memory.TOPICS, ""), **plan.settled}, capped={}, next=None, later=())
+
+
+def drug_refused(before: list[dict[str, Any]], text: str, cfg: dict[str, Any],
+                 notes: call_memory.Memory = call_memory.EMPTY) -> Drug | None:
+    """The illegal drug this customer wants packaging for (refused.py); None for everybody else."""
+    if not rule_on(cfg):
+        return None
+    product = notes.topics.get("product")
+    return refused_drug([*(str(m.get("content") or "") for m in before if m.get("role") == "user"), text],
+                        *((product.value, product.line) if product else ()))
+
+
+class Pressed(NamedTuple):
+    """What to do with a line of a customer who keeps asking for what only our expert can give (pressing.py)."""
+    step: str = ""                       # "closing", "short" or "goodbye": our own line; "" = her usual reply
+    answer: bool = False                 # ... which comes after the AI's answer to what else their line says
+    rest: str = ""                       # that part of their line
+    quiet: bool = False                  # after the closing message: none of her questions
+    again: frozenset[str] = frozenset()  # what this line asks for at least the third time
+
+    @property
+    def alone(self) -> bool:
+        """Our own line is the whole reply: the AI isn't asked."""
+        return bool(self.step) and not self.answer
+
+
+Meant = dict[tuple[str, str], str]  # (their line, what she had said before it) -> what they want (line_reader.WANTS)
+
+
+def wants_now(before: list[dict[str, Any]], text: str, meant: Meant | None) -> str:
+    """What they want of the call with this line, as the AI read it; "" when it wasn't read or they just talk on."""
+    last = next((str(m.get("content") or "") for m in reversed(before) if m.get("role") == "assistant"), "")
+    wants = (meant or {}).get((text, last), "")
+    return "" if wants == "no_calls" and no_calls_if(text) else wants  # ("... तो call मत करना": their worry comes first)
+
+
+def told_already(before: list[dict[str, Any]], text: str, meant: Meant | None) -> bool:
+    """"I already told you", in words the rules know or as the AI read it. That they want to stop, as the AI read it,
+    always comes first: then she mustn't go on with her questions."""
+    wants = wants_now(before, text, meant)
+    return wants == "told" or (wants not in ("later", "no", "no_calls") and says_already_told(text))
+
+
+def later_lines(meant: Meant | None) -> frozenset[tuple[str, str]]:
+    return frozenset(line for line, wants in (meant or {}).items() if wants == "later")
+
+
+def pressed(before: list[dict[str, Any]], text: str, notes: call_memory.Memory = call_memory.EMPTY, *,
+            no_calls: bool = False, reads: pressing.Reads | None = None, meant: Meant | None = None) -> Pressed:
+    """What the customer's line `text` gets (`before`: everything before it; reads: the lines the AI has read,
+    _check_asks; meant: what it read that they want). Her usual reply goes on for words nobody could make out, a line
+    check, the language, somebody who wants to stop, may be turning us down, can't talk now, wants to speak, wants a person or a call, or doesn't want calls, and
+    for a product we refuse."""
+    p = pressing.look(before, text, reads or {})
+    if not p.again:
+        return Pressed(quiet=p.quiet)
+    if (no_calls or asked_no_calls(text) or misheard_note(text) or is_cut_off(text) or hello_check(text)
+            or language_request(text) or wants_to_end_call(text) or says_bye(text) or turns_us_down(text) or maybe_no(text)
+            or wrong_number(text) or not_now(before, text, later_lines(meant))
+            or wants_now(before, text, meant) in ("no", "no_calls") or wants_to_speak(text) or asks_to_delete(text)
+            or wants_our_expert(text) or asks_for_a_call(text) or _refused_product(before, text)):
+        return Pressed(quiet=p.quiet)
+    earlier = [str(m.get("content") or "") for m in before if m.get("role") == "user"]
+    rest = pressing.rest_of(text, p.again, p.asks - pressing.asked_for(text))
+    facts = call_memory.new_in(text, earlier, notes, ())
+    # (what a new quantity or type means is for the order rules and the AI)
+    answer = (p.asks != p.again or bool(facts & {"pieces", "type"})
+              or (bool(rest) and asks_for_info(rest) and not says_already_told(rest)))
+    step = pressing.step(p, new=answer or bool(facts) or pressing.says_more(text, earlier))
+    if step in ("short", "goodbye"):
+        return Pressed(step, quiet=True, again=p.again)
+    if step:
+        return Pressed(step, answer, rest if answer else "", True, p.again)
+    return Pressed("", True, rest, p.quiet, p.again)  # (after the closing message, with something new)
+
+
+_CAN_YOU_HEAR = re.compile(r"आवाज़?|सुनाई|\bhear\b", re.IGNORECASE)
+
+
+def refusal_reply(before: list[dict[str, Any]], text: str, drug: Drug | None, ending: Ending, english: bool) -> str | None:
+    """Her whole answer to a customer whose product is an illegal drug: our own line, without the AI. None for everybody
+    else, and for what the AI answers: the end of the call (not "call me later": there is no call back), words nobody
+    could make out, a line check, the language, a question about us."""
+    if drug is None or (ending.ok and ending.why not in ("they are busy", "the call back is settled")):
+        return None
+    hers = [str(m.get("content") or "") for m in before if m.get("role") == "assistant"]
+    if names_drug(text) is None:
+        if (misheard_note(text) or is_cut_off(text) or hello_check(text) or _CAN_YOU_HEAR.search(text)
+                or language_request(text) or wants_to_speak(text) or asks_to_delete(text) or asked_no_calls(text)
+                or asks_about_us(text)):
+            return None
+        if only_agrees(text) or is_backchannel(text) or nothing_more(text):
+            return just_heard(text, hers[-1] if hers else "", english)
+    return refusal(drug, hers, english)
+
+
+def breaks_refusal(sentence: str, drug: Drug | None) -> bool:
+    """A sentence of hers names a drug and doesn't just say that we don't make its packaging. To a customer whose product
+    is one (`drug`) she also says nothing about pouch types, the sample kit, a call or a quote, and asks nothing but
+    which product."""
+    no = says_no(sentence) and not types_mentioned(sentence)
+    if names_drug(sentence) is not None and not no:
+        return True
+    s = unicodedata.normalize("NFC", sentence)
+    return drug is not None and not no and bool(
+        types_mentioned(s) or _SAMPLE.search(s) or _FOR_A_POUCH.search(s) or call_memory.topics_asked(s) - {"product"}
+        or (_REACHES_THEM.search(s) and (_WILL.search(s) or "ूँगी" in s or "ूंगी" in s)))
+
+
+def call_ending(before: list[dict[str, Any]], text: str, plan: call_memory.Plan, read: bool | None = None,
+                meant: Meant | None = None) -> Ending:
+    """Whether the customer's line `text` lets the call end (endings.may_end). read: what the AI made of a line that may
+    turn us down (_check_refusal), None when it wasn't asked. meant: what it read that they want."""
+    complains = told_already(before, text, meant)
+    last = next((str(m.get("content") or "") for m in reversed(before) if m.get("role") == "assistant"), "")
+    ending = may_end(text, before, asks=asks_for_info(text) and not complains,  # "कितनी बार बताऊँ" asks nothing
+                     complains=complains, unclear=bool(misheard_note(text)) or is_cut_off(text),
+                     questions_left=plan.next is not None, step_given=any(map(gives_next_step, _her_sentences(last))),
+                     later=later_lines(meant))
+    if read is None or not ending.unsure:
+        return ending
+    return Ending(True, "they don't want it") if read else ending._replace(unsure=False)
+
+
+# the endings she answers with a goodbye straight away (busy: first the time to call back; thanks and "I'll let you know":
+# the model decides)
+_CLOSES = {"they said bye": "they said bye", "they don't want it": "they don't want any of it", "wrong number": "it is a wrong number",
+           "nothing more": "there is nothing more they want to know",
+           "the call back is settled": "they can't talk now, and when we call back is settled"}
+
+
+ANYTHING_ELSE_WORDS = 8  # "और कुछ पूछना चाहेंगे आप?", not "और कुछ, जैसे sample kit के बारे में, जानना है?"
+_SAID_NEXT_STEP = re.compile(
+    r"(?:team|टीम|expert|एक्सपर्ट|sales\s+person)\s+.{0,60}?(?:call|कॉल|contact|whatsapp|व्हाट्सएप|भेज|send)"
+    r"|our\s+(?:team|expert|sales\s+person)\s+will", re.IGNORECASE)
+
+
+def _asks(spoken: list[str]) -> bool:
+    return any("?" in s or "？" in s for s in spoken)
+
+
+class _ReplyRules:
+    """What the last check before her voice needs to know about the reply being spoken (_last_check)."""
+
+    def __init__(self, cfg: dict[str, Any], plan: call_memory.Plan, ending: Ending, *, text: str, may_ask: bool,
+                 english: bool, first: bool, last: str, told: bool = False, later: bool = False, asks: bool = False):
+        self.cfg = cfg
+        self.plan = plan
+        self.text = text            # their line
+        self.later = later          # they can't talk now, or said no (declined)
+        self.declined = False
+        self.asks = asks            # their line asks us something
+        self.no_drugs = rule_on(cfg)      # the Knowledge base has her refuse illegal drugs
+        self.drug: Drug | None = None     # their product is one
+        self.hers: list[str] = []         # everything she has said
+        self.refused = False              # a sentence of this reply was replaced by our refusal: nothing follows it
+        self.small = False          # their quantity is under our minimum
+        self.step_said = False      # she has already given our next step
+        self.step_when: frozenset[str] = frozenset()  # and the days and times in it
+        self.kit_said = False       # she has already brought up the sample kit
+        self.pieces: Any = None     # their newest quantity, the line that said it, and all their lines (right_numbers)
+        self.source = ""
+        self.theirs: list[str] = []
+        self.ending = ending        # whether the customer's words let this call end
+        self.may_ask = may_ask      # they asked us something: the answer stands alone
+        self.english = english
+        self.first = first          # her first reply of the call (it may thank them for calling)
+        self.last = last            # what she had said before their line
+        self.told = told            # "I already told you": they want to go on
+        self.replaced = False       # a question was put in the place of a settled one
+        self.goodbye_cut = False    # a goodbye nobody had asked for was left out
+        self.press = Pressed()      # a customer who keeps asking for what only our expert can give
+        self.her_lines: list[str] = []  # everything she has said, by sentence
+        self.say_name = asks_who_we_are(text)  # they ask who we are: our name is in the answer
+
+    def may_hang_up(self, spoken: list[str]) -> bool:
+        """Only when the customer wants to stop, and never after a question of hers: they get to answer it."""
+        return self.ending.ok and not _asks(spoken)
+
+    def our_line(self, spoken: list[str]) -> str:
+        """Our own line for a customer who keeps asking (pressing), after the AI's answer to what else they said. "" for
+        everybody else, and after a question of hers (never two: the next time they ask gets it)."""
+        step = self.press.step
+        if not step or (self.press.answer and _asks(spoken)):
+            return ""
+        if step == "goodbye":
+            self.ending = Ending(True, pressing.ENDS_BECAUSE)
+        return pressing.line_for(step, self.english, self.small)
+
+    def carry_on(self, spoken: list[str], raw: str) -> str:
+        """What she adds when a goodbye was left out, or when the checks left nothing of the reply ("" otherwise). After
+        a goodbye that was left out: whether there is anything else (somebody who did want to go says so; asking them the
+        next question would be the worst thing to say), but the next question to "I already told you"."""
+        if spoken and not (self.goodbye_cut and self.may_ask and not _asks(spoken)) or not raw.strip():
+            return ""
+        if self.drug is not None:
+            return "" if spoken else refusal(self.drug, self.hers, self.english)
+        if only_agrees(self.text) and asks_anything_else(self.last):  # an "ok" is no goodbye, and no question either
+            invite = "Please tell me if there's anything else." if self.english else "कुछ और पूछना हो तो बताइए।"
+            return invite if spoken or self.english else f"जी, {invite}"
+        if asks_anything_else(self.last):  # (after other words of hers it would only sound odd)
+            return "" if spoken else "Yes, please go ahead." if self.english else "जी, बताइए।"
+        if not self.may_ask and (self.later or only_agrees(self.text)):
+            return "Sure." if self.english else "जी, ठीक है।"
+        if not self.may_ask:
+            return "Sorry, could you say that once more?" if self.english else "माफ़ कीजिए, एक बार फिर बोलेंगे?"
+        question = call_memory.spoken_question(self.plan.next, self.cfg, self.english)
+        if question and not _SAID_NEXT_STEP.search(self.last) and (self.told or not self.goodbye_cut):
+            return question
+        return "Is there anything else you'd like to know?" if self.english else "और कुछ जानना है आपको?"
+
+
+# ---------------------------------------------------------------- said once is enough
+# Our next step ("हमारी sales team आज ही आपको call करके exact quote बताएगी") is said once in a call. In long practice calls
+# it came up to six times, which sounds like a goodbye again and again. The same for the sample kit (the team's rule),
+# one question asked twice in a reply, and a "धन्यवाद!" at the end of a reply.
+_OUR_TEAM = re.compile(r"team|टीम|sales\s+person|expert|एक्सपर्ट", re.IGNORECASE)
+_REACHES_THEM = re.compile(
+    r"(?:call|कॉल)\s+(?:back\s+)?कर|(?:call|कॉल|quote)\s+(?:\S+\s+){0,3}?(?:नहीं|नही)\s+(?:कर|भेज|दे)|contact\s+कर|quote(?![a-z])\s+(?:\S+\s+){0,8}?(?:भेज|send)|"
+    r"(?:whatsapp|व्हाट्सएप)\s+(?:पर|पे)\s+(?:\S+\s+){0,8}?quote|will\s+(?:\w+\s+){0,2}?(?:call|contact)\b|"
+    r"will\s+(?:\w+\s+){0,2}?(?:send|share)\s+(?:\w+\s+){0,4}?quote", re.IGNORECASE)
+_WILL = re.compile(unicodedata.normalize("NFC", r"(?:ेगी|ेगा|ेंगे|ेंगी|एगी|एगा|एँगे|एंगे)(?![ऀ-ॣ])|\bwill\b"), re.IGNORECASE)
+_SAMPLE = re.compile(r"sample|सैंपल|सैम्पल|सेम्पल|(?<![a-z])kit(?![a-z])|किट", re.IGNORECASE)
+_OFFERS_KIT = re.compile(r"(?:sample|सैंपल|सैम्पल|सेम्पल)\s*(?:kit|किट).*?(?:order\s+कर|ले\s+सक|लेना|लीजिए|लीजिएगा|देख\s+(?:सक|ल)|मँगव|मंगव|"
+                         r"मदद|help|\btry\b|अच्छा\s+रहेगा|समझन|बता\s+सकती|if\s+you\s+like|you\s+can\s+order)|"
+                         r"(?:अगर\s+आप\s+चाहें|if\s+you\s+like).*?(?:sample|सैंपल)\s*(?:kit|किट)", re.IGNORECASE)
+_FOR_A_POUCH = re.compile(  # advice, also without naming a type: "airtight packaging सही रहेगी", "freshness बनी रहेगी"
+    r"moisture|freshness|air[\s-]?tight|barrier|shelf\s+life|नमी|ताज़गी|"
+    r"(?:सही|best|अच्छ[ाेी]|बढ़िया|ठीक|suitable)\s+(?:रहेग|रहेंग|रहता|रहती|रहते|होगा|होगी)|suggest|recommend|works?\s+(?:best|well)", re.IGNORECASE)
+_ABOUT_KIT = re.compile(_SAMPLE.pattern + r"|test|टेस्ट|trial|ट्रायल|\btry\b|charge|shipping|199|free|फ्री|quality|देखन|दिखा|check|चेक", re.IGNORECASE)
+_DAYS_SAID = frozenset(unicodedata.normalize("NFC", w) for w in (
+    "कल परसों सोमवार मंगलवार बुधवार गुरुवार शुक्रवार शनिवार रविवार monday tuesday wednesday thursday friday saturday sunday tomorrow "
+    "सुबह दोपहर शाम रात morning afternoon evening").split())
+_ABOUT_NEXT_STEP = re.compile(
+    r"team|टीम|expert|एक्सपर्ट|call|कॉल|phone|फ़ोन|फोन|contact|quote|quotation|कोटेशन|rates?(?![a-z])|रेट|price|whatsapp|व्हाट्सएप|"
+    r"आगे|next|process|कब(?![ऀ-ॣ])|\bwhen\b|भेज|send|बजे|connect|(?<![a-z])time(?![a-z])|टाइम|समय", re.IGNORECASE)
+_BARE_THANKS = re.compile(r"^\s*(?:(?:जी|बहुत|आपका|तो)[\s,-]+)*(?:धन्यवाद|शुक्रिया|thank\s+you|thanks)(?:\s+(?:जी|आपका|so\s+much|very\s+much))*"
+                          r"\s*[।.!]*\s*$", re.IGNORECASE)
+_SORRY = re.compile(unicodedata.normalize("NFC",
+    r"^\s*(?:जी\s*,?\s*)?(?:(?:माफ़|माफ)\s+(?:कीजिए|कीजिएगा|करना|करिए|करिएगा)|sorry|सॉरी|i'?m\s+(?:so\s+|very\s+)?sorry|my\s+apologies)"
+    r"(?![a-zऀ-ॣ])[\s,।.!]*(?P<rest>.*)$"), re.IGNORECASE | re.DOTALL)
+
+
+def _ends_a_sentence(piece: str) -> bool:
+    return piece.rstrip().endswith(("।", ".", "!", "?", "？"))
+
+
+def _her_sentences(said: str) -> list[str]:
+    return [s for s in re.split(r"(?<=[।.!?])\s+", said.strip()) if s]
+
+
+@functools.lru_cache(maxsize=4096)  # the whole call is read again on every turn
+def gives_next_step(sentence: str) -> bool:
+    """"हमारी team आज ही आपको call करके exact quote बता देगी", "Our team will call you today": what happens after the call.
+    Not the kit's details on WhatsApp, and not "exact rate हमारे expert बता देंगे" (an answer)."""
+    s = unicodedata.normalize("NFC", sentence)
+    return (not s.rstrip().endswith(("?", "？")) and bool(_OUR_TEAM.search(s) and _REACHES_THEM.search(s) and _WILL.search(s))
+            and not _SAMPLE.search(s))
+
+
+@functools.lru_cache(maxsize=1024)
+def _when_said(sentence: str) -> frozenset[str]:
+    """The days in a sentence, and the numbers when it names a clock time ("कल शाम साढ़े चार बजे"): an agreed time said for
+    the first time is news, so that sentence stays."""
+    s = unicodedata.normalize("NFC", sentence.lower())
+    words = _norm_words(s)
+    clock = says_a_time(s) or "बजे" in words or bool(re.search(r"\b(?:am|pm|between)\b", s))
+    return frozenset(w for w in words if w in _DAYS_SAID or (clock and re.fullmatch(SPOKEN_NUMBER, w, re.IGNORECASE)))
+
+
+def not_needed(sentence: str, spoken: list[str], rules: _ReplyRules) -> str | None:
+    """Why a sentence of hers is left out (None: it is said). "repeated": she has said it already. "small_order": a call or
+    a quote from our team for a quantity under our minimum, where there is none (the team, 2026-11-30). What they ask
+    about, a call back they want and a goodbye they asked for stay. Never the end of a sentence she has begun."""
+    if spoken and not _ends_a_sentence(spoken[-1]):
+        return None
+    words, topics = _norm_words(sentence), call_memory.topics_asked(sentence)
+    if len(words) >= 3 and any(_norm_words(s) == words for s in spoken):
+        return "repeated"
+    if topics and topics <= frozenset().union(*(call_memory.topics_asked(s) for s in spoken)):
+        return "repeated"  # "Pouch का size क्या होगा? क्या आपको size पता है?"
+    if (rules.ending.ok or sentence.rstrip().endswith(("?", "？")) or didnt_get_it(rules.text) or hello_check(rules.text)
+            or any(sentence == line for pair in SAFE_LINES.values() for line in pair)):
+        return None  # (they didn't hear it: she says it again)
+    if spoken and _BARE_THANKS.match(sentence):
+        return "repeated"
+    # (the first sentence of an answer stays, except right before our closing message)
+    if (rules.press.step and (about := pressing.hands_over(sentence)) and about <= rules.press.again):
+        return "repeated_handover"
+    if (spoken or not rules.asks) and not gives_next_step(sentence) and pressing.said_before(
+            sentence, rules.her_lines, spoken, rules.text, again=rules.press.again):
+        return "repeated_handover"
+    if rules.asks or (rules.later and not rules.declined):
+        return None
+    asked = re.findall(r"[^।.?!？]*[?？]", rules.last)  # "अभी तुरंत करवा दीजिए" answers her "call कब करें?" (call 81)
+    if gives_next_step(sentence) and not _ABOUT_NEXT_STEP.search(f"{rules.text} {asked[-1] if asked else ''}"):
+        if rules.small:
+            return "small_order"
+        return "repeated" if rules.step_said and _when_said(sentence) <= rules.step_when else None
+    if (rules.kit_said and _OFFERS_KIT.search(sentence) and not (_OUR_TEAM.search(sentence) and _WILL.search(sentence))
+            and not _ABOUT_KIT.search(rules.text) and not _SAMPLE.search(rules.last)):
+        return "repeated"
+    return None
+
+
+def sorry_once(sentence: str, spoken: list[str], rules: _ReplyRules) -> str:
+    """Without a second "माफ़ कीजिए" in a row: with the note for an irritated customer, all 11 replies of a practice call
+    began with one. Not when this line of theirs gives her a new reason, or in a goodbye."""
+    m = _SORRY.match(unicodedata.normalize("NFC", sentence))
+    if (spoken or m is None or rules.told or rules.ending.ok or detect_mood(rules.text) == "irritated"
+            or call_memory.asks_to_repeat(sentence) or not _SORRY.match(unicodedata.normalize("NFC", rules.last))):
+        return sentence
+    rest = m["rest"].strip()
+    if re.search(r"[ऀ-ॣ]", sentence):
+        return rest if rest.startswith("जी") else f"जी {rest}" if rest.split(",")[0].endswith("जी") else f"जी, {rest}".rstrip()
+    return rest[:1].upper() + rest[1:] if rest else "Right,"
+
+
+_WOW = re.compile(r"(?:अरे[ ,]*)?वाह")
+
+
+def no_wow(sentence: str) -> str:
+    """"अरे वाह" sounded put on to the user (call 74; 20 of 492 replies had it): a sentence that opens with it opens with
+    "अच्छा" instead. "वाहन" is another word and stays."""
+    s = sentence.strip()
+    m = _WOW.match(s)
+    if not m:
+        return sentence
+    nxt = s[m.end():m.end() + 1]
+    if nxt and (nxt.isalpha() or unicodedata.category(nxt).startswith("M")):
+        return sentence
+    rest = s[m.end():].lstrip()
+    if rest.startswith("जी") and not (rest[2:3].isalpha() or unicodedata.category(rest[2:3] or " ").startswith("M")):
+        rest = rest[2:]
+    rest = rest.lstrip(" ,!।.")
+    if rest:
+        return f"अच्छा, {rest}"
+    return "अच्छा," if s.endswith(",") else "अच्छा।"  # "अरे वाह," is often the first piece of a longer sentence
+
+
+SPEECH_WORDS_PER_SEC = 2.5  # her speaking rate, used only when the playing sentence's audio length is not known yet
+MIN_UNHEARD_WORDS = 3       # cut on her last word or two: as good as heard (finishing "...होगी?" would sound odd)
+
+
+def heard_part(sentences: list[str], ends: list[float], start: float, cut_at: float, *,
+               from_sentence_start: bool = False) -> tuple[str, str]:
+    """What the customer heard of a reply cut off at `cut_at`, and what they did not: the sentences whose audio had
+    ended, plus the share of the playing sentence's words that its played audio covers (by that sentence's audio
+    length when known, else by her usual speaking rate). `ends[i]` is when sentence i's audio ends, `start` when the
+    reply's audio began, all on the playback clock. from_sentence_start: what they missed starts with the whole
+    sentence they were cut off in (a person says that sentence again, not its last words alone)."""
+    heard: list[str] = []
+    prev = start
+    for i, sentence in enumerate(sentences):
+        end = ends[i] if i < len(ends) else None
+        if end is not None and end <= cut_at:
+            heard.append(sentence)
+            prev = end
+            continue
+        words = sentence.split()
+        played = max(0.0, cut_at - prev)
+        if end is not None and end > prev:
+            k = int(len(words) * min(1.0, played / (end - prev)))
+        else:
+            k = min(len(words), int(played * SPEECH_WORDS_PER_SEC))
+        rest = " ".join([" ".join(words if from_sentence_start and k else words[k:]), *sentences[i + 1:]]).strip()
+        return " ".join([*heard, *words[:k]]).strip(), rest
+    return " ".join(heard).strip(), ""
+
+
+def finish_cut_answer(text: str, rest: str) -> bool:
+    """After her answer was cut off: finish it only when the customer just reacted or checked the line ("अच्छा, ओह",
+    "Hello?"), and only when what they missed says something (not just the end of her question, which their "हाँ"
+    answers). If they answered, asked something new or said "पता है", the reply responds to that: measured on the
+    real model, a note asking it to decide finished the answer in those cases too (0 of 4 right)."""
+    if not (is_backchannel(text, greeting=True) or hello_check(text)):
+        return False
+    tail = rest.strip()
+    return not (tail.endswith(("?", "？")) and not re.search(r"[।.!]", tail[:-1]))
+
+
+_HESITATIONS = {"अ", "अह", "आ", "अं", "उम", "उह", "एह", "uh", "um", "ah", "er", "erm"}
+_NUMBER_WORDS = {"एक": "1", "दो": "2", "तीन": "3", "चार": "4", "पांच": "5", "पाँच": "5", "छह": "6", "छः": "6", "सात": "7",
+                 "आठ": "8", "नौ": "9", "दस": "10", "ग्यारह": "11", "बारह": "12", "पंद्रह": "15", "बीस": "20", "तीस": "30",
+                 "चालीस": "40", "पचास": "50", "सौ": "100"}
+
+
+def content_words(text: str) -> list[str]:
+    """The words that carry meaning in a customer turn, spelled one way, to tell whether a partial transcript and the
+    final one say the same thing: reaction and hesitation sounds dropped, repeats collapsed, English words in the
+    Devanagari spelling partials use ("okay" -> "ओके"), number words as digits ("पांच" -> "5")."""
+    out: list[str] = []
+    for w in _turn_key(text).split():
+        w = _NUMBER_WORDS.get(WORDS.get(w, w), WORDS.get(w, w)).replace("़", "").replace("ँ", "ं")
+        if w in _SINGLE_REACTIONS or w in _HESITATIONS or (out and out[-1] == w):
+            continue
+        out.append(w)
+    return out
+
+
+def silence_started(now: float, voice_end: float, speech_end: float, agent_end: float) -> float:
+    """When the caller started hearing silence before the agent's reply: the end of their own voice, or of the
+    agent's audio if that ended later (a pause is only heard once both have stopped).
+
+    voice_end is the last voiced frame of the caller's audio as we heard it: it comes ~0.4 s before speech
+    recognition reports the end of speech (speech_end), which stands in when our audio missed the voice. Times more
+    than 4 s old are not this turn's: then `now` (the reply's start, as fillers were timed before)."""
+    end = voice_end if 0 < now - voice_end < 4 else speech_end
+    if not 0 < now - end < 4:
+        end = now
+    return min(now, max(end, agent_end))
 
 
 # =====================================================================
@@ -255,6 +1638,9 @@ class CallSession:
         self.direction = direction  # "outbound" (we called) | "inbound" (the customer called us)
         # "outbound" (cold/qualification call) | "inbound" | "callback" (we return a missed inbound call)
         self.purpose = purpose or direction
+        # Settings -> "Remember earlier calls" off: this call starts as a first call (all data stays saved)
+        remember = bool(cfg.get("caller_memory", True))
+        memory = memory if remember else ""
         self.memory = memory        # what we already know about this customer (services/memory.py)
         if greeting_text is None:  # callers pass the greeting they prepared; this is the defensive default
             greeting_text = greeting_for(cfg, self.lead, direction=direction, purpose=self.purpose)
@@ -265,7 +1651,8 @@ class CallSession:
         # Static prompt first (identical across calls with the same settings, direction and purpose -> OpenAI
         # prompt cache), per-call details second (time, customer, memory).
         self.system_prompt = static_system_prompt(cfg, direction, self.purpose)
-        self.lead_prompt = lead_context(self.lead, memory, direction=direction)
+        self.lead_prompt = lead_context(self.lead if remember else first_call_lead(self.lead), memory,
+                                        direction=direction, cfg=cfg)
         self.cache_key = "va-" + hashlib.sha1(self.system_prompt.encode("utf-8")).hexdigest()[:16]
         self._spare_tts: TTSStream | None = None
         self._spare_task: asyncio.Task | None = None
@@ -285,6 +1672,11 @@ class CallSession:
         # turn state
         self.greeted = False
         self.greeting_playing = False
+        self._greeting_end = 0.0      # when her greeting had been heard to the end
+        self._opening_wait = False    # they spoke over it, not clearly: a moment later she asks how she can help
+        self._opened = False          # ...and did (once a call)
+        self._segment_from = 0.0      # when the words of the next transcript began (the first sign of them)
+        self._last_words_at = 0.0     # when speech recognition last heard words
         self.pending_user: list[str] = []
         self.user_speaking = False
         self.last_user_activity = time.monotonic()
@@ -311,17 +1703,69 @@ class CallSession:
         self._stt_speech_start_at = 0.0    # last STT vad.speech_start
         self._speaking_since = 0.0         # when the agent's current speech began
         self._barge_pending = False        # an overlap barge-in is already on its way
+        # the last time the customer's voice cut a reply off: when, and how much of it they had heard (false starts)
+        self._cut: dict[str, Any] | None = None
+        self._last_reply: dict[str, Any] | None = None  # the reply spoken last: its turn, what it answered, its text
+        self._turn_heard_from = 0.0        # when the current reply's own audio starts playing
+        # when the steps of the current reply happened (one timing line per turn in the log, see _log_turn_timing)
+        self._turn_voice_end = 0.0         # the customer's last voiced frame before it
+        self._turn_final_at = 0.0          # their final transcript
+        self._turn_started_at = 0.0
+        self._turn_first_word: tuple[float, str] = (0.0, "")  # the AI model's first word, and which request wrote it
+        self._turn_sent_at = 0.0           # its first words went to the voice engine (their sound follows in ~0.35 s)
+        self._turn_filler_at = 0.0         # a filler started playing
+        self._turn_early = ""              # what became of the reply started early (timing line)
+        self._turn_fresh_voice = False     # its voice socket had to be opened (the ready one was gone)
+        self._prefetch_skip = ""           # why no reply was started early this turn
+        # a reply the customer cut off: what they heard and what they did not, until a reply finishes it (the next
+        # reply's notes say so: on call 77 a cut MOQ answer was taken as given and never finished)
+        self._cut_answer: dict[str, str] | None = None
+        self._playing: dict[str, Any] | None = None  # the reply now playing: its sentences and when each one ends
+        self._interrupted_at = 0.0
+        self._slow_voice = False  # they asked her to speak slower: SLOW_DOWN_PACE for the rest of the call
+        self._retry_next = False           # the next reply is a second try after a false start...
+        self._retry_turn = 0               # ...and this is its turn (a second try is never tried again)
+        self._turn_counts: tuple[int, int, int] | None = None  # (turn, English streak, short answers) before it
+        self.false_starts = 0              # replies started again after such a cut
 
         # loudness of the customer's own speech (phone): decides who may cut the agent off (see _voice_level)
         self._frame_levels: deque[tuple[float, int]] = deque(maxlen=2000)  # (time, RMS) of the last ~40 s
+        self._recent_pcm: deque[tuple[float, bytes]] = deque(maxlen=600)  # their last ~12 s of audio (no-voice check)
+        self.noise_ignored = 0  # transcripts with no voice behind them (traffic and the like), never answered
         self._voice_levels: deque[int] = deque(maxlen=12)  # loudness of the customer's turns
         self._last_final_at = 0.0
+        self._last_level = 0  # how loud the previous transcript was
         self.background_ignored = 0  # near-silent "speech" never answered (a TV far away, a whisper)
 
         # language: English once asked (locked) or after two English turns in a row (auto: ends on Hindi)
         self._lang_auto = False
         self._english_streak = 0
         self.tts_cfg = cfg  # what the voice engine reads with (English calls: en-IN)
+        self.no_calls = False  # they said "don't call me": no call-back offers for the rest of the call
+        self.deletion_request = False  # they asked us to delete their recording / number: the dashboard flags the call
+        self.guard_events: list[dict[str, Any]] = []  # sentences the reply guard / the last check changed
+        self.kept_going = 0  # times the call went on when it would have ended without the customer wanting it
+        self._last_line = False  # the last words before a hang-up nobody can stop (time is up): not cut off
+        # lines whose number was read twice (_check_order), by (their line, what Heer had said before it)
+        self.order_reads: dict[tuple[str, str], OrderRead] = {}
+        # her lines that are ready in a calm take (steady_voice), and how many this call has used
+        self.steady: dict[str, bytes] = {}
+        self.steady_used = 0
+        # lines that may turn us down, as the AI read them (_check_refusal), by the same key
+        self.end_reads: dict[tuple[str, str], bool] = {}
+        # what they want of the call with a line (later, no, no more calls, "I told you"), as line_reader read it
+        self.meant: Meant = {}
+        # their lines that ask for the rate, a date or a number in words the patterns don't know (_check_asks)
+        self.ask_reads: dict[str, frozenset[str]] = {}
+        # what they have told us on this call (call_memory): the notes in use, newer ones not in use yet, and the
+        # background task that keeps them
+        self.notes = call_memory.EMPTY
+        self._newer_notes: call_memory.Memory | None = None
+        self._notes_due = False
+        self._notes_task: asyncio.Task | None = None
+        self._reading: tuple[str, int, asyncio.Task] | None = None  # (words, history length, their message being read)
+        self._message_read = False   # this message was read before her reply: the notes wait for the next one
+        self._notes_waited = False   # ... but never twice in a row
 
         # human touches
         self.mood: str | None = None          # irritated / busy / friendly / brief (from their words)
@@ -334,11 +1778,32 @@ class CallSession:
         self._prefetch: _Prefetch | None = None  # reply started before the final transcript (fast_replies)
         self._reply_user_text = ""            # what the reply being prepared answers (taken back if they go on)
         self.prefetch_used = 0
+        # facts for the call-review agent (saved in the call's metrics)
+        self.settings_rev = agent_config.current_revision()  # which version of the settings this call used
+        self.barge_ins = 0        # the customer cut the agent off
+        self.replies_held = 0     # a reply taken back because the customer went on talking
+        self.quick_replies = 0    # "Hello?" answered without the LLM
 
         # silence handling
         self.silence_stage = 0  # 0 normal, 1 asked "are you there?"
+        self._await_reaction = False  # the agent answered without asking anything: the customer's turn to react
+        self._check_ins = 0            # how many "anything else?" lines this call (each one is different)
         self._silence_prompt_end = 0.0
         self._local_speech_since: float | None = None
+
+        # does their sound still reach us? (phone_line.py; browser test calls send none while muted, so not there)
+        self.phone_line = PhoneLine() if transport.channel == "phone" else None
+        # her small sounds, for the call-review agent: when each one came, and the pause between one and her answer
+        self.sounds: list[dict[str, Any]] = []
+        self._filler_end = 0.0            # when the filler of this reply ends
+        self._filler_acks = False         # ... and it was a "जी" or "हाँ जी", not "हम्म"
+        self._ack_played = False          # "अच्छा" was joined to this reply...
+        self._last_reply_had_ack = False  # ... or to the last one (never twice in a row)
+        # a reply their sound stopped before she had begun to say it: (when, the words it answered)
+        self._unsaid: tuple[float, str] | None = None
+        self._line_back_at = 0.0  # when it came back after a long break, until somebody speaks
+        self._line_sorries = 0
+        self._ended_at = 0.0      # when the call ended: closing the sockets and saving come after it
 
         # audio plumbing
         self.rec_rate = 8000 if transport.in_rate == 8000 else 16000
@@ -389,46 +1854,64 @@ class CallSession:
             language_code=self.cfg.get("language_code") or "hi-IN",
             on_event=self._on_stt,
         )
+        self.stt.keep_trying = self._line_breaking
         await self.stt.start()
         self._tasks += [
             asyncio.create_task(self._prepare_clips()),
             asyncio.create_task(self._watchdog()),
             asyncio.create_task(self._level_reporter()),
             asyncio.create_task(self._greet()),
-            asyncio.create_task(warmup()),  # open the OpenAI connection before the first reply
+            asyncio.create_task(warmup()),  # open the OpenAI connection before the first reply...
+            asyncio.create_task(warmup()),  # ...and a second one, so the call notes never make a reply wait for its own
         ]
         self._prepare_spare_tts()
         await self.ended.wait()
 
     async def _prepare_clips(self) -> None:
         """Pre-synthesise short lines so they play with zero latency."""
+        self.steady = await asyncio.to_thread(steady_voice.load_all, self.cfg, self.t.out_rate)
         texts: dict[str, str] = {
-            "silence_prompt": self.cfg.get("silence_prompt_text", ""),
-            "silence_goodbye": self.cfg.get("silence_goodbye_text", ""),
+            "silence_prompt": self._cfg_line("silence_prompt_text"),
+            "silence_goodbye": self._cfg_line("silence_goodbye_text"),
             "closing": self._closing_text(),
             "error": ERROR_LINE,
             "hello_reply": HELLO_REPLY["hindi"],
             "hear_you": HEAR_YOU_REPLY["hindi"],
+            "line_back": LINE_BACK,
+            "opening_reply": OPENING_REPLY["inbound" if self.direction == "inbound" else "outbound"],
         }
+        for i, w in enumerate(CHECK_IN_LINES["hindi"]):
+            texts[f"check_in_hindi_{i}"] = w
         if self.cfg.get("listening_sounds", True):
             for i, w in enumerate(LISTENING_SOUNDS["hindi"]):
                 texts[f"listen_{i}"] = w
-        if self.cfg.get("fillers_enabled", True):
-            for i, w in enumerate(self.cfg.get("filler_words") or []):
-                word = w.strip().rstrip(".…")
-                # a filler plays before the reply exists: one that claims understanding ("समझ गई") is skipped
-                if word and "समझ" not in word:
-                    texts[f"filler_{i}"] = word + "..."  # trailing "..." = drawn-out, thinking tone
-                    self._filler_texts[f"filler_{i}"] = word
+        for i, (word, said) in enumerate(steady_voice.filler_lines(self.cfg).items()):
+            texts[f"filler_{i}"] = said
+            self._filler_texts[f"filler_{i}"] = word
 
         await self._build_clips(texts, self.cfg)
 
     async def _build_clips(self, texts: dict[str, str], cfg: dict) -> None:
+        def too_long(key: str, pcm: bytes) -> bool:
+            """A filler plays before the real answer: a long one would hold it up."""
+            return key.startswith(("filler_", "en_filler_")) and len(pcm) / 2 / self.t.out_rate > FILLER_MAX_SEC
+
         async def one(key: str, text: str) -> None:
             if not text.strip() or key in self.clips:
                 return
             try:
-                pcm = await tts_rest(text, cfg, self.t.out_rate)
+                pcm = self.steady.get(text) if cfg is self.cfg else None
+                pcm = pcm or await tts_rest(text, cfg, self.t.out_rate)
+                if too_long(key, pcm):  # one fresh take: most are under 2 s
+                    forget_clip(text, cfg, self.t.out_rate)
+                    pcm = await tts_rest(text, cfg, self.t.out_rate)
+                if not pcm:
+                    log.warning("clip %s came back silent: not used", key)
+                    return
+                if too_long(key, pcm):
+                    forget_clip(text, cfg, self.t.out_rate)  # so the next call tries again
+                    log.warning("filler %s came back %.1f s long: not used", key, len(pcm) / 2 / self.t.out_rate)
+                    return
                 # listening sounds are said softly, under the customer's voice
                 self.clips[key] = scale_volume(pcm, LISTENING_VOLUME) if "listen_" in key else pcm
             except Exception as e:  # noqa: BLE001
@@ -438,10 +1921,11 @@ class CallSession:
 
     async def _prepare_english_clips(self) -> None:
         """The English call's fixed lines, fillers and listening sounds, built when the call switches."""
-        texts = {f"en_{k}": v for k, v in ENGLISH_LINES.items()}
+        texts = {f"en_{k}": fill_template(v, self.cfg, self.lead) for k, v in ENGLISH_LINES.items()}
+        texts.update({f"check_in_english_{i}": w for i, w in enumerate(CHECK_IN_LINES["english"])})
         if self.cfg.get("fillers_enabled", True):
             for i, w in enumerate(ENGLISH_FILLERS):
-                texts[f"en_filler_{i}"] = w + "..."
+                texts[f"en_filler_{i}"] = w + "."
                 self._filler_texts[f"en_filler_{i}"] = w
         if self.cfg.get("listening_sounds", True):
             for i, w in enumerate(LISTENING_SOUNDS["english"]):
@@ -487,16 +1971,17 @@ class CallSession:
         return None
 
     def _system_line(self, key: str) -> tuple[str, str]:
-        """(clip key, text) of a fixed line ("silence_prompt", "silence_goodbye", "closing", "error") in the
-        call's language."""
+        """(clip key, text) of a fixed line ("silence_prompt", "silence_goodbye", "closing", "error", "line_back") in
+        the call's language."""
         if self.english:
             en_key = "inbound_closing" if key == "closing" and self.direction == "inbound" else key
-            return f"en_{en_key}", ENGLISH_LINES.get(en_key, "")
+            return f"en_{en_key}", fill_template(ENGLISH_LINES.get(en_key, ""), self.cfg, self.lead)
         texts = {
-            "silence_prompt": self.cfg.get("silence_prompt_text", ""),
-            "silence_goodbye": self.cfg.get("silence_goodbye_text", ""),
+            "silence_prompt": self._cfg_line("silence_prompt_text"),
+            "silence_goodbye": self._cfg_line("silence_goodbye_text"),
             "closing": self._closing_text(),
             "error": ERROR_LINE,
+            "line_back": LINE_BACK,
         }
         return key, texts.get(key, "")
 
@@ -513,6 +1998,10 @@ class CallSession:
         elif found in ("irritated", "busy"):
             if not (mood == "irritated" and found == "busy"):  # irritated outranks busy
                 mood = found
+        elif mood in ("busy", "irritated") and (asks_for_info(user_text) or talks_on(user_text, self._last_agent_text())):
+            mood = None  # they go on talking to us: they have the time (call 98 kept offering a call back), or are calm again
+        elif found == "brief" and mood != "busy" and mood != "irritated":
+            mood = "brief"
         elif mood in (None, "brief", "friendly"):
             if short >= 3:
                 mood = "brief"
@@ -521,13 +2010,11 @@ class CallSession:
         return mood, short
 
     def _update_mood(self, user_text: str) -> str | None:
-        """Track the mood; returns the note for this reply. A calmer / quicker voice follows the mood."""
+        """Track the mood; returns the note for this reply. Only her words follow the mood, never her voice."""
         before = self.mood
         self.mood, self._short_answers = self._next_mood(user_text)
         if self.mood != before:
             log.info("session %s mood -> %s", self.uuid, self.mood or "neutral")
-            if MOOD_PACE.get(self.mood, 1.0) != MOOD_PACE.get(before, 1.0):
-                self._refresh_spare_tts()
         return MOOD_NOTES.get(self.mood) if self.mood else None
 
     def _language_preview(self, text: str) -> str | None | bool:
@@ -546,11 +2033,297 @@ class CallSession:
         return None
 
     def _messages(self, history: list[dict], notes: list[str]) -> list[dict]:
-        """What the LLM sees: the cached static prompt, the call's details, the conversation, then this
-        turn's notes (mood first, language last: the last word is the strongest)."""
+        """What the LLM sees: the cached static prompt, the call's details, the whole conversation so far, then this
+        turn's notes (mood first, language and answer-then-wait last: the last word is the strongest). The whole call:
+        with only the last 24 messages, call 82 (8 min, 2026-11-24) asked again after 5 minutes for the product,
+        the pouch type and the variants the customer had given in its first minute."""
         return [{"role": "system", "content": self.system_prompt},
-                {"role": "system", "content": self.lead_prompt}, *history[-24:],
+                {"role": "system", "content": self.lead_prompt}, *history[-MAX_HISTORY_MESSAGES:],
                 *({"role": "system", "content": n} for n in notes)]
+
+    def _turn_notes(self, text: str, mood: str | None, no_calls: str | None, language: str | None,
+                    upto: int | None = None) -> list[str]:
+        """This turn's notes. A customer who asked for something gets the answer-then-wait note (or, for what only a
+        person can commit to, the hand-over note), last. What they
+        ask about is not their company name, even when it says "आपके brand का नाम क्या है". Words that were probably
+        misheard are asked about first. What they ask for the third time is left out (pressing)."""
+        misheard = misheard_note(text)
+        last = self._last_agent_text(upto)
+        drug = drug_refused(self.history[:upto], text, getattr(self, "cfg", None) or agent_config.DEFAULT_AGENT_SETTINGS,
+                            getattr(self, "notes", call_memory.EMPTY))
+        meant = getattr(self, "meant", None)
+        press = Pressed() if drug is not None else pressed(
+            self.history[:upto], text, getattr(self, "notes", call_memory.EMPTY), no_calls=bool(no_calls),
+            reads=getattr(self, "ask_reads", None), meant=meant)
+        if read_later(self.history[:upto], text, later_lines(meant)) and not no_calls:
+            mood = MOOD_NOTES["busy"]
+        q = press.rest if press.answer else text  # what this reply answers
+        asked = asks_for_info(q) and not pressing.asks_what_we_need(q)  # (her next question answers that one)
+        # ("आपके brand का नाम क्या है?" asks for ours, also right after she asked for theirs)
+        company = None if asks_our_name(text) and not call_memory.introduces(text) else (
+            company_name_note(text, last, asked=asked) or supplier_name_note(text, last, asked=asked))
+        cut = getattr(self, "_cut_answer", None)
+        cut = cut_answer_note(cut["heard"], cut["rest"]) if cut and finish_cut_answer(text, cut["rest"]) else None
+        can_call = not misheard and not no_calls and not asked_no_calls(text) and drug is None
+        # a time stands when it answers "when should we call" or comes with asking for a call
+        time_agreed = can_call and says_a_time(text) and (
+            wants_our_expert(text) or asks_for_a_call(text)
+            or ("?" in last and any(w in last.lower() for w in ("time", "टाइम", "समय", "कब"))))
+        wait = None
+        if wants_to_end_call(text):
+            wait = HANG_UP_NOTE
+        elif is_cut_off(text):
+            wait = CUT_OFF_NOTE
+        elif asks_to_delete(text) and not misheard:
+            wait = DELETE_REQUEST_NOTE
+        elif wants_to_speak(text):
+            wait = LET_THEM_TALK_NOTE
+        elif time_agreed:
+            wait = TIME_AGREED_NOTE
+        elif can_call and wants_our_expert(text):
+            wait = EXPERT_CALL_NOTE
+        elif asked and not misheard:
+            # the design / what-we-make answers come from the Knowledge base: with that section emptied, a person answers
+            cfg = getattr(self, "cfg", None) or agent_config.DEFAULT_AGENT_SETTINGS
+            knows_gst = any(_GST.search(section_text(cfg, key)) for key in BUSINESS_KEYS)
+            wait = (SMELL_NOTE if about_smell(q)
+                    else GST_EXPERT_NOTE if asks_gst_detail(q)
+                    else HAND_OVER_NOTE if needs_expert(q) or (asks_gst(q) and not knows_gst)
+                    else OWN_ANSWER_NOTE if pushes_back_on_team(q)
+                    else GST_NOTE if asks_gst(q)
+                    else DEADLINE_NOTE if asks_if_by_then(q) and section_text(cfg, "kb_delivery")
+                    else COLOUR_NOTE if asks_colour_match(q) and "as close as possible" in
+                    section_text(cfg, "kb_products").lower()
+                    else COMPANY_INTRO_NOTE if asks_which_company(q)
+                    else OUR_NAME_NOTE if asks_our_name(q)
+                    else location_note(self.history, upto, cfg) if asks_our_location(q)
+                    else visit_note(cfg) if asks_visit(q)
+                    else NUMBER_SOURCE_NOTE if asks_number_source(q) and "where we got their number" in
+                    section_text(cfg, "kb_boundaries").lower()
+                    else AI_QUESTION_NOTE if asks_if_ai(q)
+                    else ORDER_STATUS_NOTE if asks_order_status(q)
+                    else TEAM_WHEN_NOTE if asks_when_team(q)
+                    else PRINT_TECH_NOTE if asks_print_tech(q) and "hybrid led" in section_text(cfg, "kb_products").lower()
+                    else COMPANY_INTRO_NOTE if asks_about_our_company(q)
+                    else (DESIGN_NOTE if section_text(cfg, "kb_design") else HAND_OVER_NOTE) if asks_if_we_design(q)
+                    else (NO_DESIGN_NOTE if section_text(cfg, "kb_design") else HAND_OVER_NOTE) if has_no_design(q)
+                    else (WHAT_WE_MAKE_NOTE if section_text(cfg, "kb_company") else HAND_OVER_NOTE)
+                    if asks_what_we_make(q) else ANSWER_THEN_WAIT_NOTE)
+        smell = SMELL_SAID_NOTE if wait is None and not misheard and about_smell(text) else None
+        # how many pieces and which pouch type: what the rules say about them is decided here, not by the model
+        before = self.history[:upto]
+        may_offer_kit = (not no_calls and not asked_no_calls(text) and not _refused_product(before, text)
+                         and drug is None)
+        english = language in (ENGLISH_AUTO_NOTE, ENGLISH_PREFERRED_NOTE, ENGLISH_TURN_NOTE)
+        qty = None if drug is not None else order_note(
+            before, text, getattr(self, "cfg", None) or agent_config.DEFAULT_AGENT_SETTINGS,
+            kit=may_offer_kit, english=english, reads=getattr(self, "order_reads", None))
+        if (not misheard and may_offer_kit and wait in (None, ANSWER_THEN_WAIT_NOTE) and unsure_of_the_type(text, last)
+                and not kit_was_offered(before)):
+            wait = KIT_HELP_ANSWER_NOTE if asked else KIT_HELP_NOTE
+        told = None
+        if (not misheard and not no_calls and wait not in (HANG_UP_NOTE, CUT_OFF_NOTE, DELETE_REQUEST_NOTE)
+                and told_already(before, text, meant)):
+            told = TOLD_YOU_NOTE
+            if mood == MOOD_NOTES["irritated"]:
+                mood = None  # it would have her say sorry for the call and end it
+            if wait == ANSWER_THEN_WAIT_NOTE:
+                wait = None  # "कितनी बार बताऊँ" asks nothing (and TOLD_YOU_NOTE covers a real question)
+        explain = DETAIL_NOTE if wait == ANSWER_THEN_WAIT_NOTE and wants_detail(q) else None
+        # she has told them the area: a question about the place in words the patterns don't know gets the exact one
+        cfg = getattr(self, "cfg", None) or agent_config.DEFAULT_AGENT_SETTINGS
+        address = (exact_address(cfg) if wait == ANSWER_THEN_WAIT_NOTE and area_told(self.history[:upto])
+                   and not place_told(self.history[:upto]) else "")
+        near = where_next_note(address) if address else None
+        needs = None
+        # (her next question waits when she had asked none: she only says that again)
+        say_again = SAY_AGAIN_NOTE if (wait is None and not misheard and not no_calls and drug is None and told is None
+                                       and last and didnt_get_it(text)) else None
+        known, understood_first = None, False
+        if wait not in (HANG_UP_NOTE, CUT_OFF_NOTE, DELETE_REQUEST_NOTE) and not no_calls:
+            cfg = getattr(self, "cfg", None) or agent_config.DEFAULT_AGENT_SETTINGS
+            settled = call_plan(before, text, cfg, getattr(self, "notes", call_memory.EMPTY),
+                                getattr(self, "order_reads", None))
+            if drug is not None or press.quiet:
+                settled = nothing_to_ask(settled)
+            ending = call_ending(before, text, settled, getattr(self, "end_reads", {}).get((text, last)), meant)
+            if ending.ok and ending.why in _CLOSES and wait in (None, ANSWER_THEN_WAIT_NOTE, KIT_HELP_NOTE):
+                wait, qty = GOODBYE_NOTE.format(why=_CLOSES[ending.why]), None
+            else:
+                if (wait is None and not ending.ok and settled.next is None and only_agrees(text)
+                        and (asks_anything_else(last) or not last.rstrip().endswith(("?", "？")))
+                        and any(m.get("role") == "assistant" and _SAID_NEXT_STEP.search(str(m.get("content") or ""))
+                                for m in before)):
+                    wait = JUST_OK_NOTE
+                # her next question is left out when this reply shouldn't ask one: an answer to theirs, a customer who
+                # can't talk now or is annoyed, a line that may end the call
+                ask = ((told is not None or not asked) and wait is None and not ending.ok
+                       and (say_again is None or "?" in last or "？" in last)
+                       and not not_now(before, text, later_lines(meant))
+                       and wants_now(before, text, meant) not in ("no", "no_calls")
+                       and mood not in (MOOD_NOTES["busy"], MOOD_NOTES["irritated"])
+                       and not press.again and not pressing.tired_of_questions(text))
+                if ask and told is None and say_again is None and answer_kind(text) == "full":
+                    needs = THEIR_LINE_NOTE  # nothing in its words says so, but it may need an answer first
+                known = call_memory.memory_note(settled, cfg, english, may_ask=ask, asked_anything_else=any(
+                    m.get("role") == "assistant" and asks_anything_else(str(m.get("content") or "")) for m in before))
+        if drug is not None:
+            known = REFUSED_NOTE.format(drug=drug.english)
+        if not misheard and not no_calls and drug is None and told is None and mood != MOOD_NOTES["irritated"]:
+            got = all_of_it(text, before, getattr(self, "notes", call_memory.EMPTY),
+                            getattr(self, "cfg", None) or agent_config.DEFAULT_AGENT_SETTINGS, english)
+            if got and wait in (None, ANSWER_THEN_WAIT_NOTE, HAND_OVER_NOTE, DEADLINE_NOTE):
+                known = f"{known}\n\n{got}" if known else got
+                if wait is not None:
+                    understood_first = True
+        place = None if misheard else kit_place(text)
+        where = kit_place_note(*place) if place else None
+        # (only when another note, full of Hindi examples, would otherwise come after the language note)
+        last_words = ENGLISH_LAST_NOTE if english and (cut or told or say_again or needs or wait or smell) else None
+        # the last word is the strongest: with the language alone there, she asked a question after every answer
+        if last_words and wait == ANSWER_THEN_WAIT_NOTE:
+            last_words += ENGLISH_ANSWER_WAIT
+        elif last_words and wait and "NOT contain a question mark" in wait:
+            last_words += ENGLISH_NO_QUESTION
+        if understood_first:
+            wait += UNDERSTOOD_FIRST
+        again = pressed_note(press.again, press.rest) if press.answer else None
+        if again:
+            told = None  # ("मैंने सब बता दिया, rate बताओ, और zip लगेगी?": no sorry and no question, only the zip)
+        return [n for n in (mood, no_calls, misheard, known, company, qty, where, smell, language, cut, told, say_again,
+                            needs, near, wait, explain, again, last_words) if n]
+
+    # ------------------------------------------------------------------ the whole message, before she answers it
+    def _worth_reading(self, text: str, upto: int) -> bool:
+        return settings.openai_ready and read_first(self.history[:upto], text, self.cfg, self._newer_notes or self.notes,
+                                                    self.order_reads)
+
+    def _start_reading(self, text: str) -> None:
+        """They just stopped talking: read their message while speech recognition is still finishing."""
+        key = " ".join(content_words(_turn_key(text)))
+        reading = self._reading
+        if reading is not None:
+            if reading[:2] == (key, len(self.history)):
+                return
+            reading[2].cancel()
+        self._reading = (key, len(self.history), asyncio.get_running_loop().create_task(
+            line_reader.read(list(self.history), text, self.cfg, kind=answer_kind)))
+
+    async def _read_message(self, text: str, upto: int) -> call_memory.Memory | None:
+        """What their message tells, read before she answers: the reading that has already started, when it is of the
+        same words, else a new one. None: not worth it, a failure or no answer in time (the word patterns decide)."""
+        reading, self._reading = self._reading, None
+        if not self._worth_reading(text, upto):
+            if reading is not None:
+                reading[2].cancel()
+            return None
+        started, last = time.monotonic(), self._last_agent_text(upto)
+        if reading is not None and reading[:2] == (" ".join(content_words(_turn_key(text))), upto):
+            task, early = reading[2], True
+        else:
+            if reading is not None:
+                reading[2].cancel()
+            task, early = asyncio.get_running_loop().create_task(
+                line_reader.read(self.history[:upto], text, self.cfg, kind=answer_kind)), False
+        try:
+            in_time = await self._in_time(task)
+        except asyncio.CancelledError:
+            task.cancel()  # her reply was cut off or taken back
+            raise
+        if not in_time:
+            log.info("message read on %s: not in time (%.2f s), it counts from her next reply on", self.uuid,
+                     time.monotonic() - started)
+            spawn(self._keep_late_reading(task, text, last))
+            return None
+        got = task.result()
+        log.info("message read on %s, waited %.2f s%s: %s, products %d, wants %s", self.uuid, time.monotonic() - started,
+                 " (started early)" if early else "", sorted(got.topics) if got else None, len(got.items) if got else 0,
+                 (got.wants or "talk") if got else None)
+        if got is not None and got.wants:
+            self.meant[(text, last)] = got.wants
+        return got
+
+    async def _in_time(self, reading: asyncio.Task) -> bool:
+        """Wait for a reading: READ_MAX_SEC at most, and READ_GRACE_SEC once the reply written meanwhile has begun."""
+        start, begun = time.monotonic(), 0.0
+        while not reading.done():
+            await asyncio.wait({reading}, timeout=0.05)
+            now = time.monotonic()
+            if not begun and self._prefetch is not None and self._prefetch.tokens:
+                begun = now
+            if now - start >= READ_MAX_SEC or (begun and now - begun >= READ_GRACE_SEC):
+                break
+        return reading.done()
+
+    async def _keep_late_reading(self, reading: asyncio.Task, text: str, last: str) -> None:
+        got = await reading
+        if got is None or self.ending:
+            return
+        log.info("late reading on %s: %s, products %d, wants %s", self.uuid, sorted(got.topics), len(got.items),
+                 got.wants or "talk")
+        if got.wants:
+            self.meant[(text, last)] = got.wants
+        self._newer_notes = call_memory.merge(self._newer_notes or self.notes, got)
+
+    def _write_ahead(self, text: str, upto: int, mood: str | None, no_calls: str | None, language: str | None) -> None:
+        """Their final words have to be checked by the AI before she answers: start her reply now, as if the checks find
+        nothing new. It is used when that is so, which means with exactly the same notes (_claim_prefetch)."""
+        if self._prefetch is not None or not settings.openai_ready or not self.cfg.get("fast_replies", True):
+            return
+        order = worth_checking(text) and (text, self._last_agent_text(upto)) not in self.order_reads
+        if not (order or self._worth_reading(text, upto) or pressing.to_read(self.history[:upto], text, self.ask_reads)):
+            return
+        self._use_newer_notes()
+        notes = self._turn_notes(text, mood, no_calls, language, upto)
+        pf = _Prefetch(_turn_key(text), upto, tuple(notes), ahead=True)
+        pf.task = asyncio.get_running_loop().create_task(pf.run(self._messages(self.history, notes), self.cache_key))
+        self._prefetch = pf
+
+    async def _check_order(self, text: str, upto: int) -> None:
+        """Read this line a second time when a number in it can decide what she may say (about 1 line in 40): which of the
+        numbers the code found is their order, and which type they want (order_reader). What the two readings say
+        together is kept for the rest of the call. Nothing to check, a failure or no answer in time: the patterns decide."""
+        last = self._last_agent_text(upto)
+        if (text, last) in self.order_reads or not worth_checking(text) or not settings.openai_ready:
+            return
+        numbers = list(numbers_said(text))
+        started = time.monotonic()
+        answer = await order_reader.ask(self.history[:upto], text, numbers)
+        if answer is None:
+            return
+        read = combine(text, last, answer.number, answer.type)
+        self.order_reads[(text, last)] = read
+        log.info("order check on %s in %.2f s: pieces %s, unclear %s, type %s", self.uuid, time.monotonic() - started,
+                 tuple(read.pieces) if read.pieces else None, tuple(read.unclear) if read.unclear else None, answer.type)
+
+    async def _check_refusal(self, text: str, upto: int) -> None:
+        """A line that may turn the whole thing down, in words the patterns aren't sure about (endings.maybe_no, about 1
+        real line in 1,000) or as line_reader read it, is read once by the AI before she answers: yes gets her goodbye,
+        anything else goes on."""
+        key = (text, self._last_agent_text(upto))
+        if (key not in self.end_reads and settings.openai_ready
+                and (maybe_no(text) or self.meant.get(key) in ("no", "no_calls"))):
+            self.end_reads[key] = await end_reader.ask(self.history[:upto], text)
+            log.info("session %s: refusal check: %s", self.uuid, self.end_reads[key])
+
+    async def _check_asks(self, text: str, upto: int) -> None:
+        """Read the lines that may ask for the rate, a date or a number in words the patterns don't know, only when they
+        can make this the third ask (about once in twelve real calls)."""
+        lines = pressing.to_read(self.history[:upto], text, self.ask_reads) if settings.openai_ready else []
+        if not lines:
+            return
+        started = time.monotonic()
+        found = await ask_reader.ask(self.history[:upto], text, lines)
+        log.info("session %s: %d lines read for what they ask, in %.2f s: %s", self.uuid, len(lines),
+                 time.monotonic() - started, None if found is None else [sorted(x) for x in found.values()])
+        self.ask_reads |= found or {}
+
+    def _last_agent_text(self, upto: int | None = None) -> str:
+        """What the agent said last, before history[upto] (default: the whole history)."""
+        for m in reversed(self.history[:upto]):
+            if m.get("role") == "assistant":
+                return str(m.get("content") or "")
+        return ""
 
     # ------------------------------------------------------------------ fast replies (prefetch)
     def _maybe_prefetch(self) -> None:
@@ -558,26 +2331,44 @@ class CallSession:
         let the LLM start on the reply now, from the latest partial transcript. The final transcript, ~0.7 s
         after the voice ends on Sarvam (measured), decides whether it is used."""
         if (not self.cfg.get("fast_replies", True) or not settings.openai_ready or self.ending or not self.greeted
-                or self.greeting_playing or self.agent_audible() or self.responding() or self.respond_after_playback
-                or self.english):
+                or self.greeting_playing or self.english):
             # English calls: the partial transcripts come in Devanagari ("Around फाइव थाउजेंड") while the final
             # one is English, so an early reply could never match
             return
+        if self.agent_audible() or self.responding() or self.respond_after_playback:
+            self._prefetch_skip = "she was talking"
+            return
         partial = self._last_partial.strip()
         if not partial:
+            self._prefetch_skip = "no words yet"
             return
         text = " ".join([*self.pending_user, partial]).strip()
         key = _turn_key(text)
         pf = self._prefetch
         if pf is not None and (pf.key == key or len(key.split()) < len(pf.key.split())):
             return  # already writing this (or STT briefly re-decoded a shorter version: keep the longer one)
-        if sounds_unfinished(text) or hello_check(text) or self._is_background(self._voice_level(time.monotonic())):
-            return  # those take another path
+        # those take another path
+        skip = ("sentence unfinished" if sounds_unfinished(text) else "hello" if hello_check(text)
+                else "quiet voice" if self._is_background(self._voice_level(time.monotonic()))
+                else "refused product" if drug_refused(self.history, text, self.cfg, self._newer_notes or self.notes)
+                else "kept asking" if pressing.to_read(self.history, text, self.ask_reads) or pressed(
+                    self.history, text, self._newer_notes or self.notes, no_calls=self.no_calls, reads=self.ask_reads).alone
+                else "order check" if worth_checking(text) else "refusal check" if maybe_no(text) else "")
+        if skip in ("", "order check") and self._worth_reading(text, len(self.history)):
+            self._start_reading(text)
+            skip = "reading the message"
+        if skip:
+            self._prefetch_skip = skip
+            return
         lang_note = self._language_preview(text)
         if lang_note is False:
+            self._prefetch_skip = "language switch"
             return
+        self._prefetch_skip = ""
+        self._use_newer_notes()
         mood, _ = self._next_mood(text)
-        notes = [n for n in ((MOOD_NOTES.get(mood) if mood else None), lang_note) if n]
+        no_calls = NO_CALLS_NOTE if self.no_calls or asked_no_calls(text) else None
+        notes = self._turn_notes(text, MOOD_NOTES.get(mood) if mood else None, no_calls, lang_note)
         self._drop_prefetch("replaced")
         pf = _Prefetch(_turn_key(text), len(self.history), tuple(notes))
         messages = self._messages([*self.history, {"role": "user", "content": text}], notes)
@@ -588,18 +2379,38 @@ class CallSession:
         pf, self._prefetch = self._prefetch, None
         if pf is not None:
             pf.cancel()
+        reading, self._reading = self._reading, None
+        if reading is not None:
+            reading[2].cancel()
 
     def _claim_prefetch(self, user_text: str, history_len: int, notes: list[str]) -> _Prefetch | None:
-        """The early reply, if it was written for exactly this turn (same words, same conversation, same notes)."""
+        """The early reply, if it was written for this turn: the same words (or the same content words: the final
+        transcript often only adds a "हाँ", repeats a word or spells "okay" / "5" where the partial had "ओके" /
+        "पांच"), the same conversation and the same notes. The outcome goes on the turn's timing line."""
         pf, self._prefetch = self._prefetch, None
+        skip, self._prefetch_skip = self._prefetch_skip, ""
         if pf is None:
+            self._turn_early = f"none ({skip or 'not started'})"
             return None
-        if pf.key != _turn_key(user_text):  # logged to tune matching later (local log only)
-            log.info("early reply not used on %s: final words differ (%r vs %r)", self.uuid, pf.key,
-                     _turn_key(user_text))
-        if pf.key == _turn_key(user_text) and pf.history_len == history_len and pf.notes == tuple(notes) \
-                and pf.error is None:
+        final = _turn_key(user_text)
+        same = pf.key == final or content_words(pf.key) == content_words(final)
+        if not same:  # logged to tune matching later (local log only)
+            self._turn_early = "words differ"
+            log.info("early reply not used on %s: final words differ (%r vs %r)", self.uuid, pf.key, final)
+        elif pf.history_len != history_len:
+            self._turn_early = "conversation moved on"
+        elif pf.notes != tuple(notes):
+            self._turn_early = "notes differ"
+            log.info("early reply not used on %s: notes differ (early %s / final %s)", self.uuid,
+                     [n[:40] for n in pf.notes if n not in notes], [n[:40] for n in notes if n not in pf.notes])
+        elif pf.error is not None:
+            self._turn_early = "failed"
+        elif pf.ahead:
+            self._turn_early = "written during the check"
+            return pf
+        else:
             self.prefetch_used += 1
+            self._turn_early = "used"
             log.info("early reply used on %s (started %.0f ms before the final transcript)", self.uuid,
                      (time.monotonic() - pf.started) * 1000)
             return pf
@@ -623,31 +2434,53 @@ class CallSession:
         if kind is None or sum(1 for t in self._quick_replies if now - t < 30) >= QUICK_REPLY_LIMIT:
             return False
         self._quick_replies.append(now)
+        self.quick_replies += 1
         self._drop_prefetch("quick reply")
         lang = "english" if self.english else "hindi"
         reply = (HEAR_YOU_REPLY if kind == "hear_me" else HELLO_REPLY)[lang]
         key = ("en_" if self.english else "") + ("hear_you" if kind == "hear_me" else "hello_reply")
+        if kind == "hello" and not self.turns and not self.english and not self._opened:
+            key, reply = self._opening_line()
         log.info("quick reply on %s (%s): %s", self.uuid, kind, reply)
         self.history.append({"role": "user", "content": text})
         self._respond_task = asyncio.get_running_loop().create_task(self._speak_system(key, reply))
         return True
 
+    def _opening_line(self) -> tuple[str, str]:
+        """(clip key, text) for "Hello?" (or nothing clear) as the first thing after her greeting; said once a call."""
+        self._opened = True
+        self._opening_wait = False
+        return "opening_reply", OPENING_REPLY["inbound" if self.direction == "inbound" else "outbound"]
+
     # ------------------------------------------------------------------ background voices
     def _filter_on(self) -> bool:
         return bool(settings.background_voice_filter) and self.t.channel == "phone"
 
+    def _words_since(self, now: float) -> float:
+        """When the words speech recognition is reporting now began: at the first sign of them since the last transcript
+        (its "speech started" can come again after a short pause), a little earlier because that sign comes late, and
+        never inside the previous sentence."""
+        start = self._segment_from or self._last_final_at
+        return max(start - 0.4, self._last_final_at) if start else now - 4.0
+
     def _voice_level(self, now: float) -> int:
         """Loudness of the speech STT is reporting now: the 75th-percentile RMS of the VOICED 20 ms frames
         since it began. Only voiced frames count, so a short answer inside a long window of silence is not
-        mistaken for a quiet one (that dropped a real "between 9 to 5" on a live call)."""
-        start = self._stt_speech_start_at if self._stt_speech_start_at > self._last_final_at else self._last_final_at
-        # a little before STT noticed the speech (its start is reported late), never into the previous sentence
-        since = max(start - 0.4, self._last_final_at) if start else now - 4.0
+        mistaken for a quiet one (that dropped a real "between 9 to 5" on a live call).
+
+        Measured the old way, from the newest "speech started" only, clear answers counted as silence and were thrown
+        away: call 98's "नहीं अभी तो मैं business शुरू भी नहीं हुआ है" (880 instead of 1,590) and call 44's "ठीक है ठीक है 1000
+        पीसेस" (0 instead of 5,651). So with hardly any voice in their own stretch, the words came before it: then
+        everything since the previous transcript is measured (never further back: that voice is the customer's own, and
+        would let a whisper nearby pass), and a transcript that follows another one at once, with no word from her in
+        between, is as loud as that one."""
         floor = max(VOICED_RMS, int(self.vad.noise_floor * 2))
-        voiced = sorted(r for t, r in self._frame_levels if t >= since and r > floor)
-        if len(voiced) < 3:
-            return 0
-        return voiced[int(0.75 * (len(voiced) - 1))]
+        for since in (self._words_since(now), max(now - VOICE_BEFORE_SEC, self._last_final_at)):
+            voiced = sorted(r for t, r in self._frame_levels if t >= since and r > floor)
+            if len(voiced) >= 3:
+                return voiced[int(0.75 * (len(voiced) - 1))]
+        same_words = now - self._last_final_at < SAME_BREATH_SEC and self._turn_first_audio < self._last_final_at
+        return self._last_level if same_words else 0
 
     def _voice_ref(self) -> int | None:
         """How loud this customer usually is (median of their turns), or None before their first."""
@@ -655,6 +2488,19 @@ class CallSession:
             return None
         levels = sorted(self._voice_levels)
         return levels[len(levels) // 2]
+
+    def _voice_behind(self, now: float) -> tuple[float, int]:
+        """voiced_share of the audio behind the transcript arriving now (the same stretch _voice_level reads)."""
+        since = self._words_since(now)
+        pcm = b"".join(p for t, p in self._recent_pcm if since <= t <= now)
+        return voiced_share(pcm, self.t.in_rate) if pcm else (0.0, 0)
+
+    def _no_voice(self, now: float) -> tuple[bool, float]:
+        """True when the transcript arriving now has no human voice behind it (see NO_VOICE_SHARE)."""
+        if not self._filter_on():
+            return False, 0.0
+        share, active = self._voice_behind(now)
+        return active >= NO_VOICE_MIN_FRAMES and share <= NO_VOICE_SHARE, share
 
     def _is_background(self, level: int) -> bool:
         """Near-silent: a TV far away, a whisper across the room. Only this is never answered.
@@ -718,6 +2564,7 @@ class CallSession:
             await self._emit_transcript("agent", self.greeting_text, True)
             await self._wait_playback(self._active_turn)
             self.greeting_playing = False
+            self._greeting_end = time.monotonic()
             if not self.ending and self.state == "speaking":
                 await self._after_agent_turn(end_call=False)
 
@@ -728,10 +2575,16 @@ class CallSession:
         if self.stt:
             self.stt.send_audio(raw)
         pcm = self.t.user_pcm16(raw)
+        self._recent_pcm.append((time.monotonic(), pcm))
         level = pcm_rms(pcm)
         self._frame_levels.append((time.monotonic(), level))
-        if level > max(VOICED_RMS, int(self.vad.noise_floor * 2)):
+        voiced = level > max(VOICED_RMS, int(self.vad.noise_floor * 2))
+        if voiced:
             self._last_voiced_at = time.monotonic()
+        if self.phone_line is not None:
+            down_for = self.phone_line.packet(time.monotonic(), quiet=not voiced, sound=level > 0)
+            if down_for:
+                self._line_is_back(down_for)
         rec = self._user_to_rec(pcm)
         self.recorder.add_user(rec)
         if bus.has_audio_listeners(self.uuid):
@@ -754,10 +2607,12 @@ class CallSession:
                 self._local_speech_since = None
         # Backup barge-in (partials slow or absent): STT's own VAD says the customer started talking
         # AFTER the agent began speaking and is still talking 1 s later. Line noise can't fake that, and
-        # people talking near the customer (quieter than the customer) don't count.
+        # people talking near the customer (quieter than the customer) don't count, nor a long reaction
+        # ("अच्छा अच्छा, ओह") whose partial transcript is already there.
         if (self.user_speaking and self._stt_speech_start_at > self._speaking_since
                 and now - self._stt_speech_start_at > 1.0 and self._can_barge_in()
-                and not self.greeting_playing and not self._barge_pending and not self._too_far_to_barge(now)):
+                and not self.greeting_playing and not self._barge_pending and not self._too_far_to_barge(now)
+                and not (self._last_partial and could_be_reaction(self._last_partial, greeting=self.agent_audible()))):
             self._barge_pending = True
             spawn(self.interrupt("speech_overlap"))
         self._maybe_listening_sound(now)
@@ -765,6 +2620,33 @@ class CallSession:
         # later and its final transcript ~0.7 s after the voice ends (measured), which is when we'd start anyway.
         if self.user_speaking and self._last_partial and 0.3 <= now - self._last_voiced_at <= 1.5:
             self._maybe_prefetch()
+
+    # ------------------------------------------------------------------ the phone line itself (phone_line.py)
+    def _line_breaking(self) -> bool:
+        """Nothing is coming from the phone either: our own connection is the problem, not speech recognition's."""
+        return self.phone_line is not None and self.phone_line.breaking(time.monotonic())
+
+    def _line_is_back(self, down_for: float) -> None:
+        """Their sound is back. Their silence starts over: we couldn't hear them, or they us. The connections that were
+        open during the break may have died with it: speech recognition is checked, the ready voice socket replaced."""
+        log.warning("phone line back on %s after %.1f s", self.uuid, down_for)
+        now = time.monotonic()
+        self.user_speaking = False
+        self.last_user_activity = now
+        self.silence_stage = 0
+        self._await_reaction = False
+        if (down_for >= LINE_SORRY_SEC and self._line_sorries < MAX_LINE_SORRIES
+                and self.greeted and not self.greeting_playing):
+            self._line_back_at = now
+        if self.stt:
+            spawn(self.stt.check())
+        self._refresh_spare_tts()
+
+    def stream_end_reason(self, stopped: bool) -> str:
+        """Why the phone's audio stream ended before we ended the call. `stopped`: the provider said that the call is
+        over. Otherwise, when their sound had already stopped coming, it was our own connection, not the customer."""
+        line = self.phone_line
+        return "connection_lost" if not stopped and line is not None and line.stopped(time.monotonic()) else "user_hangup"
 
     # ------------------------------------------------------------------ listening sounds
     def _maybe_listening_sound(self, now: float) -> None:
@@ -786,7 +2668,15 @@ class CallSession:
             return
         self._last_listening_at = now
         self._listening_in_segment += 1
-        spawn(self._play_listening(self.clips[random.choice(keys)]))
+        key = random.choice(keys)
+        words = LISTENING_SOUNDS["english" if self.english else "hindi"]
+        n = int(key.rsplit("_", 1)[1])
+        self._note_sound("while they talk", words[n] if n < len(words) else key)
+        spawn(self._play_listening(self.clips[key]))
+
+    def _note_sound(self, kind: str, word: str, **more: Any) -> None:
+        if len(self.sounds) < 80:
+            self.sounds.append({"at_ms": self.offset_ms(), "kind": kind, "word": word.strip(" ।."), **more})
 
     async def _play_listening(self, pcm: bytes) -> None:
         """Not a turn: no state change and no playback clock, so the customer keeps the floor and their
@@ -800,9 +2690,20 @@ class CallSession:
         await self.t.send_audio(pcm)
 
     def _can_barge_in(self) -> bool:
-        return bool(self.cfg.get("barge_in_enabled", True)) and (self.agent_audible() or self.responding())
+        return (bool(self.cfg.get("barge_in_enabled", True)) and not self._last_line
+                and (self.agent_audible() or self.responding()))
 
     # ------------------------------------------------------------------ STT events
+    def _heard(self, text: str) -> str:
+        """Their words with clearly misheard pouch names put right ("cord seal" -> "quad seal", hearing.py). Partial and
+        final transcripts alike, so an early reply still matches and everything after this reads the same words."""
+        if not text:
+            return text
+        named: set[str] = set()
+        for said in (*(str(m.get("content") or "") for m in self.history), *self.pending_user):
+            named |= types_mentioned(said)
+        return put_right(text, frozenset(named))
+
     async def _on_stt(self, kind: str, data: dict) -> None:
         if self.ending:
             return
@@ -812,10 +2713,12 @@ class CallSession:
         if kind == "speech_start":
             self.user_speaking = True
             self._stt_speech_start_at = now
+            self._segment_from = self._segment_from or now
             self.last_user_activity = now
             self.silence_stage = 0
             self._listening_in_segment = 0
-            self._drop_prefetch("customer went on talking")
+            if self._prefetch is None or not self._prefetch.ahead:  # (a real interruption drops that one too)
+                self._drop_prefetch("customer went on talking")
             if self._reply_user_text and self.responding() and not self._turn_first_audio                     and now - self._last_voiced_at < 0.3:
                 await self._hold_reply()  # they paused mid-thought and went on: don't start talking over them
         elif kind == "speech_end":
@@ -824,37 +2727,60 @@ class CallSession:
             self._last_speech_end = now  # reply latency is measured from here
             self._maybe_prefetch()  # start the reply now; the final transcript confirms it ~0.4 s later
         elif kind == "partial":
-            text = data.get("text", "")
+            text = self._heard(data.get("text", ""))
             if not text:
                 return
             self.last_user_activity = now
             self.silence_stage = 0
+            self._last_words_at = now
+            self._segment_from = self._segment_from or now - 1.0  # (no "speech started": the words began before this)
             self._last_partial = text
             pf = self._prefetch
-            if pf is not None and pf.key != _turn_key(" ".join([*self.pending_user, text])):
+            if pf is not None and not pf.ahead and pf.key != _turn_key(" ".join([*self.pending_user, text])):
                 self._drop_prefetch("words changed")
             await self._emit_transcript("user", text, False)
-            if (self._can_barge_in() and not is_backchannel(text, greeting=self.greeting_playing or not self.greeted)
+            # a reaction ("अच्छा, ओह") or, while she is audibly talking, a "Hello?" never stops her (call 77)
+            reaction = could_be_reaction(text, greeting=self.greeting_playing or not self.greeted or self.agent_audible())
+            if (self._can_barge_in() and not reaction
                     and not self._too_far_to_barge(now) and not self._repeated_hello(text, now)):
-                if len(_norm_words(text)) >= 2 or not self.greeting_playing:
+                if not self.greeting_playing or (len(_norm_words(text)) >= 3 and wants_to_stop(text)):
                     await self.interrupt("speech")
         elif kind == "final":
-            text = data.get("text", "")
+            heard = data.get("text", "")
+            text = self._heard(heard)
             self.user_speaking = False
             self._last_partial = ""
             if not text:
+                await self._answer_after_all(now)
                 return
+            if text != heard:
+                log.info("heard on %s: %r, put right: %r", self.uuid, heard, text)
             level = self._voice_level(now)
-            self._last_final_at = now
+            noise, share = (False, 0.0) if self._is_background(level) else self._no_voice(now)
+            noise = noise and len(_norm_words(text)) <= NOISE_MAX_WORDS
+            began, self._segment_from = self._segment_from, 0.0
+            self._last_final_at, self._last_level = now, level
             if self._is_background(level):
                 # near-silent: shown live (so the team sees why), never answered, not saved as their words
                 self.background_ignored += 1
                 log.info("near-silent speech ignored on %s (level %d): %s", self.uuid, level, text)
                 await self._emit_transcript("user", f"(background voice, ignored) {text}", True)
+                await self._answer_after_all(now)
                 return
+            if noise:
+                # loud, but nothing in it sounds like a voice: traffic or other noise the recogniser made a word of
+                self.noise_ignored += 1
+                log.info("no voice behind it on %s (%.0f%% voice-like): ignored as noise: %s", self.uuid, share * 100,
+                         text)
+                await self._emit_transcript("user", f"(noise, no voice in it, ignored) {text}", True)
+                await self._answer_after_all(now)
+                return
+            self._unsaid = None  # real words: they are answered together with what they said before
+            if await self._false_start(text, now):
+                return  # not their answer: shown live, not saved as their words; the agent's reply starts again
             if self._filter_on():
                 self._voice_levels.append(level)
-            self.last_user_activity = now
+            self.last_user_activity = self._last_words_at = now
             self.silence_stage = 0
             self.user_words += len(text.split())
             await self._emit_transcript("user", text, True)
@@ -866,17 +2792,104 @@ class CallSession:
                 return  # "Hello? Hello?": answered at once, in our voice, without the LLM
             if self._is_ignorable_backchannel(text, now):
                 return  # "haan" / "ji" while the agent talks: logged, not answered, no interruption
+            if (self._said_over_greeting(began, now) and not clear_at_the_start(text)
+                    and not is_backchannel(text, greeting=True)):  # (a "हाँ" in its last second is their answer)
+                log.info("said over the greeting on %s, not clear: she waits for them: %s", self.uuid, text)
+                self._opening_wait = True
+                return
+            self._opening_wait = False
             if not self.pending_user:
                 self._pending_since = now
             self.pending_user.append(text)
             # a voice too quiet to cut the agent off (someone nearby, or a soft-spoken customer) waits for
-            # the agent's sentence to end instead of interrupting it
-            self._schedule_response(defer=self.agent_audible() and self._too_far_to_barge(now))
+            # the agent's sentence to end instead of interrupting it, and so does a reaction in her last second
+            self._schedule_response(defer=self.agent_audible() and (self._too_far_to_barge(now)
+                                                                    or is_backchannel(text, greeting=True)))
         elif kind == "error":
             log.error("STT failure on %s: %s", self.uuid, data)
             await self.t.send_event({"type": "error", "detail": data.get("message", "STT error")})
             if self.stt and self.stt.failed:
                 await self._speak_clip_and_end("error", "error")
+
+    async def _answer_after_all(self, now: float) -> None:
+        """The sound that had stopped her reply was no words (noise, a voice far away, nothing at all). When she hadn't
+        begun to say that reply, what it answered still waits for it: it is answered now."""
+        unsaid, self._unsaid = self._unsaid, None
+        if unsaid is None or now - unsaid[0] > ANSWER_AGAIN_SEC or self.ending:
+            return
+        prev = self._cancelled_reply
+        if prev is not None and not prev.done():
+            await asyncio.wait({prev}, timeout=1.0)
+        asked = {"role": "user", "content": unsaid[1]}
+        if (self.pending_user or self.responding() or self.agent_audible() or self.ending
+                or not self.history or self.history[-1] != asked):
+            return
+        log.info("answering after all on %s: the sound that had stopped the reply was nothing", self.uuid)
+        self.history.pop()  # it goes back with the new reply
+        self.turns = max(0, self.turns - 1)
+        if self._turn_counts is not None:
+            _, self._english_streak, self._short_answers = self._turn_counts
+        self.last_user_activity = now
+        self.silence_stage = 0
+        self.pending_user.insert(0, unsaid[1])
+        self._pending_since = now
+        self._start_response()
+
+    async def _false_start(self, text: str, now: float) -> bool:
+        """True when `text` is the transcript of a sound that cut the agent off as it began to speak and is
+        only an acknowledgement ("ठीक है?", "हाँ", "Okay"). See FALSE_START_HEARD_SEC. A real interruption
+        ("रुकिए", "नहीं, मुझे...") is never one, and neither is an acknowledgement later in the sentence
+        (that one is the customer's answer, as before)."""
+        cut, self._cut = self._cut, None  # the transcript right after the cut, whatever it says
+        if (cut is None or cut["again"] or now - cut["at"] > FALSE_START_FINAL_SEC
+                or cut["heard"] > FALSE_START_HEARD_SEC or not is_backchannel(text)
+                or self.pending_user or self.agent_audible() or self.responding()):
+            return False
+        prev = self._cancelled_reply
+        if prev is not None and not prev.done():
+            await asyncio.wait({prev}, timeout=1.0)  # the cut reply notes what it answered and had said so far
+        reply = self._last_reply
+        if (reply is None or reply["turn"] != cut["turn"] or self.ending or self.pending_user
+                or self.agent_audible() or self.responding()):
+            return False
+        # Take the cut reply back out of the conversation the model sees (the customer heard a word or two of it)
+        # and answer the same words again, through the normal path: a whole reply, in the same voice.
+        said = {"role": "assistant", "content": reply["text"]}
+        asked = {"role": "user", "content": reply["user"]}
+        if reply["text"]:
+            if len(self.history) < 2 or self.history[-1] != said or self.history[-2] != asked:
+                return False  # not what we expect to undo: leave everything as it is
+            del self.history[-2:]
+        else:  # they heard nothing of it, so only their question is in the conversation
+            if not self.history or self.history[-1] != asked:
+                return False
+            del self.history[-1:]
+        self._cut_answer = None  # the reply starts again from the beginning
+        self.turns = max(0, self.turns - 1)
+        counts = self._turn_counts
+        if counts is not None and counts[0] == cut["turn"]:
+            _, self._english_streak, self._short_answers = counts
+        self.false_starts += 1
+        log.info("false start on %s: %r came %.1f s into the agent's reply: not counted, the reply starts again",
+                 self.uuid, text, cut["heard"])
+        await self._emit_transcript("user", f"(short sound as the agent began speaking, not counted) {text}", True)
+        self.last_user_activity = now
+        self.silence_stage = 0
+        self.pending_user.insert(0, reply["user"])
+        self._pending_since = now
+        self._retry_next = True
+        self._start_response()
+        return True
+
+    def _said_over_greeting(self, began: float, now: float) -> bool:
+        """These words began before she had finished her greeting (see GREETING_TAIL_SEC). `began` is when they did, 0
+        when there was no sign of them before their transcript."""
+        if not self.greeting_text or (self.greeted and not self.greeting_playing and not self._greeting_end):
+            return False
+        if not self.greeted:
+            return True
+        end = self.play_until if self.greeting_playing else self._greeting_end
+        return (began or now - 1.0) < end - GREETING_TAIL_SEC
 
     def _is_ignorable_backchannel(self, text: str, now: float) -> bool:
         """A short acknowledgement said while the agent is talking is not a turn of its own.
@@ -884,8 +2897,8 @@ class CallSession:
         Exception: in the last second of the agent's audio it is usually the answer to the
         question being finished ("...बात कर सकते हैं?" -> "हाँ"), so it is answered after playback.
         """
-        if not is_backchannel(text, greeting=not self.greeted or self.greeting_playing):
-            return False
+        if not is_backchannel(text, greeting=not self.greeted or self.greeting_playing or self.agent_audible()):
+            return False  # (while she is audibly talking, a "Hello?" is answered by her voice)
         if not self.greeted:
             return True  # "Hello?" before the greeting: the greeting is the answer
         if self.agent_audible():
@@ -936,6 +2949,8 @@ class CallSession:
         now = time.monotonic()
         # measure from when the customer actually stopped talking (server VAD), not from now
         self._turn_user_end = self._last_speech_end if 0 < now - self._last_speech_end < 4 else now
+        self._turn_voice_end = self._last_voiced_at if 0 < now - self._last_voiced_at < 4 else 0.0
+        self._turn_final_at = self._last_final_at if 0 < now - self._last_final_at < 4 else 0.0
         self._respond_task = asyncio.get_running_loop().create_task(self._respond(text))
 
     # ------------------------------------------------------------------ respond
@@ -948,11 +2963,28 @@ class CallSession:
         self._turn_seq += 1
         turn = self._turn_seq
         self._active_turn = turn
+        if self._retry_next:  # the second try after a false start: if this one is cut too, their word stands
+            self._retry_next = False
+            self._retry_turn = turn
+        # answering a turn counts it (English turns in a row, short answers in a row): a false start puts these
+        # back, so the same words answered twice are counted once
+        self._turn_counts = (turn, self._english_streak, self._short_answers)
         self._agent_turn_text = ""
         self._agent_turn_started = False
         self._agent_turn_db_id = None
         self._turn_first_audio = 0.0
         self._filler_played = False
+        self._filler_end = 0.0
+        self._filler_acks = False
+        self._ack_played = False
+        self._turn_started_at = time.monotonic()
+        self._turn_first_word = (0.0, "")
+        self._turn_sent_at = 0.0
+        self._turn_filler_at = 0.0
+        heard_after = (self._turn_voice_end, self._turn_user_end, self._turn_final_at)  # for the timing line
+        self._turn_early = ""
+        finishes_cut = self._cut_answer is not None  # this reply's notes ask it to finish a cut-off answer
+        self._await_reaction = False
         history_len = len(self.history)
         self.history.append({"role": "user", "content": user_text})
         self._reply_user_text = user_text
@@ -972,53 +3004,161 @@ class CallSession:
                     await self._agent_audio(b"\x00" * gap, turn, count_first=False)
             await self._agent_audio(pcm, turn)
 
+        ends: list[float] = []  # when each sentence's audio ends on the playback clock (what was heard, if cut off)
+
         async def on_sentence_end(done: int) -> None:
             nonlocal breath_due
             breath_due = natural
+            ends.append(self.play_until)
 
         # the language note: for the whole rest of the call once they asked for English (or kept speaking it),
         # else for an English turn only (the Hindi greeting otherwise pulls the reply into Hinglish)
         language_note = self._update_language(user_text)
         mood_note = self._update_mood(user_text)
-        notes = [n for n in (mood_note, language_note) if n]
-        prefetch = self._claim_prefetch(user_text, history_len, notes)  # started when they stopped talking
+        if not self.no_calls and asked_no_calls(user_text):
+            self.no_calls = True
+            log.info("session %s: customer asked not to be called", self.uuid)
+        if not self.deletion_request and asks_to_delete(user_text):
+            self.deletion_request = True
+            log.info("session %s: customer asked us to delete their recording / number", self.uuid)
+        no_calls_note = NO_CALLS_NOTE if self.no_calls else None
+        prefetch: _Prefetch | None = None
+        if not self._slow_voice and asks_to_slow_down(user_text):
+            self._slow_voice = True  # this reply already slower: the ready socket was set up at the old pace
+            log.info("session %s: asked to speak slower: slower voice for the rest of the call", self.uuid)
+            self._refresh_spare_tts()
         tts, connect_task = self._take_tts(on_audio)
         tts.on_sentence_end = on_sentence_end
-        # fillers match the reply's language: none in front of a one-off English reply (the clips are Hindi),
-        # English ones ("Hmm", "Right") once the call is in English
-        filler_task = (asyncio.create_task(self._maybe_filler(turn, user_text))
-                       if self.cfg.get("fillers_enabled", True) and (language_note is None or self.english)
-                       else None)
+        filler_task: asyncio.Task | None = None
         end_call = False
         voice_down = False
         spoken: list[str] = []
         use_rest = False
         try:
+            # (everything that can fail is in here: the customer then hears the apology)
+            drug = drug_refused(self.history[:history_len], user_text, self.cfg, self._newer_notes or self.notes)
+            # our own line is the whole reply: nothing has to be read or waited for
+            own_line = drug is None and pressed(self.history[:history_len], user_text, self._newer_notes or self.notes,
+                                                no_calls=self.no_calls, reads=self.ask_reads).alone
+            # fillers match the reply's language: none in front of a one-off English reply (the clips are Hindi),
+            # English ones ("Hmm", "Right") once the call is in English
+            if (self.cfg.get("fillers_enabled", True) and (language_note is None or self.english) and not own_line
+                    and not ends_the_conversation(user_text, self._last_agent_text(history_len))):
+                filler_task = asyncio.create_task(self._maybe_filler(turn, user_text))
+            # while the line is read the filler can play, and a barge-in cleans up as usual
+            told = None
+            if drug is None and not own_line:
+                self._write_ahead(user_text, history_len, mood_note, no_calls_note, language_note)
+                told, *_ = await asyncio.gather(self._read_message(user_text, history_len),
+                                                self._check_order(user_text, history_len),
+                                                self._check_asks(user_text, history_len))
+            if not own_line:
+                await self._check_refusal(user_text, history_len)
+                key = (user_text, self._last_agent_text(history_len))
+                if self.meant.get(key) == "no_calls" and self.end_reads.get(key) and not self.no_calls:
+                    self.no_calls, no_calls_note = True, NO_CALLS_NOTE
+                    log.info("session %s: customer asked not to be called (as the AI read it)", self.uuid)
+            if self._prefetch is None:  # (one that was started early keeps the notes it was written with)
+                self._use_newer_notes()
+            self._message_read = told is not None
+            if told is not None:
+                self.notes = call_memory.merge(self.notes, told)
+                if self._newer_notes is not None:  # (they came during the checks: her next reply uses them)
+                    self._newer_notes = call_memory.merge(self._newer_notes, told)
+            notes = self._turn_notes(user_text, mood_note, no_calls_note, language_note, history_len)
+            rules = self._reply_rules(user_text, history_len, notes, language_note)
+            ours = refusal_reply(self.history[:history_len], user_text, rules.drug, rules.ending, rules.english)
+            if ours:
+                log.info("session %s: our own answer, we refuse packaging for %s", self.uuid, rules.drug.english)
+            if rules.english and not self.english:
+                tts.text_cfg = english_text_cfg(tts.cfg)
+            if rules.press.alone:  # (also when _check_asks has just found the third ask)
+                self._drop_prefetch("kept asking")
+            prefetch = self._claim_prefetch(user_text, history_len, notes)  # started when they stopped talking
             messages = self._messages(self.history, notes)
             chunker = SentenceChunker()
+            flat = ListFlattener()  # a list the model wrote anyway is said (and kept) as one short sentence
             first = True
             raw = ""
-            async for tok in self._reply_tokens(messages, turn, prefetch):
+            ack = self._ack_key(user_text, rules)
+
+            def her_first_words(part: str) -> str:
+                """Without a filler that was just played, or the "अच्छा" that is about to be."""
+                nonlocal ack
+                if part and ack is not None and not ack_fits(part, rules.first):
+                    ack = None
+                if self._filler_played:
+                    part = self._strip_leading_filler(part)
+                return _OWN_ACK.sub("", unicodedata.normalize("NFC", part)) if ack is not None else part
+
+            async def send(part: str) -> bool:
+                nonlocal ack
+                if ack is not None:
+                    key, ack = ack, None
+                    await self._play_ack(key, turn)
+                return await self._send_tts(tts, connect_task, part, use_rest, turn)
+
+            async def reply_text() -> AsyncIterator[tuple[str, str]]:
+                if ours:
+                    yield ours, flat.feed(ours)
+                elif not rules.press.alone:
+                    async for token in self._reply_tokens(messages, turn, prefetch):
+                        yield token, flat.feed(token)
+                yield "", flat.flush()
+
+            async for tok, speech in reply_text():
                 raw += tok
-                for sentence in chunker.feed(tok):
+                for sentence in (chunker.feed(speech) if speech else ()):
                     sentence, ended = strip_end_token(sentence)
                     end_call |= ended
                     sentence = self._no_long_numbers(sentence)
-                    if first and self._filler_played:
-                        sentence = self._strip_leading_filler(sentence)
+                    sentence = self._real_kit_price(sentence, user_text, spoken)
+                    sentence = self._guard(sentence, spoken, turn)
+                    sentence = self._no_repeat_pitch(sentence, user_text, spoken, history_len)
+                    sentence = no_wow(sentence)
+                    if rules.ending.unsure and is_goodbye(sentence, first_reply=rules.first):
+                        await self._second_opinion(rules, user_text, history_len)
+                    sentence = self._last_check(sentence, spoken, rules, turn)
+                    if first:
+                        sentence = her_first_words(sentence)
                     first = False if sentence else first
-                    if sentence:
-                        spoken.append(sentence)
-                        use_rest = await self._send_tts(tts, connect_task, sentence, use_rest, turn)
+                    for part in self._her_questions(sentence, spoken, history_len):
+                        spoken.append(part)
+                        use_rest = await send(part)
             tail, ended = strip_end_token(chunker.flush())
             end_call |= ended or strip_end_token(raw)[1]
             tail = self._no_long_numbers(tail)
+            tail = self._real_kit_price(tail, user_text, spoken)
+            tail = self._guard(tail, spoken, turn)
+            tail = self._no_repeat_pitch(tail, user_text, spoken, history_len)
+            tail = no_wow(tail)
+            if rules.ending.unsure and (end_call or is_goodbye(tail, first_reply=rules.first)):
+                await self._second_opinion(rules, user_text, history_len)
+            tail = self._last_check(tail, spoken, rules, turn)
             if tail:
-                if first and self._filler_played:
-                    tail = self._strip_leading_filler(tail)
-                if tail:
-                    spoken.append(tail)
-                    use_rest = await self._send_tts(tts, connect_task, tail, use_rest, turn)
+                if first:
+                    tail = her_first_words(tail)
+                for part in self._her_questions(tail, spoken, history_len):
+                    spoken.append(part)
+                    use_rest = await send(part)
+            line = rules.our_line(spoken)
+            if line:
+                step = rules.press.step
+                log.info("session %s: they keep asking for %s: %s", self.uuid, ", ".join(sorted(rules.press.again)), step)
+                self.guard_events.append({"turn": turn, "kind": "kept_asking", "said": step, "spoken": line})
+                end_call = end_call or step == "goodbye"
+                for part in _her_sentences(line):
+                    spoken.append(part)
+                    use_rest = await send(part)
+            else:
+                line = rules.carry_on(spoken, raw)
+                if line:
+                    spoken.append(line)
+                    use_rest = await send(line)
+            if end_call and not rules.may_hang_up(spoken):
+                log.info("session %s: call kept going (%s)", self.uuid, rules.ending.why)
+                self.kept_going += 1
+                end_call = False
             if not use_rest and connect_task.done() and not connect_task.exception():
                 await tts.finish()
             # Socket died or stayed silent: replay exactly the sentences whose audio never arrived.
@@ -1053,18 +3193,30 @@ class CallSession:
             if self._reply_user_text == user_text:
                 self._reply_user_text = ""  # written and sent: no longer something to take back
             self._last_reply_had_filler = self._filler_played
+            self._last_reply_had_ack = self._ack_played
             if not connect_task.done():
                 connect_task.cancel()
             await tts.close()
             text = " ".join(spoken).strip()
             cut = turn != self._active_turn  # barge-in happened while generating
+            if self._turn_first_audio and finishes_cut and not cut:
+                self._cut_answer = None  # they heard the reply that finishes it (or answers what they asked instead)
             if text and (not cut or self._turn_first_audio):
                 self._agent_turn_text = text
-                self.history.append({"role": "assistant", "content": text})
+                said = text
+                if cut:  # the conversation keeps what they heard, and the next reply finishes the rest
+                    said = self._note_cut(spoken, ends, self._turn_heard_from, self._interrupted_at, user_text)
+                elif self._turn_first_audio:  # playing now: a cut during playback is noted by interrupt()
+                    self._playing = {"turn": turn, "sentences": list(spoken), "ends": ends, "user": user_text,
+                                     "start": self._turn_heard_from, "said": text}
+                self._last_reply = {"turn": turn, "user": user_text, "text": said}
+                if said:
+                    self.history.append({"role": "assistant", "content": said})
                 self.agent_words += len(text.split())
                 latency = int((self._turn_first_audio - self._turn_user_end) * 1000) if self._turn_first_audio else None
                 if latency is not None and not cut:
                     self.latencies.append(latency)
+                    self._log_turn_timing(turn, *heard_after)
                 db_id = await repo.run_db(
                     lambda: repo.add_turn(self.call_id, "agent", text, self.offset_ms(), interrupted=cut,
                                           latency_ms=latency)
@@ -1072,6 +3224,7 @@ class CallSession:
                 # an interrupted turn is fully recorded here; interrupt() must not mark it again
                 self._agent_turn_db_id = None if cut else db_id
                 await self._emit_transcript("agent", text, True, interrupted=cut)
+                self._keep_notes(user_text, history_len)
 
         if voice_down and not self.ending:
             log.error("voice provider out of credit on %s: ending the call politely", self.uuid)
@@ -1080,52 +3233,103 @@ class CallSession:
         if turn != self._active_turn or self.ending:
             return
         await self._wait_playback(turn)
+        if self._playing is not None and self._playing["turn"] == turn:
+            self._playing = None  # heard to the end
         if turn == self._active_turn and not self.ending:
+            said = self._agent_turn_text
+            self._await_reaction = bool(said) and not end_call and "?" not in said and "？" not in said
             await self._after_agent_turn(end_call=end_call)
 
     async def _reply_tokens(self, messages: list[dict], turn: int,
                             prefetch: _Prefetch | None = None) -> AsyncIterator[str]:
-        """LLM tokens with a first-token deadline: a slow OpenAI must not leave the line dead.
+        """LLM tokens with a first-word deadline: a slow OpenAI must not leave the line dead.
 
-        A reply started early (prefetch) is used first, if its first token comes in time; otherwise it is
-        dropped and a fresh request runs. Attempt 1 waits 4 s for the first token; then a filler keeps the
-        line alive and one retry gets 6 s. After that the caller's error path apologises.
+        The reply started early (prefetch), if any, is the first candidate, else a fresh request. A candidate with
+        no word HEDGE_SEC after it started gets a second, identical request racing it, and whichever writes first is
+        used; the other is stopped. One that fails or ends empty is dropped (with none left, a fresh request starts;
+        at most two fresh requests per reply). With still no word at FIRST_TOKEN_SEC[0] a filler keeps the line
+        alive, and FIRST_TOKEN_SEC[1] after that the caller's error path apologises.
         """
+        loop = asyncio.get_running_loop()
+        start = time.monotonic()
+        filler_at, give_up_at = start + FIRST_TOKEN_SEC[0], start + FIRST_TOKEN_SEC[0] + FIRST_TOKEN_SEC[1]
+        hedge_sec = min(HEDGE_SEC, FIRST_TOKEN_SEC[0])
+        racing: list[tuple[_Prefetch, str]] = []
+        requests = 0
+        error: BaseException | None = None
+        winner: tuple[_Prefetch, str] | None = None
+
+        def ask() -> None:
+            nonlocal requests
+            requests += 1
+            req = _Prefetch("", len(self.history), ())
+            req.task = loop.create_task(req.run(messages, self.cache_key))
+            racing.append((req, f"request {requests}"))
+
         if prefetch is not None:
-            early = prefetch.stream()
-            try:
-                first = await asyncio.wait_for(anext(early), max(0.5, 4.0 - (time.monotonic() - prefetch.started)))
-            except (StopAsyncIteration, asyncio.TimeoutError, Exception) as e:  # noqa: BLE001
-                prefetch.cancel()
-                log.info("early reply unusable on %s (%s): asking again", self.uuid, type(e).__name__)
-            else:
-                yield first
-                async for tok in early:
-                    yield tok
-                return
-        for attempt, deadline in enumerate((4.0, 6.0)):
-            agen = stream_reply(messages, self.cache_key)
-            try:
-                first = await asyncio.wait_for(anext(agen), deadline)
-            except StopAsyncIteration:
-                return
-            except asyncio.TimeoutError:
-                with contextlib.suppress(Exception):
-                    await agen.aclose()
-                log.warning("LLM first token > %.0f s on %s (attempt %d)", deadline, self.uuid, attempt + 1)
-                if attempt == 0:
-                    if not self._filler_played and not self._turn_first_audio and turn == self._active_turn:
-                        user_text = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
-                        clip = self._pick_filler(user_text)
-                        if clip:
-                            self._filler_played = True
-                            await self._agent_audio(clip, turn, count_first=False)
+            racing.append((prefetch, "early reply"))
+        else:
+            ask()
+        try:
+            while winner is None:
+                for cand, label in list(racing):
+                    if cand.tokens:
+                        winner = (cand, label)
+                        break
+                    if cand.finished:  # failed, or wrote nothing
+                        racing.remove((cand, label))
+                        error = cand.error or error
+                        if cand.error is None and label != "early reply":
+                            winner = (cand, label)  # the model wrote nothing: an empty reply, as before
+                            break
+                        log.info("%s unusable on %s (%s)", label, self.uuid,
+                                 type(cand.error).__name__ if cand.error else "empty")
+                if winner is not None:
+                    break
+                now = time.monotonic()
+                if now >= give_up_at:
+                    log.warning("LLM gave no first word in %.1f s on %s", now - start, self.uuid)
+                    raise error or asyncio.TimeoutError("the AI model gave no first word")
+                if not racing:
+                    if requests >= 2:
+                        raise error or RuntimeError("the AI model gave no reply")
+                    ask()
                     continue
-                raise
-            yield first
-            async for tok in agen:
+                oldest = min(cand.started for cand, _ in racing)
+                if len(racing) == 1 and requests < 2 and now - oldest >= hedge_sec:
+                    log.warning("LLM first word > %.1f s on %s: a second request races the first", hedge_sec, self.uuid)
+                    ask()
+                    continue
+                wake = [give_up_at]
+                if len(racing) == 1 and requests < 2:
+                    wake.append(oldest + hedge_sec)
+                if not self._filler_played and now < filler_at:
+                    wake.append(filler_at)
+                waiters = [loop.create_task(cand._changed.wait()) for cand, _ in racing]
+                try:
+                    await asyncio.wait(waiters, timeout=max(0.0, min(wake) - now), return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    for w in waiters:
+                        w.cancel()
+                if (not self._filler_played and time.monotonic() >= filler_at and not self._turn_first_audio
+                        and turn == self._active_turn and not any(cand.tokens for cand, _ in racing)):
+                    user_text = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+                    clip = self._pick_filler(user_text)
+                    if clip:
+                        self._filler_played = True
+                        self._turn_filler_at = max(time.monotonic(), self.play_until)
+                        await self._agent_audio(clip, turn, count_first=False)
+        finally:
+            for cand, _ in racing:
+                if winner is None or cand is not winner[0]:
+                    cand.cancel()  # lost the race (or the reply was cut off): nobody pays for words never said
+        cand, label = winner
+        self._turn_first_word = (time.monotonic(), label)
+        try:
+            async for tok in cand.stream():
                 yield tok
-            return
+        finally:
+            cand.cancel()  # cut off mid-reply: stop paying for tokens nobody hears
 
     # ------------------------------------------------------------------ TTS socket pool
     def _prepare_spare_tts(self) -> None:
@@ -1137,7 +3341,7 @@ class CallSession:
         self._spare_task = asyncio.get_running_loop().create_task(spare.connect())
 
     def _refresh_spare_tts(self) -> None:
-        """The open spare socket was set up for an older language / mood: replace it."""
+        """The open spare socket was set up for an older language / speed: replace it."""
         old = self._spare_tts
         self._spare_tts = self._spare_task = None
         if old is not None:
@@ -1145,17 +3349,12 @@ class CallSession:
         self._prepare_spare_tts()
 
     def _voice_cfg(self) -> dict:
-        """The voice for the next reply: the call's language, a calmer / quicker pace for an irritated /
-        busy customer, and (natural_variation) a slightly different pace and expressiveness each time, so
-        replies don't all sound stamped from one mould."""
+        """The voice for the next reply: the call's language, at one speed and one expressiveness for the whole call.
+        A slightly different speed on each reply and for each mood (once meant to sound natural) is heard as a new tone
+        on every line (the user, 2026-11-30). Only a customer who asks her to speak slower changes her speed."""
         cfg = dict(self.tts_cfg)
-        pace = float(cfg.get("tts_pace") or 1.0) * MOOD_PACE.get(self.mood or "", 1.0)
-        temp = float(cfg.get("tts_temperature") or 0.6)
-        if self.cfg.get("natural_variation", True):
-            pace *= random.uniform(0.97, 1.03)
-            temp += random.uniform(-0.05, 0.05)
+        pace = float(cfg.get("tts_pace") or 1.0) * (SLOW_DOWN_PACE if self._slow_voice else 1.0)
         cfg["tts_pace"] = round(min(2.0, max(0.5, pace)), 3)
-        cfg["tts_temperature"] = round(min(1.0, max(0.3, temp)), 3)
         return cfg
 
     @staticmethod
@@ -1167,6 +3366,7 @@ class CallSession:
         self._spare_tts = self._spare_task = None
         usable = (spare is not None and task is not None and not spare.done.is_set()
                   and not (task.done() and (task.cancelled() or task.exception() is not None)))
+        self._turn_fresh_voice = not usable
         if usable:
             spare.on_audio = on_audio
             tts, connect_task = spare, task
@@ -1183,7 +3383,14 @@ class CallSession:
         if not use_rest:
             try:
                 await connect_task
-                await tts.send_sentence(sentence)
+                clip = self._steady_clip(sentence)
+                if clip:
+                    await tts.send_clip(sentence, clip)
+                    self.steady_used += 1
+                else:
+                    await tts.send_sentence(sentence)
+                if turn == self._active_turn and not self._turn_sent_at:
+                    self._turn_sent_at = time.monotonic()
                 return False
             except asyncio.CancelledError:
                 raise
@@ -1192,6 +3399,29 @@ class CallSession:
         await self._play_rest(sentence, turn)
         return True
 
+    def _steady_clip(self, sentence: str) -> bytes | None:
+        """The calm take of this exact line. Not when they asked her to speak slower, nor on an English call."""
+        return None if self._slow_voice or self.english else self.steady.get(sentence)
+
+    def _her_questions(self, sentence: str, spoken: list[str], upto: int) -> list[str]:
+        """How a checked sentence is said, piece by piece. One of the team's questions, asked for the first time in the
+        call, is said in the team's own words, and "anything else?" in one of our lines: those have a calm take
+        (steady_voice), while a question made on the spot often jumps several semitones. The rest stays as it is."""
+        if not sentence or not self.steady or self.english or self._slow_voice:
+            return [sentence] if sentence else []
+        before = self.history[:upto]
+        found = call_memory.team_question(sentence, self.cfg)
+        if found is not None:
+            start, topic, question = found
+            if question in self.steady and not call_memory.has_asked(before, topic):
+                return [question] if spoken or not start else [f"{start.rstrip(' ,।.!')}।", question]
+        elif asks_anything_else(sentence) and spoke_hindi(sentence) and len(_norm_words(sentence)) <= ANYTHING_ELSE_WORDS:
+            said = {str(m.get("content") or "") for m in before if m.get("role") == "assistant"}
+            for line in CHECK_IN_LINES["hindi"]:
+                if line in self.steady and not any(line in x for x in said):
+                    return [line]
+        return [sentence]
+
     def _no_long_numbers(self, sentence: str) -> str:
         """Safety net behind the prompt rule: a phone number or other long digit string is never spoken or
         saved as said ("आपका WhatsApp नंबर +9198750 03040 है" -> "आपका WhatsApp नंबर यही है")."""
@@ -1199,39 +3429,255 @@ class CallSession:
             return sentence
         return re.sub(r"[ 	]{2,}", " ", LONG_DIGITS.sub("this same one" if self.english else "यही", sentence)).strip()
 
+    def _real_kit_price(self, sentence: str, user_text: str, spoken: list[str]) -> str:
+        """Safety net behind the knowledge base: a rupee amount said about the sample kit is always its real
+        shipping charge ("एक सौ उनसठ रुपये" -> "₹199", spoken "one ninety nine रुपये"), on the call and in the
+        transcript alike."""
+        context = f"{user_text} {spoken[-1] if spoken else ''}"
+        return fix_shipping_amount(sentence, kit_shipping_amount(sample_kit_text(self.cfg)), context)
+
+    def _guard(self, sentence: str, spoken: list[str], turn: int) -> str:
+        """The last safety net before her voice (reply_guard.py): no rupee amount but the sample kit's charge, no discount,
+        no order claimed as confirmed. A caught sentence becomes a true line (dropped if this reply already said it), is
+        logged, and is kept in the call's metrics for the call-review agent."""
+        if not sentence:
+            return sentence
+        theirs = [str(m.get("content") or "") for m in self.history if m.get("role") == "user"]
+        safe, kind = guard_sentence(sentence, kit_amount=kit_shipping_amount(sample_kit_text(self.cfg)),
+                                    english=self.english, theirs=" ".join(theirs),
+                                    begun=bool(spoken) and not _ends_a_sentence(spoken[-1]),
+                                    smell_asked=bool(theirs) and about_smell(theirs[-1]))
+        if kind is None:
+            return sentence
+        log.warning("session %s: reply guard (%s) replaced %r", self.uuid, kind, sentence[:160])
+        self.guard_events.append({"turn": turn, "kind": kind, "said": sentence[:200], "spoken": safe})
+        return "" if safe in spoken else safe
+
+    def _reply_rules(self, user_text: str, upto: int, notes: list[str], language: str | None) -> _ReplyRules:
+        """The rules the last check holds this reply to, all from the customer's words and what is settled."""
+        before = self.history[:upto]
+        last = self._last_agent_text(upto)
+        plan = call_plan(before, user_text, self.cfg, self.notes, self.order_reads)
+        ending = call_ending(before, user_text, plan, self.end_reads.get((user_text, last)), self.meant)
+        told = told_already(before, user_text, self.meant)
+        asks = asks_for_info(user_text) and not told and not pressing.asks_what_we_need(user_text)
+        # (said no, as the AI read it: when the second check doesn't agree that they want to go, she only answers)
+        declined = not asks and wants_now(before, user_text, self.meant) in ("no", "no_calls")
+        later = declined or (not asks and not_now(before, user_text, later_lines(self.meant)))
+        drug = drug_refused(before, user_text, self.cfg, self.notes)
+        press = Pressed() if drug is not None else pressed(before, user_text, self.notes, no_calls=self.no_calls,
+                                                           reads=self.ask_reads, meant=self.meant)
+        if later or drug is not None or press.quiet:
+            # later: only when to call back may be asked (a busy customer got one of her questions after every "ठीक है")
+            plan = nothing_to_ask(plan)
+            if drug is not None:  # only which other product it is
+                plan.settled.pop("product")
+            if drug is not None or press.quiet:
+                ending = call_ending(before, user_text, plan, self.end_reads.get((user_text, last)), self.meant)
+        may_ask = not (asks or later or self.mood in ("busy", "irritated") or pressing.tired_of_questions(user_text)
+                       or any("NOT contain a question mark" in n for n in notes))
+        rules = _ReplyRules(
+            self.cfg, plan, ending, text=user_text, may_ask=may_ask,
+            english=language in (ENGLISH_AUTO_NOTE, ENGLISH_PREFERRED_NOTE, ENGLISH_TURN_NOTE), first=self.turns <= 1,
+            last=last, told=told, later=later, asks=asks)
+        order = order_so_far(before, user_text, skip=lambda said: bool(misheard_note(said)), reads=self.order_reads)
+        rules.drug, rules.press, rules.declined = drug, press, declined
+        rules.hers = [str(m.get("content") or "") for m in before if m.get("role") == "assistant"]
+        rules.her_lines = [s for said in rules.hers for s in _her_sentences(said)]
+        rules.pieces, rules.source = order.pieces, order.source
+        rules.small = under_minimum(order, self.cfg)
+        rules.kit_said = kit_was_offered(before)
+        steps = [s for s in rules.her_lines if gives_next_step(s)]
+        rules.step_said, rules.step_when = bool(steps), frozenset().union(*map(_when_said, steps))
+        rules.theirs = [*(str(m.get("content") or "") for m in before if m.get("role") == "user"), user_text]
+        return rules
+
+    async def _second_opinion(self, rules: _ReplyRules, user_text: str, upto: int) -> None:
+        """The model wrote a goodbye and their words say nothing either way: one quick yes-or-no reading decides
+        (end_reader), once per reply. Without an answer the call goes on."""
+        if not rules.ending.unsure:
+            return
+        rules.ending = rules.ending._replace(unsure=False)
+        if settings.openai_ready and await end_reader.ask(self.history[:upto], user_text):
+            rules.ending = Ending(True, "a second reading says they want to stop")
+            log.info("session %s: %s", self.uuid, rules.ending.why)
+
+    def _last_check(self, sentence: str, spoken: list[str], rules: _ReplyRules, turn: int) -> str:
+        """The last check before her voice, after the reply guard: no goodbye the customer didn't ask for (or after a
+        question of hers), and no question about something that is settled (call_memory.one_question). What was changed
+        is logged and kept in the call's metrics for the call-review agent."""
+        if not sentence or rules.refused:
+            return ""
+        if rules.no_drugs and breaks_refusal(sentence, rules.drug):
+            rules.refused = True
+            drug = rules.drug or names_drug(sentence)
+            line = "" if any(map(refuses, spoken)) else refusal(drug, rules.hers, rules.english)
+            log.warning("session %s: about a product we refuse (%s): %r", self.uuid, drug.english, sentence[:160])
+            self.guard_events.append({"turn": turn, "kind": "refused_product", "said": sentence[:200], "spoken": line})
+            return line
+        if is_goodbye(sentence, first_reply=rules.first) and not rules.may_hang_up(spoken):
+            rules.goodbye_cut = True
+            log.info("session %s: goodbye left out (%s): %r", self.uuid, rules.ending.why, sentence[:120])
+            self.guard_events.append({"turn": turn, "kind": "early_goodbye", "said": sentence[:200], "spoken": ""})
+            return ""
+        if spoken and asks_anything_else(sentence) and asks_anything_else(rules.last):
+            return ""  # she asked that in her last reply already
+        why = not_needed(sentence, spoken, rules)
+        if why:
+            log.info("session %s: left out (%s): %r", self.uuid, why, sentence[:120])
+            self.guard_events.append({"turn": turn, "kind": why, "said": sentence[:200], "spoken": ""})
+            return ""
+        sentence = sorry_once(sentence, spoken, rules)
+        fresh_step = gives_next_step(sentence) and not (rules.step_said and _when_said(sentence) <= rules.step_when)
+        other = None if fresh_step else pressing.other_words(sentence, rules.her_lines, rules.english)
+        if other:
+            log.info("session %s: nearly the same answer again: %r -> %r", self.uuid, sentence[:120], other)
+            self.guard_events.append({"turn": turn, "kind": "same_answer", "said": sentence[:200], "spoken": other})
+            return other
+        right = right_numbers(sentence, rules.pieces, rules.source, rules.theirs, rules.english,
+                              frozenset(moq_rule(self.cfg) or ()))
+        if right != sentence:
+            log.info("session %s: their number put right: %r -> %r", self.uuid, sentence[:120], right[:120])
+            self.guard_events.append({"turn": turn, "kind": "wrong_number", "said": sentence[:200], "spoken": right[:200]})
+            sentence = right
+        unnamed = call_memory.without_name(sentence, self.notes.names)
+        if unnamed != sentence:
+            log.info("session %s: their company's name left out of her reply", self.uuid)
+            self.guard_events.append({"turn": turn, "kind": "company_name", "said": sentence[:200], "spoken": unnamed[:200]})
+            sentence = unnamed
+        fixed, topics = call_memory.one_question(sentence, rules.plan, self.cfg, english=rules.english,
+                                                 may_ask=rules.may_ask, spoken=spoken, replaced=rules.replaced)
+        if topics:
+            rules.replaced = rules.replaced or "?" in fixed
+            log.info("session %s: already settled (%s): %r -> %r", self.uuid, ", ".join(sorted(topics)), sentence[:120], fixed)
+            kind = "busy_question" if rules.later else "asked_again"
+            self.guard_events.append({"turn": turn, "kind": kind, "said": sentence[:200], "spoken": fixed})
+        # (the first words may only be "जी Madam,": the name can still come in the sentence they begin)
+        if rules.say_name and fixed.strip() and (_ends_a_sentence(fixed) or len(fixed.split()) > 4):
+            rules.say_name = False
+            named = with_our_name(" ".join([*spoken, fixed]), str(self.cfg.get("company_name") or ""), rules.english)
+            if named != " ".join([*spoken, fixed]):
+                fixed = with_our_name(fixed, str(self.cfg.get("company_name") or ""), rules.english, bool(spoken),
+                                      str(self.cfg.get("agent_name") or ""))
+                log.info("session %s: our name put in front: %r", self.uuid, fixed[:120])
+        return fixed
+
+    # ------------------------------------------------------------------ the notes of this call (call_memory)
+    def _use_newer_notes(self) -> None:
+        if self._newer_notes is not None:
+            self.notes, self._newer_notes = self._newer_notes, None
+
+    def _keep_notes(self, user_text: str, upto: int) -> None:
+        """After an exchange: have the notes brought up to date in the background. Not for a line that can't hold
+        anything ("hello?", a bare "okay" when she had asked and suggested nothing)."""
+        how = answer_kind(user_text)
+        last = self._last_agent_text(upto)
+        if (self.ending or not settings.openai_ready or not how
+                or (how == "yes" and "?" not in last and not suggested_types(last))):
+            return
+        if self._message_read and not self._notes_waited:
+            self._notes_waited = True  # its facts are known: the next message's reading covers the whole call
+            return
+        self._notes_waited = False
+        self._notes_due = True
+        if self._notes_task is None or self._notes_task.done():
+            self._notes_task = asyncio.get_running_loop().create_task(self._write_notes())
+
+    async def _write_notes(self) -> None:
+        """One reading at a time; another follows when the call moved on meanwhile. They are used from the next reply on
+        (never in the middle of one that was started early: _maybe_prefetch, _respond)."""
+        while self._notes_due and not self.ending:
+            self._notes_due = False
+            notes = await call_memory.read(list(self.history), self.cfg, kind=answer_kind)
+            if notes is not None:
+                self._newer_notes = call_memory.merge(self._newer_notes or self.notes, notes)
+
+    def _no_repeat_pitch(self, sentence: str, user_text: str, spoken: list[str], upto: int) -> str:
+        """Safety net behind the prompt: once she has told them what we make, a later answer doesn't end with it again
+        (calls 68-70). Only a whole extra sentence after something else was said, so a reply is never emptied, nor left at
+        the first half of a sentence ("माफ़ कीजिए,")."""
+        if (not spoken or not _ends_a_sentence(spoken[-1]) or not is_our_pitch(sentence) or asks_what_we_make(user_text)):
+            return sentence
+        for m in self.history[:upto]:
+            said = str(m.get("content") or "").lower()
+            if m.get("role") == "assistant" and any(w in said for w in _PITCH_WHAT) and any(w in said for w in _PITCH_MADE):
+                return ""
+        return sentence
+
     def _strip_leading_filler(self, sentence: str) -> str:
         fillers = ENGLISH_FILLERS if self.english else self.cfg.get("filler_words") or []
         words = [w.strip().lower() for w in fillers]
         s = sentence.strip()
         for w in sorted(words, key=len, reverse=True):
             if w and s.lower().startswith(w):
+                if s[len(w):len(w) + 1] not in ("", ",", ".", "।", "!", "…", "-", "?"):
+                    continue  # "अच्छा सवाल है!" is a sentence, not a filler (it lost "अच्छा" on call 74)
                 rest = s[len(w):].lstrip(" ,.।!…-")
                 return rest if rest else s
         return s
 
     def _pick_filler(self, user_text: str) -> bytes | None:
-        """A filler that fits the moment: "thinking" (हम्म, एक second) after a question, an
-        acknowledgement (जी, अच्छा) otherwise; never the one used just before. English calls use the
-        English set ("Hmm", "Right", "Sure")."""
+        """A filler that fits the moment: "thinking" (हम्म) after a question, an acknowledgement (जी, अच्छा)
+        otherwise; never the one used just before (with a single thinking sound, the next question gets an
+        acknowledgement rather than "हम्म" again). English calls use the English set ("Hmm", "Right", "Sure")."""
         prefix = "en_filler_" if self.english else "filler_"
         keys = [k for k in self.clips if k.startswith(prefix)]
         if not keys:
             return None
+        # "अच्छा" followed by a pause sounds unfinished: that one is joined to her answer (_ack_key)
+        keys = [k for k in keys if not self._filler_texts.get(k, "").startswith(ACK_WORDS)] or keys
         thinking = [k for k in keys if any(m in self._filler_texts.get(k, "").lower() for m in _THINKING_MARKERS)]
         acks = [k for k in keys if k not in thinking]
-        pool = (thinking if is_question(user_text) else acks) or keys
+        pool = (thinking if is_question(user_text) or self._tells_us_more(user_text) else acks) or keys
         last = self._recent_fillers[-1] if self._recent_fillers else None
-        key = random.choice([k for k in pool if k != last] or pool)
+        key = random.choice([k for k in pool if k != last] or [k for k in keys if k != last] or pool)
         self._recent_fillers.append(key)
         return self.clips[key]
+
+    def _tells_us_more(self, user_text: str) -> bool:
+        """A longer message that tells her something, by its words: no question, worry, problem or "no"."""
+        return (not self.english and not self._last_reply_had_ack and len(_norm_words(user_text)) >= ACK_MIN_WORDS
+                and answer_kind(user_text) == "full" and not is_question(user_text)
+                and not _NO_ACK.search(unicodedata.normalize("NFC", user_text)) and not wants_to_stop(user_text))
+
+    def _ack_key(self, user_text: str, rules: _ReplyRules) -> str | None:
+        """"अच्छा" for the start of her answer, once they have told her something longer and finished. Hindi calls only;
+        never twice in a row, and never to a question, a worry, a problem, a "no", somebody upset or a goodbye."""
+        if (not self.cfg.get("fillers_enabled", True) or rules.english or rules.asks or rules.told or rules.later
+                or rules.ending.ok or rules.drug is not None or rules.press.step or rules.say_name
+                or self.mood in ("irritated", "busy") or not self._tells_us_more(user_text)):
+            return None
+        keys = [k for k in self.clips if k.startswith("filler_") and self._filler_texts.get(k, "").startswith(ACK_WORDS)]
+        last = self._recent_fillers[-1] if self._recent_fillers else None
+        keys = [k for k in keys if k != last] or keys
+        return random.choice(keys) if keys else None
+
+    async def _play_ack(self, key: str, turn: int) -> None:
+        """Play it at the moment her first words go to the voice: their sound follows while it is being said. After
+        "हम्म" it still fits, but not after another "जी" or "हाँ जी"."""
+        if turn != self._active_turn or self.ending or self._turn_first_audio or self._filler_acks:
+            return
+        self._ack_played = True
+        self._recent_fillers.append(key)
+        self._note_sound("before her answer", self._filler_texts.get(key, ""))
+        await self._agent_audio(self.clips[key], turn, count_first=False)
 
     async def _maybe_filler(self, turn: int, user_text: str = "") -> None:
         try:
             delay = max(0.2, float(self.cfg.get("filler_delay_ms", 800)) / 1000)
             if self._last_reply_had_filler:
                 delay += 0.6  # a filler before every reply is a tic: only for a clearly slow one
-            await asyncio.sleep(delay)
+            # Counted from when the line went quiet, not from now: the final transcript (which starts this reply)
+            # comes ~0.7 s after the caller stops, so a filler timed from here came 1.5-2 s into the silence, when
+            # the reply was nearly ready anyway (call 54, 2026-11-19: 2.1 s of silence before every answer).
+            # Never sooner than 0.2 s into the reply: one that is already on its way keeps the first word.
+            quiet = silence_started(time.monotonic(), self._last_voiced_at, self._turn_user_end, self.play_until)
+            await asyncio.sleep(max(0.2, delay - (time.monotonic() - quiet)))
             if turn != self._active_turn or self._turn_first_audio or self.ending:
+                return
+            if self._turn_sent_at or self._ack_played:
+                # the answer's first words are already with the voice engine (sound in ~0.35 s): a filler now would
+                # only push them back by its own length (calls 74-76: answers waited behind a late filler)
                 return
             if time.monotonic() - self._last_listening_at < 1.5:
                 return  # a listening sound just played: a filler on top would be a stutter
@@ -1239,8 +3685,13 @@ class CallSession:
             if not clip:
                 return
             self._filler_played = True
+            self._turn_filler_at = max(time.monotonic(), self.play_until)
+            word = self._filler_texts.get(self._recent_fillers[-1], "")
+            self._filler_acks = not any(m in word.lower() for m in _THINKING_MARKERS)
+            self._note_sound("while she thinks", word)
             # one atomic send: a chunked filler could interleave with the reply's first audio
             await self._agent_audio(clip, turn, count_first=False)
+            self._filler_end = self.play_until
         except asyncio.CancelledError:
             pass
 
@@ -1249,11 +3700,14 @@ class CallSession:
         if turn != self._active_turn or self.ending or not pcm:
             return
         now = time.monotonic()
+        start = max(now, self.play_until)
         if count_first and not self._turn_first_audio:
             self._turn_first_audio = now
+            self._turn_heard_from = start  # when the customer starts hearing this reply (after a filler, if any)
+            if self._filler_end and not self._ack_played and start - self._filler_end > 0.05:
+                self._note_sound("pause", "", pause_ms=int((start - self._filler_end) * 1000))
         if self.state != "speaking":
             await self._set_state("speaking")
-        start = max(now, self.play_until)
         dur = len(pcm) / 2 / self.t.out_rate
         self.play_until = start + dur
         self.agent_audio_ms += int(dur * 1000)
@@ -1273,8 +3727,37 @@ class CallSession:
             await self._agent_audio(pcm[i:i + step], turn, count_first=count_first)
 
     async def _play_rest(self, text: str, turn: int) -> None:
-        pcm = await tts_rest(text, self.tts_cfg, self.t.out_rate)
+        pcm = self._steady_clip(text) or await tts_rest(text, self._voice_cfg(), self.t.out_rate)
         await self._play_pcm(pcm, turn)
+
+    def _note_cut(self, sentences: list[str], ends: list[float], start: float, cut_at: float, question: str) -> str:
+        """A reply cut off at `cut_at`: remembers what the customer did not hear (the next reply finishes it unless
+        they asked something new) and returns what the conversation keeps as said ("" when they heard nothing)."""
+        heard, rest = heard_part(sentences, ends, start, cut_at)
+        if len(rest.split()) < MIN_UNHEARD_WORDS:
+            self._cut_answer = None
+            return " ".join(s.strip() for s in sentences).strip()
+        _, missed = heard_part(sentences, ends, start, cut_at, from_sentence_start=True)
+        self._cut_answer = {"question": question, "heard": heard, "rest": missed}
+        log.info("reply cut off on %s: heard %r, not heard %r", self.uuid, heard[-60:], rest[:60])
+        return f"{heard} …" if heard else ""
+
+    def _log_turn_timing(self, turn: int, voice_end: float, speech_end: float, final_at: float) -> None:
+        """One line per answered turn in the local log: where the silence before the reply went, in ms after the
+        customer's voice ended (or after speech recognition's end of speech when our audio missed the voice)."""
+        base = voice_end or speech_end
+        if not base or not self._turn_first_audio:
+            return
+
+        def ms(t: float) -> str:
+            return str(int((t - base) * 1000)) if t else "-"
+        word_at, source = self._turn_first_word
+        log.info("timing on %s, turn %d (ms after %s): speech end %s, final %s, reply start %s, first word %s (%s), "
+                 "words to voice %s, first audio %s, heard from %s, filler %s; early reply %s, voice socket %s",
+                 self.uuid, turn, "their voice ended" if voice_end else "speech end", ms(speech_end), ms(final_at),
+                 ms(self._turn_started_at), ms(word_at), source or "-", ms(self._turn_sent_at),
+                 ms(self._turn_first_audio), ms(self._turn_heard_from), ms(self._turn_filler_at),
+                 self._turn_early or "-", "new" if self._turn_fresh_voice else "ready")
 
     async def _wait_playback(self, turn: int) -> None:
         while turn == self._active_turn and not self.ending:
@@ -1285,8 +3768,14 @@ class CallSession:
 
     async def _after_agent_turn(self, *, end_call: bool) -> None:
         if end_call:
-            await self.end("agent_ended")
-            return
+            # words too quiet to stop her goodbye wait here: anything but another "bye" is answered first
+            left = " ".join(self.pending_user)
+            if not left or ends_the_conversation(left) or is_backchannel(left, greeting=True) or nothing_more(left):
+                await self.end("agent_ended")
+                return
+            log.info("session %s: call kept going (they were speaking during the goodbye): %s", self.uuid, left[:80])
+            self.kept_going += 1
+            self.respond_after_playback = True
         await self._set_state("listening")
         self.last_user_activity = max(self.last_user_activity, time.monotonic())
         if self.respond_after_playback:
@@ -1304,11 +3793,14 @@ class CallSession:
         if not text:
             return
         log.info("reply held on %s: the customer went on talking", self.uuid)
+        self.replies_held += 1
         self._reply_user_text = ""
         await self.interrupt("customer went on")
         if self.history and self.history[-1] == {"role": "user", "content": text}:
             self.history.pop()  # the cancelled reply's question goes back with the rest of what they say
         self.turns = max(0, self.turns - 1)
+        if self._turn_counts is not None:  # counted again with the rest: one English sentence switched the call to English
+            _, self._english_streak, self._short_answers = self._turn_counts
         self.pending_user.insert(0, text)
         self._pending_since = self._pending_since or time.monotonic()
 
@@ -1323,11 +3815,38 @@ class CallSession:
         if not (self.agent_audible() or self.responding()) or self.ending:
             return
         log.info("barge-in on %s (%s)", self.uuid, why)
+        self._interrupted_at = time.monotonic()
+        playing, self._playing = self._playing, None
+        if playing is not None and playing["turn"] == self._active_turn and self.agent_audible():
+            # cut off while its whole text was already in the conversation: keep only what they heard
+            said = self._note_cut(playing["sentences"], playing["ends"], playing["start"], self._interrupted_at,
+                                  playing["user"])
+            whole = {"role": "assistant", "content": playing["said"]}
+            if said != playing["said"] and self.history and self.history[-1] == whole:
+                if said:
+                    self.history[-1] = {"role": "assistant", "content": said}
+                else:
+                    self.history.pop()
+                if self._last_reply is not None and self._last_reply["turn"] == playing["turn"]:
+                    self._last_reply["text"] = said
+        if why in ("speech", "speech_overlap", "new_input"):
+            self.barge_ins += 1
         self._drop_prefetch("barge-in")
         was_audible = self.agent_audible()
+        if why in ("speech", "speech_overlap"):
+            # for false starts: how much of this reply the customer had heard when their sound began
+            now = time.monotonic()
+            first = self._turn_first_audio
+            began = self._stt_speech_start_at if self._stt_speech_start_at > first else now
+            self._cut = ({"at": now, "heard": max(0.0, began - self._turn_heard_from), "turn": self._active_turn,
+                          "again": self._active_turn == self._retry_turn}
+                         if was_audible and first and not self.greeting_playing else None)
         unplayed_ms = max(0, int((self.play_until - time.monotonic()) * 1000))
         self._active_turn = -2  # invalidates audio of the current turn
         task = self._respond_task
+        if why in ("speech", "speech_overlap"):
+            unsaid = self._reply_user_text if task and not task.done() and not self._turn_first_audio else ""
+            self._unsaid = (time.monotonic(), unsaid) if unsaid else None
         self._respond_task = None
         self.play_until = time.monotonic()
         self.agent_audio_ms = max(0, self.agent_audio_ms - unplayed_ms)
@@ -1352,6 +3871,11 @@ class CallSession:
         key = "inbound_closing_line" if self.direction == "inbound" else "closing_line"
         return fill_template(self.cfg.get(key) or self.cfg.get("closing_line", ""), self.cfg, self.lead)
 
+    def _cfg_line(self, key: str) -> str:
+        """A fixed line from Settings with its {company_name} / {lead_name_ji} placeholders filled in (spoken
+        as written otherwise)."""
+        return fill_template(self.cfg.get(key) or "", self.cfg, self.lead).strip()
+
     async def _watchdog(self) -> None:
         if self.direction == "inbound":
             max_sec = int(self.cfg.get("inbound_max_call_sec") or 600)
@@ -1363,6 +3887,15 @@ class CallSession:
             while not self.ending:
                 await asyncio.sleep(0.25)
                 now = time.monotonic()
+                line = self.phone_line
+                if line is not None:
+                    if line.tick(now):
+                        log.warning("phone line down on %s: nothing has come for %.1f s", self.uuid, line.silent_for(now))
+                    if line.down and line.silent_for(now) >= GIVE_UP_SEC:
+                        await self.end("connection_lost")
+                        return
+                    if line.breaking(now):
+                        continue  # she can't be heard, and this isn't the customer being quiet: no line check, no goodbye
                 if now - self.t0 > max_sec:
                     await self._speak_clip_and_end("closing", "max_duration")
                     return
@@ -1382,21 +3915,45 @@ class CallSession:
                     continue
                 if busy or self.pending_user:
                     continue
+                if self._line_back_at and max(self._last_words_at, self.play_until) > self._line_back_at:
+                    self._line_back_at = 0.0  # one of them has spoken since
+                if self._line_back_at:
+                    if now - self._line_back_at >= LINE_BACK_WAIT_SEC:
+                        self._line_back_at = 0.0
+                        self._line_sorries += 1
+                        await self._speak_system(*self._system_line("line_back"))
+                    continue
                 quiet_since = max(self.last_user_activity, self.play_until)
+                if self._opening_wait and not self._opened and now - quiet_since >= OPENING_WAIT_SEC:
+                    await self._speak_system(*self._opening_line())
+                    continue
+                if self._await_reaction and self.silence_stage == 0 and now - quiet_since >= ANSWER_WAIT_SEC:
+                    self._await_reaction = False  # once: a longer silence is the normal line check below
+                    await self._speak_system(*self._check_in_line())
+                    continue
                 if self.silence_stage == 0 and now - quiet_since >= timeout:
                     self.silence_stage = 1
                     await self._speak_system(*self._system_line("silence_prompt"))
                     self._silence_prompt_end = self.play_until
                 elif self.silence_stage == 1 and now - max(quiet_since, self._silence_prompt_end) >= final_wait:
-                    await self._speak_clip_and_end("silence_goodbye", "silence_timeout")
-                    return
+                    if await self._speak_clip_and_end("silence_goodbye", "silence_timeout"):
+                        return
         except asyncio.CancelledError:
             pass
 
-    async def _speak_system(self, clip_key: str, text: str, *, end_after: bool = False) -> None:
-        """Play a canned line (silence prompt etc.) and log it to the transcript."""
+    def _check_in_line(self) -> tuple[str, str]:
+        """(clip key, text) of the gentle "anything else?" after a quiet pause, a different one each time. Made at
+        the start of the call: synthesised on the spot, it could start just as the customer begins to speak."""
+        lang = "english" if self.english else "hindi"
+        lines = CHECK_IN_LINES[lang]
+        i = self._check_ins % len(lines)
+        self._check_ins += 1
+        return f"check_in_{lang}_{i}", lines[i]
+
+    async def _speak_system(self, clip_key: str, text: str, *, end_after: bool = False) -> bool:
+        """Play a canned line (silence prompt etc.) and log it to the transcript. False when they cut it off."""
         if not text:
-            return
+            return True
         self._turn_seq += 1
         turn = self._turn_seq
         self._active_turn = turn
@@ -1413,18 +3970,44 @@ class CallSession:
         await self._emit_transcript("agent", text, True)
         await self._play_pcm(pcm, turn)
         await self._wait_playback(turn)
-        if turn == self._active_turn and not self.ending and not end_after:
+        heard = turn == self._active_turn
+        if heard and not self.ending and not end_after:
             await self._after_agent_turn(end_call=False)
+        return heard
 
-    async def _speak_clip_and_end(self, clip_key: str, reason: str) -> None:
+    async def _speak_clip_and_end(self, clip_key: str, reason: str) -> bool:
+        """Say a last line and hang up. False when the call goes on: someone who speaks during "लगता है line पर आवाज़ नहीं आ
+        रही है ..." is there after all (they used to be cut off 0.1 s after they began). The other last lines (time is up,
+        a technical fault) are said to the end: on call 97 the customer's voice cut the time-limit line after 0.3 s and
+        the call ended in the middle of their sentence."""
         if self.ending:
-            return
+            return True
         if self.responding():
             await self.interrupt("ending")
         clip_key, text = self._system_line(clip_key)  # in the call's language (English calls: en_* clips)
         if text:
-            await self._speak_system(clip_key, text, end_after=True)
+            self._last_line = reason != "silence_timeout"
+            began = time.monotonic()
+            heard = await self._speak_system(clip_key, text, end_after=True)
+            if not self._last_line and not self.ending and (not heard or self._last_words_at > began):
+                log.info("session %s: call kept going (they spoke during the goodbye)", self.uuid)
+                self.kept_going += 1
+                self.silence_stage = 0
+                left = " ".join(self.pending_user)
+                if heard and left and not (hello_check(left) or is_backchannel(left, greeting=True)):
+                    self.respond_after_playback = True
+                    await self._after_agent_turn(end_call=False)  # answers what they said under her voice
+                elif heard and not (self.user_speaking or self.responding()):  # "hello?": they are there
+                    self.pending_user.clear()
+                    self.respond_after_playback = False
+                    await self._speak_system("en_hello_reply" if self.english else "hello_reply",
+                                             HELLO_REPLY["english" if self.english else "hindi"])
+                return False
+            if not self._last_line and not self.ending and self.phone_line and self.phone_line.stopped(time.monotonic()):
+                self.silence_stage = 0  # the line went down while she said it: they aren't quiet, we can't hear them
+                return False
         await self.end(reason)
+        return True
 
     async def _level_reporter(self) -> None:
         try:
@@ -1448,6 +4031,14 @@ class CallSession:
             await self.ended.wait()
             return
         self.ending = True
+        self._ended_at = time.monotonic()
+        if self.phone_line is not None:
+            self.phone_line.close(self._ended_at)
+            if (not self.phone_line.sound and reason in ("user_hangup", "silence_timeout")
+                    and settings.provider == "plivo" and self._ended_at - self.t0 >= NEVER_SEC):
+                log.warning("session %s: no sound ever came from their side (%d packets, %s)", self.uuid,
+                            self.phone_line.packets, reason)
+                reason = "connection_lost"  # (they may have talked all the time)
         self.end_reason = reason
         log.info("session %s ending: %s", self.uuid, reason)
         self._shutdown_task = spawn(self._shutdown(reason))
@@ -1463,12 +4054,9 @@ class CallSession:
                 t.cancel()
             if self._spare_task:
                 self._spare_task.cancel()
-            if self._spare_tts:
-                with contextlib.suppress(Exception):
-                    await self._spare_tts.close()
-            if self.stt:
-                with contextlib.suppress(Exception):
-                    await self.stt.close()
+            if self._notes_task:
+                self._notes_task.cancel()
+            await asyncio.gather(*(s.close() for s in (self._spare_tts, self.stt) if s), return_exceptions=True)
             await self._set_state("ended")
             try:
                 await self._finalize()  # save before telling the client, so its next fetch is complete
@@ -1483,7 +4071,8 @@ class CallSession:
                     await self.on_finished(self)
 
     async def _finalize(self) -> None:
-        duration = time.monotonic() - self.t0
+        since_end = time.monotonic() - self._ended_at if self._ended_at else 0.0
+        duration = time.monotonic() - self.t0 - since_end
         path = settings.recordings_dir / f"{self.uuid}.wav"
         try:
             await asyncio.to_thread(self.recorder.save, path)
@@ -1499,6 +4088,23 @@ class CallSession:
         }
         if self.latencies:
             metrics["avg_latency_ms"] = int(sum(self.latencies) / len(self.latencies))
+        metrics.update({
+            "settings_rev": self.settings_rev, "barge_ins": self.barge_ins, "replies_held": self.replies_held,
+            "quick_replies": self.quick_replies, "background_ignored": self.background_ignored,
+            "noise_ignored": self.noise_ignored,
+            "false_starts": self.false_starts,
+            "early_replies": self.prefetch_used, "language": self.language_pref or "default",
+            "mood": self.mood or "neutral",
+            # "don't call me" heard on the call (the after-call analysis decides on Do-Not-Call), a request to delete
+            # their recording / number (flagged on the dashboard), and every sentence the reply guard replaced
+            "no_calls": self.no_calls, "deletion_request": self.deletion_request, "guard": self.guard_events,
+            "kept_going": self.kept_going,
+        })
+        if self.sounds:
+            metrics["sounds"] = self.sounds
+        if self.phone_line is not None:  # the phone line itself: how often it went down, the longest gap in their sound
+            metrics.update({"line_drops": self.phone_line.drops, "line_packets": self.phone_line.packets,
+                            "line_gap_ms": int(self.phone_line.longest_gap * 1000)})
         status, end_reason = "completed", self.end_reason
         if self.direction == "inbound" and self.agent_audio_ms == 0 and self.t.channel == "phone":
             # The caller never heard us (greeting failed, or they hung up first): a missed call the team
@@ -1511,7 +4117,7 @@ class CallSession:
                 self.uuid,
                 status=status,
                 end_reason=end_reason,
-                ended_at=repo.now(),
+                ended_at=repo.now() - timedelta(seconds=since_end),
                 duration_sec=round(duration, 1),
                 recording_path=rec_path,
                 metrics=metrics,

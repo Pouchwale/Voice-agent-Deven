@@ -88,6 +88,8 @@ export function MultiColumnChart({
                   return (
                     <rect
                       key={s.key}
+                      className="chart-col"
+                      style={{ ["--i" as string]: i }}
                       x={cx - w / 2}
                       y={y1}
                       width={w}

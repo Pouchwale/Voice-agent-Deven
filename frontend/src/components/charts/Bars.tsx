@@ -26,8 +26,12 @@ export function FunnelBars({ steps }: { steps: { label: string; count: number }[
             </div>
             <div className="h-2.5 rounded-full bg-subtle" aria-hidden>
               <div
-                className="h-full rounded-full"
-                style={{ width: `${Math.max(pct > 0 ? 1.5 : 0, pct * 100)}%`, background: i === 0 ? THEME.faint : THEME.brand }}
+                className="bar-grow h-full rounded-full"
+                style={{
+                  width: `${Math.max(pct > 0 ? 1.5 : 0, pct * 100)}%`,
+                  background: i === 0 ? THEME.faint : THEME.brand,
+                  ["--i" as string]: i,
+                }}
               />
             </div>
           </li>
@@ -70,14 +74,14 @@ export function StackedHBars({
                 aria-label={`${r.label}: ${parts.map((p) => `${p.label} ${r.values[p.key] ?? 0}`).join(", ")}`}
               >
                 {total > 0
-                  ? parts.map((p) => {
+                  ? parts.map((p, pi) => {
                       const v = r.values[p.key] ?? 0;
                       if (!v) return null;
                       return (
                         <span
                           key={p.key}
-                          className={cn("h-full", p.outlined && "border border-line")}
-                          style={{ width: `${(v / total) * 100}%`, background: p.color }}
+                          className={cn("bar-grow h-full", p.outlined && "border border-line")}
+                          style={{ width: `${(v / total) * 100}%`, background: p.color, ["--i" as string]: pi }}
                           title={`${p.label}: ${v}`}
                         />
                       );
@@ -106,12 +110,12 @@ export function SplitBar({ parts }: { parts: (StackPart & { value: number })[] }
         aria-label={parts.map((p) => `${p.label} ${p.value}`).join(", ")}
       >
         {total > 0
-          ? parts.map((p) =>
+          ? parts.map((p, pi) =>
               p.value ? (
                 <span
                   key={p.key}
-                  className={cn("h-full", p.outlined && "border border-line")}
-                  style={{ width: `${(p.value / total) * 100}%`, background: p.color }}
+                  className={cn("bar-grow h-full", p.outlined && "border border-line")}
+                  style={{ width: `${(p.value / total) * 100}%`, background: p.color, ["--i" as string]: pi }}
                 />
               ) : null,
             )

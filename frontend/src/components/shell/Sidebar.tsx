@@ -4,7 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BookOpen,
   ChartColumn,
+  ClipboardCheck,
+  History,
   LayoutDashboard,
   Megaphone,
   PhoneCall,
@@ -16,11 +19,14 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, type CSSProperties } from "react";
+import useSWR from "swr";
 import { isInboundPhone } from "@/components/inbound/caller";
 import { useLive } from "@/components/providers/LiveProvider";
 import { SignOutButton } from "./SignOutButton";
+import { keys } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import type { ReviewStatus } from "@/lib/types";
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -31,6 +37,9 @@ const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/calls", label: "Calls", icon: PhoneCall },
   { href: "/inbound", label: "Inbound", icon: PhoneIncoming },
   { href: "/live", label: "Live", icon: Radio },
+  { href: "/review", label: "Call review", icon: ClipboardCheck },
+  { href: "/activity", label: "Activity log", icon: History },
+  { href: "/knowledge", label: "Knowledge base", icon: BookOpen },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -43,11 +52,16 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
   const pathname = usePathname();
   const live = useLive();
   const liveCount = live.active.length;
+  // The row of the open page (-1 on a page that is not in the menu): the marker slides to it (.nav-glider).
+  const activeIndex = NAV.findIndex((n) => isActive(pathname, n.href));
   // Customers on the line with the agent right now (browser rehearsals don't count).
   const inboundCount = live.active.filter((lc) => isInboundPhone(lc.call)).length;
+  // Suggestions from the call-review agent waiting for a decision (kept fresh by review.update events).
+  const { data: review } = useSWR<ReviewStatus>(keys.reviewStatus, { revalidateOnFocus: false });
   const badges: Record<string, { count: number; label: string }> = {
     "/live": { count: liveCount, label: "live calls" },
     "/inbound": { count: inboundCount, label: "live inbound calls" },
+    "/review": { count: review?.pending_suggestions ?? 0, label: "suggestions waiting for a decision" },
   };
 
   // Esc closes the mobile menu.
@@ -62,7 +76,14 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
 
   return (
     <>
-      <div className={cn("fixed inset-0 z-40 bg-fg/30 lg:hidden", open ? "block" : "hidden")} onClick={onClose} aria-hidden />
+      <div
+        className={cn(
+          "fixed inset-0 z-40 bg-fg/30 transition-opacity duration-200 lg:hidden",
+          open ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+        onClick={onClose}
+        aria-hidden
+      />
       <aside
         id="app-sidebar"
         className={cn(
@@ -99,7 +120,9 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
         </div>
 
         <nav className="flex-1 overflow-y-auto p-3">
-          <ul className="space-y-0.5">
+          <ul className="relative space-y-0.5" style={{ "--nav-i": activeIndex } as CSSProperties}>
+            {/* One marker for the whole menu (app/polish.css; the PouchWale design restyles it as its white pill). */}
+            {activeIndex >= 0 ? <li className="nav-glider" aria-hidden /> : null}
             {NAV.map(({ href, label, icon: Icon }) => {
               const active = isActive(pathname, href);
               const badge = badges[href];
@@ -111,14 +134,16 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "relative flex h-9 items-center gap-3 rounded-lg px-3 text-sm transition-colors",
-                      active ? "bg-primary-tint font-medium text-primary" : "text-subtle-fg hover:bg-canvas hover:text-fg",
+                      active ? "font-medium text-primary" : "text-subtle-fg hover:bg-canvas hover:text-fg",
                     )}
                   >
-                    {active ? <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden /> : null}
                     <Icon className="size-4" aria-hidden />
                     <span className="flex-1">{label}</span>
                     {badge && badge.count > 0 ? (
-                      <span className="tabular inline-flex min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-medium text-white">
+                      <span
+                        key={badge.count}
+                        className="badge-pop tabular inline-flex min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-medium text-white"
+                      >
                         {badge.count}
                         <span className="sr-only"> {badge.label}</span>
                       </span>

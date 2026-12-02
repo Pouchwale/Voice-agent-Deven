@@ -26,6 +26,7 @@ import useSWR, { useSWRConfig } from "swr";
 import { callerTitle, customerNumber, rawCallerId } from "@/components/inbound/caller";
 import { CallerChip, DirectionChip } from "@/components/inbound/chips";
 import { CustomerTimeline } from "@/components/timeline/CustomerTimeline";
+import { DeletionBanner } from "./DeletionFlag";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Chip, type ChipColor } from "@/components/ui/Badge";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -56,6 +57,7 @@ import { ChannelIcon } from "./CallsTable";
 import { ChatBubble } from "./ChatBubble";
 import { InterestMeter } from "./InterestMeter";
 import { QualificationChecklist } from "./Qualification";
+import { CallReviewCard } from "@/components/review/CallReviewCard";
 import { RatingGauge } from "./RatingGauge";
 import { useCallNow } from "./useCallNow";
 
@@ -350,6 +352,7 @@ export function CallDetailView({ uuid }: { uuid: string }) {
           Error: {call.error}
         </div>
       ) : null}
+      {call.deletion_requested || call.metrics?.deletion_request ? <DeletionBanner /> : null}
 
       {/* Rating + interest */}
       <div className="grid gap-5 lg:grid-cols-12">
@@ -523,6 +526,11 @@ export function CallDetailView({ uuid }: { uuid: string }) {
           )}
         </Card>
       </div>
+
+      {/* The call-review agent's verdict (once a review included this call); times jump the recording there */}
+      {call.review ? (
+        <CallReviewCard review={call.review} onSeek={recordingSrc ? (ms) => playerRef.current?.seekTo(ms) : undefined} />
+      ) : null}
 
       {/* Customer timeline: this call in the context of everything else with the customer */}
       {call.lead_id ? (

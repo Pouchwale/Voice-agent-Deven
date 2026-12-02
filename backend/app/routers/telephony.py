@@ -14,13 +14,14 @@ import base64
 import contextlib
 import json
 import logging
+import time
 
 from fastapi import APIRouter, BackgroundTasks, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy import select
 
 from ..db import SessionLocal
-from ..models import ACTIVE_CALL_STATUSES, Call
+from ..models import Call
 from ..services import inbound_audio, telephony
 from ..services.audio import pcm16_to_ulaw, ulaw_to_pcm16
 from ..services.call_manager import manager
@@ -64,6 +65,13 @@ def _xml(content: str) -> Response:
     return Response(content=content, media_type="application/xml")
 
 
+@router.get("/ping")
+async def ping():
+    """Answers the check made before a call is dialed (services/preflight.py): asked through the public link,
+    this reply proves the link reaches this backend. It tells a visitor nothing else."""
+    return PlainTextResponse("ok")
+
+
 @router.post("/answer/{call_uuid}/{token}")
 async def answer(call_uuid: str, token: str, request: Request):
     if not telephony.verify_token(call_uuid, token):
@@ -89,31 +97,7 @@ async def ring(call_uuid: str, token: str, request: Request):
 
 
 async def _handle_hangup(call_uuid: str, data: dict) -> None:
-    manager.mark_hangup_received(call_uuid)  # the line is down: no REST hang-up needed later
-    session = manager.sessions.get(call_uuid)
-    if session is not None:
-        if not session.ending:
-            await session.end("user_hangup")
-        return
-    row = await run_db(_call_row, call_uuid)
-    if not row or row["status"] not in ACTIVE_CALL_STATUSES:
-        return
-    code = str(data.get("HangupCauseCode") or "")
-    cause = str(data.get("HangupCause") or data.get("HangupCauseName") or "").upper()
-    call_status = str(data.get("CallStatus") or "").lower()
-    if row["answered"]:
-        await manager.finish_unanswered(call_uuid, "failed", "error",
-                                        error=f"Answered but no media stream ({cause or code}).")
-        return
-    status, reason = telephony.HANGUP_CODE_MAP.get(code, (None, None))
-    if status is None:
-        if "BUSY" in cause or call_status == "busy" or "REJECT" in cause:
-            status, reason = "busy", "busy"
-        elif call_status in ("failed",) or "INVALID" in cause:
-            status, reason = "failed", "error"
-        else:
-            status, reason = "no_answer", "no_answer"
-    await manager.finish_unanswered(call_uuid, status, reason, error=(cause or None) if status == "failed" else None)
+    await manager.provider_hangup(call_uuid, data)
 
 
 @router.post("/hangup/{call_uuid}/{token}")
@@ -227,6 +211,13 @@ def _drop_line(call_uuid: str, provider_call_id: str | None) -> None:
         spawn(telephony.hangup_call(provider_call_id))
 
 
+# When to ask the provider's API to hang up after our end of a call, in seconds, each time counted from the last try. On
+# call 100 (2026-12-01) our network was down at the first one, and a customer who hadn't hung up would have stayed on a
+# silent, billed line.
+HANGUP_TRIES_SEC = (1.5, 5, 15, 30, 60, 120)
+STOP_SEC = 2.0  # the "stop" message gets this long: on a dead connection it never goes out
+
+
 class PhoneStreamTransport(Transport):
     channel = "phone"
     in_rate = 8000
@@ -287,16 +278,21 @@ class PhoneStreamTransport(Transport):
         with keepCallAlive the PSTN leg could otherwise stay open, silent and billed.
         """
         if self.call_uuid not in manager.hangup_received:
-            await self._send({"event": "stop", "streamId": self.stream_id})
             pid = self.provider_call_id
             call_uuid = self.call_uuid
 
             async def backup_hangup() -> None:
-                await asyncio.sleep(1.5)
-                if pid and call_uuid not in manager.hangup_received:
-                    await telephony.hangup_call(pid)  # 404 if already gone: fine
+                for wait in HANGUP_TRIES_SEC:
+                    await asyncio.sleep(wait)
+                    # (True also when the call is already gone)
+                    if not pid or call_uuid in manager.hangup_received or await telephony.hangup_call(pid):
+                        return
+                log.error("could not hang up %s: it ends at the provider's own time limit", call_uuid)
 
             spawn(backup_hangup())
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(STOP_SEC):
+                    await self._send({"event": "stop", "streamId": self.stream_id})
         self.closed = True
 
 
@@ -353,6 +349,7 @@ async def media_stream(ws: WebSocket, call_uuid: str, token: str):
         await ws.close(code=1008)
         return
     run_task = asyncio.create_task(session.run())
+    how = "our end"  # how the stream ended
     try:
         while not session.ending:
             raw = await ws.receive_text()
@@ -371,14 +368,20 @@ async def media_stream(ws: WebSocket, call_uuid: str, token: str):
             elif ev == "dtmf":
                 log.info("dtmf on %s: %s", call_uuid, (msg.get("dtmf") or {}).get("digit"))
             elif ev == "stop":
+                how = "stop message"
                 break
-    except (WebSocketDisconnect, RuntimeError):
-        pass
+    except WebSocketDisconnect as e:
+        how = f"closed, code {e.code}"
+    except RuntimeError:
+        how = "closed"
     except Exception:  # noqa: BLE001
+        how = "error"
         log.exception("media stream error %s", call_uuid)
     finally:
         transport.closed = True
         if not session.ending:
-            await session.end("user_hangup")
+            log.info("audio stream of %s ended (%s), %.1f s after the last sound", call_uuid, how,
+                     session.phone_line.silent_for(time.monotonic()) if session.phone_line else 0.0)
+            await session.end(session.stream_end_reason(how == "stop message" or call_uuid in manager.hangup_received))
         with contextlib.suppress(Exception):
             await run_task

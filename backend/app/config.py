@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     # End-of-turn pause for the server VAD. 350 ms = fast replies (client's choice); measured with real
     # Sarvam: final transcript ~0.4 s after the customer stops. 250 ms split sentences mid-way.
     sarvam_stt_silence_ms: int = 350
+    # Vocabulary hints for speech recognition. keyterms: comma-separated words, up to 50, saaras:v4 only. Keep them empty:
+    # on call 99 (2026-11-30) the list never let "quad seal" through and wrote listed words nobody had said; sound-alikes
+    # are put right in services/hearing.py instead.
+    # prompt: a short terminology hint applied to the final transcript (any model).
+    sarvam_stt_keyterms: str = ""
+    sarvam_stt_prompt: str = ""
     sarvam_tts_model: str = "bulbul:v3"
 
     # --- Phone provider switch: "plivo" (active) or "vobiz" (kept, switch back any time) ---

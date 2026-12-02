@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
 
 from fastapi.testclient import TestClient
 
@@ -61,11 +62,42 @@ def test_turn_taking_helpers():
 
 def test_speakable_applies_pronunciations_only_to_audio():
     cfg = dict(DEFAULT_AGENT_SETTINGS)
-    assert speakable("मैं PouchWale से बोल रही हूँ।", cfg) == "मैं पाउचवाले से बोल रही हूँ।"
-    assert speakable("pouchwale का MOQ", cfg) == "पाउचवाले का एम ओ क्यू"
+    assert speakable("मैं PouchWale से बोल रही हूँ।", cfg) == "मैं पाउच वाले से बोल रही हूँ।"
+    assert speakable("pouchwale का MOQ", cfg) == "पाउच वाले का एम ओ क्यू"
     assert speakable("PouchWales", cfg) == "PouchWales"            # whole words only
     assert "*" not in speakable("**जी**, बिल्कुल", cfg)
     assert speakable("PouchWale", {**cfg, "pronunciations": ["PouchWale -> पाउच वाले", "junk line"]}) == "पाउच वाले"
+
+
+def test_every_goodbye_names_the_company():
+    """The team wants each call to end on the brand ("reach out to PouchWale"): the LLM's goodbye rule in all
+    three call modes, and every fixed goodbye line in Hindi and English, with the company from Settings."""
+    from app.services.prompts import ENGLISH_LINES, fill_template, static_system_prompt
+
+    cfg = {**DEFAULT_AGENT_SETTINGS, "company_name": "Acme Packs"}
+    for direction, purpose in (("outbound", None), ("inbound", None), ("outbound", "callback")):
+        sp = static_system_prompt(cfg, direction, purpose)
+        ending = sp.split("# Ending the call", 1)[1]
+        assert "Your goodbye ALWAYS names Acme Packs" in ending, (direction, purpose)
+        assert "reach out to Acme Packs" in ending and "Acme Packs को" in ending, (direction, purpose)
+        assert "PouchWale" not in ending, (direction, purpose)
+    for key in ("closing_line", "inbound_closing_line", "silence_goodbye_text"):
+        line = fill_template(cfg[key], cfg, None)
+        assert "Acme Packs" in line and "{" not in line, key
+    for key in ("closing", "inbound_closing", "silence_goodbye"):
+        line = fill_template(ENGLISH_LINES[key], cfg, None)
+        assert "Acme Packs" in line and "{" not in line, key
+
+
+def test_upgrade_brings_branded_goodbyes_to_untouched_rows():
+    v6 = {**copy.deepcopy(DEFAULT_AGENT_SETTINGS), "_version": 6,
+          "closing_line": LEGACY_DEFAULTS["closing_line"][-1],
+          "inbound_closing_line": LEGACY_DEFAULTS["inbound_closing_line"][-1],
+          "silence_goodbye_text": "हमारी team की अपनी line।"}  # customised: must survive
+    assert upgrade_saved(v6) is True
+    assert v6["closing_line"] == DEFAULT_AGENT_SETTINGS["closing_line"]
+    assert v6["inbound_closing_line"] == DEFAULT_AGENT_SETTINGS["inbound_closing_line"]
+    assert v6["silence_goodbye_text"] == "हमारी team की अपनी line।"
 
 
 def test_settings_upgrade_replaces_only_untouched_defaults():
@@ -88,7 +120,9 @@ def test_settings_upgrade_replaces_only_untouched_defaults():
     assert only_bad["filler_words"] == DEFAULT_AGENT_SETTINGS["filler_words"]
 
 
-def test_v4_voice_uses_its_own_model_and_no_temperature(monkeypatch):
+def test_v4_voice_uses_its_own_model_and_one_steady_expressiveness(monkeypatch):
+    """v4 voices do have an expressiveness ("temperature"): not sent, Sarvam's 0.6 moved her pitch on every line
+    (2026-11-30). It is one low value for the greeting, the clips and the replies, whatever the Settings slider says."""
     from app.services import sarvam
 
     sent: list[dict] = []
@@ -111,13 +145,70 @@ def test_v4_voice_uses_its_own_model_and_no_temperature(monkeypatch):
     asyncio.run(sarvam.tts_rest("जी, नमस्ते v4", {**cfg, "voice": "aparna_hi_customer"}, 8000))
     asyncio.run(sarvam.tts_rest("जी, नमस्ते v3", {**cfg, "voice": "suhani"}, 8000))
     v4, v3 = sent
-    assert v4["model"] == "bulbul:v4-flash" and v4["speaker"] == "aparna_hi_customer" and "temperature" not in v4
+    assert v4["model"] == "bulbul:v4-flash" and v4["speaker"] == "aparna_hi_customer"
+    assert v4["temperature"] == sarvam.V4_TEMPERATURE <= 0.2
     assert v3["model"] == "bulbul:v3" and v3["temperature"] == 0.7
+    for slider in (0.01, 0.7, 1.0, None):
+        assert sarvam.expressiveness({"tts_temperature": slider}, sarvam.V4_MODEL) == sarvam.V4_TEMPERATURE
+    assert [sarvam.expressiveness({"tts_temperature": t}, "bulbul:v3") for t in (0.0, 0.4, 5)] == [0.6, 0.4, 1.0]
+
+    class FakeWS:
+        def __init__(self):
+            self.sent: list[dict] = []
+
+        async def send(self, msg):
+            self.sent.append(json.loads(msg))
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            raise StopAsyncIteration
+
+        async def close(self):
+            return None
+
+    async def open_socket(voice):
+        ws = FakeWS()
+
+        async def fake_connect(url, **kw):
+            return ws
+
+        monkeypatch.setattr(sarvam, "connect", fake_connect)
+
+        async def no_audio(pcm):
+            return None
+
+        stream = sarvam.TTSStream({**cfg, "voice": voice}, 8000, no_audio)
+        await stream.connect()
+        await stream.close()
+        return ws.sent[0]["data"]
+
+    assert asyncio.run(open_socket("aparna_hi_customer"))["temperature"] == sarvam.V4_TEMPERATURE
+    assert asyncio.run(open_socket("suhani"))["temperature"] == 0.7
     assert sarvam.model_for("suhani") == "bulbul:v3" and sarvam.model_for("ritu_hi_sales") == "bulbul:v4-flash"
     with TestClient(app, client=LOCAL) as c:
         assert c.put("/api/settings", json={"voice": "aparna_hi_customer"}).status_code == 200
         assert c.get("/api/settings/system").json()["tts_model"] == "bulbul:v4-flash"
         assert c.put("/api/settings", json={"voice": "suhani"}).status_code == 200
+
+
+def test_stretched_words_are_said_normally():
+    """"sorryyy" and "thank youuu" (typed in Settings) are said in a stretched, different tone (2026-11-30)."""
+    cfg = {"language_code": "hi-IN", "voice": "aparna_hi_customer"}
+    assert speakable("sorryyy! अभी दो minute बात हो सकती है?", cfg) == "सॉरी! अभी दो मिनट बात हो सकती है?"
+    assert speakable("thank youuu!", {"language_code": "en-IN"}) == "thank you!"
+    assert speakable("हेलोोो", cfg) == "हेलो"
+    for text in ("www.example.com", "AAA battery", "Phase III", "good feel", "अच्छा जी", "00000"):
+        assert speakable(text, {"language_code": "en-IN"}) == text
+
+
+def test_words_from_the_knowledge_base_reach_a_hindi_voice_in_hindi_letters():
+    cfg = {"language_code": "hi-IN", "voice": "aparna_hi_customer"}
+    assert speakable("हम Hybrid LED technology use करते हैं।", cfg) == "हम हाइब्रिड एल ई डी टेक्नोलॉजी यूज़ करते हैं।"
+    for line in ("design library का access मिल जाता है", "coffee beans के लिए quad seal bag", "हम design scratch से नहीं बनाते",
+                 "transport का time और freight customer देता है", "Instagram या Facebook page पर enquiry की थी"):
+        assert not any("a" <= ch.lower() <= "z" for ch in speakable(line, cfg)), line
 
 
 def test_pronunciation_setting_is_validated():
@@ -149,7 +240,8 @@ def test_filler_fits_the_moment_and_never_repeats(monkeypatch):
         for _ in range(12):
             s._pick_filler("price कितना है?")
             picks.append(s._recent_fillers[-1])
-        assert set(picks) <= thinking                       # questions get a thinking sound
+        assert picks[0] in thinking                         # questions get a thinking sound when one is free
+        assert sum(p in thinking for p in picks) >= len(picks) // 2
         assert all(a != b for a, b in zip(picks, picks[1:]))  # never twice in a row
         s._pick_filler("हमें rice के लिए pouch चाहिए")
         assert s._recent_fillers[-1] not in thinking        # statements get an acknowledgement
@@ -177,7 +269,7 @@ def test_trailing_sentence_gets_a_moment_to_finish(monkeypatch):
         return llm
 
     llm = asyncio.run(scenario())
-    assert llm.calls[0][-1] == {"role": "user", "content": "हमें pouch चाहिए, और rice के लिए"}
+    assert [m for m in llm.calls[0] if m["role"] == "user"][-1]["content"] == "हमें pouch चाहिए, और rice के लिए"
 
 
 def test_language_requests():

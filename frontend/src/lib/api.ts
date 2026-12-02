@@ -1,6 +1,9 @@
+import { actorHeader, getActorName } from "./actor";
 import { notifyUnauthorized, type AuthStatus } from "./auth";
 import { apiUrl } from "./config";
 import type {
+  ActivityArea,
+  ActivityPage,
   AgentSettings,
   Campaign,
   CampaignCreate,
@@ -27,6 +30,16 @@ import type {
   AnalyticsParams,
   BoardResponse,
   PreviewVoiceBody,
+  ReviewMethod,
+  ReviewModelChoice,
+  ReviewRunDetail,
+  ReviewRunSummary,
+  ReviewStatus,
+  ReviewSuggestion,
+  ReviewSuggestionStatus,
+  SettingsChangeEntry,
+  SettingsHistory,
+  KnowledgeSection,
   SystemInfo,
   TestProvidersResult,
   Voice,
@@ -36,12 +49,15 @@ import type {
 export class ApiError extends Error {
   status: number;
   detail: string;
+  /** The raw `detail` of the error body when it carries more than a message (e.g. an undo's conflicts). */
+  data?: unknown;
 
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, data?: unknown) {
     super(detail);
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
+    this.data = data;
   }
 
   get isNetwork(): boolean {
@@ -63,11 +79,14 @@ export function qs(query?: Query): string {
   return s ? `?${s}` : "";
 }
 
-/** FastAPI errors look like {detail: "..."} or {detail: [{msg, loc}]}. */
+/** FastAPI errors look like {detail: "..."}, {detail: [{msg, loc}]} or {detail: {message, ...more}}. */
 function extractDetail(body: unknown, fallback: string): string {
   if (body && typeof body === "object" && "detail" in body) {
     const detail = (body as { detail: unknown }).detail;
     if (typeof detail === "string") return detail;
+    if (detail && typeof detail === "object" && !Array.isArray(detail) && "message" in detail) {
+      return String((detail as { message: unknown }).message);
+    }
     if (Array.isArray(detail)) {
       return detail
         .map((d) => {
@@ -103,13 +122,18 @@ interface RequestOptions {
   as?: "json" | "blob" | "text";
   /** Give up after this many ms (0 = never). A hung backend must surface as an error, not an endless skeleton. */
   timeoutMs?: number;
+  /**
+   * Send the name of the person making the change (X-Actor). Only the Settings changes do (save, reset, undo): their
+   * confirm popup has just asked for it. No other request carries a name, and nothing else ever asks for one.
+   */
+  signed?: boolean;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const isAbort = (err: unknown) => err instanceof DOMException && err.name === "AbortError";
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const { method = "GET", query, body, signal, as = "json", timeoutMs = DEFAULT_TIMEOUT_MS } = opts;
+  const { method = "GET", query, body, signal, as = "json", timeoutMs = DEFAULT_TIMEOUT_MS, signed = false } = opts;
   const headers: Record<string, string> = {};
   let payload: BodyInit | undefined;
   if (body instanceof FormData) {
@@ -119,6 +143,10 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     payload = JSON.stringify(body);
   }
   if (as === "json") headers.Accept = "application/json";
+  if (signed) {
+    const actor = actorHeader(getActorName()); // the Settings confirm popup stored it a moment ago
+    if (actor) headers["X-Actor"] = actor;
+  }
 
   // One controller for the caller's signal and the timeout; it also covers reading the body.
   const ctrl = new AbortController();
@@ -157,7 +185,8 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       // Session missing/expired: let the AuthProvider send the user to /login. /api/auth/* handles its own 401s
       // (e.g. a wrong password on the login form must not trigger a redirect).
       if (res.status === 401 && !path.startsWith("/api/auth/")) notifyUnauthorized(detail);
-      throw new ApiError(res.status, detail);
+      const raw = parsed && typeof parsed === "object" && "detail" in parsed ? (parsed as { detail: unknown }).detail : undefined;
+      throw new ApiError(res.status, detail, raw);
     }
 
     try {
@@ -218,6 +247,7 @@ export const keys = {
       caller_type: p.caller_type,
       outcome: p.outcome,
       follow_up: p.follow_up,
+      deletion: p.deletion ? "true" : undefined,
       from: p.from,
       to: p.to,
       lead_id: p.lead_id,
@@ -234,7 +264,22 @@ export const keys = {
   campaignItems: (id: number, p: { result?: CampaignResultFilter | ""; page?: number; page_size?: number } = {}) =>
     `/api/campaigns/${id}${qs({ result: p.result, page: p.page ?? 1, page_size: p.page_size ?? 50 })}`,
   settings: "/api/settings",
+  settingsHistory: "/api/settings/history",
+  /** The history of some settings only (the Knowledge base page's own Change history). */
+  settingsHistoryFor: (settingKeys: readonly string[]) => `/api/settings/history${qs({ keys: settingKeys.join(",") })}`,
+  settingsLabels: "/api/settings/labels",
+  knowledgeSections: "/api/settings/knowledge-sections",
+  /** Matches every settings-history list (all changes, or one page's own): refresh them all after a change. */
+  isSettingsHistory: (key: unknown) => typeof key === "string" && key.startsWith("/api/settings/history"),
+  activity: (p: { area?: ActivityArea; q?: string; before_id?: number; limit?: number } = {}) =>
+    `/api/activity${qs({ area: p.area, q: p.q, before_id: p.before_id, limit: p.limit })}`,
   voices: "/api/settings/voices",
+  reviewStatus: "/api/review/status",
+  reviewMethod: "/api/review/method",
+  reviewModels: "/api/review/models",
+  reviewRuns: "/api/review/runs",
+  reviewRun: (id: number) => `/api/review/runs/${id}`,
+  reviewSuggestions: (status?: ReviewSuggestionStatus) => `/api/review/suggestions${qs({ status })}`,
   board: (search: string, limit = 50) => `/api/leads/board${qs({ search, limit })}`,
   analytics: (p: AnalyticsParams) =>
     `/api/analytics${qs({ from: p.from, to: p.to, campaign_id: p.campaign_id, include_tests: p.include_tests ? "true" : undefined })}`,
@@ -351,11 +396,51 @@ export const api = {
 
   settings: {
     get: () => request<AgentSettings>(keys.settings),
-    update: (body: Partial<AgentSettings>) => request<AgentSettings>(keys.settings, { method: "PUT", body }),
-    reset: () => request<AgentSettings>("/api/settings/reset", { method: "POST" }),
+    // Save, Reset and Undo (Settings and Knowledge base pages) are the only requests sent with the person's name.
+    update: (body: Partial<AgentSettings>) => request<AgentSettings>(keys.settings, { method: "PUT", body, signed: true }),
+    reset: () => request<AgentSettings>("/api/settings/reset", { method: "POST", signed: true }),
     voices: () => request<Voice[]>(keys.voices),
     previewVoice: (body: PreviewVoiceBody, signal?: AbortSignal) =>
       request<Blob>("/api/settings/preview-voice", { method: "POST", body, as: "blob", signal, timeoutMs: 60_000 }),
     testProviders: () => request<TestProvidersResult>("/api/settings/test-providers", { method: "POST", timeoutMs: 60_000 }),
+    /** Newest first, kept forever. `before_id` loads the entries older than that one; `keys` keeps only the changes
+     *  that touched one of those settings. */
+    history: (p: { before_id?: number; limit?: number; keys?: readonly string[] } = {}) =>
+      request<SettingsHistory>(
+        `${keys.settingsHistory}${qs({ before_id: p.before_id, limit: p.limit, keys: p.keys?.length ? p.keys.join(",") : undefined })}`,
+      ),
+    /** What each setting is called on the Settings page. */
+    labels: () => request<Record<string, string>>(keys.settingsLabels),
+    /** The Knowledge base page's sections: title, who reads it, Word-file numbers, hint. */
+    knowledgeSections: () => request<KnowledgeSection[]>(keys.knowledgeSections),
+    /** Puts back what that change replaced. 409 with detail.conflicts when a setting changed again since: repeat with force. */
+    undo: (id: number, force = false) =>
+      request<{ settings: AgentSettings; change: SettingsChangeEntry | Record<string, never> }>(
+        `${keys.settingsHistory}/${id}/undo${force ? "?force=true" : ""}`,
+        { method: "POST", signed: true },
+      ),
+  },
+
+  /** Every change made in the dashboard: who, when, what. Read-only. */
+  activity: {
+    list: (p: { area?: ActivityArea; q?: string; before_id?: number; limit?: number } = {}) => request<ActivityPage>(keys.activity(p)),
+    /** The whole log as a CSV file (a plain link; the backend sends Content-Disposition: attachment). */
+    exportUrl: () => apiUrl("/api/activity/export.csv"),
+  },
+
+  review: {
+    status: () => request<ReviewStatus>(keys.reviewStatus),
+    method: () => request<ReviewMethod>(keys.reviewMethod),
+    models: () => request<{ models: ReviewModelChoice[] }>(keys.reviewModels, { timeoutMs: 20_000 }),
+    runs: () => request<ReviewRunSummary[]>(keys.reviewRuns),
+    run: (id: number) => request<ReviewRunDetail>(keys.reviewRun(id)),
+    /** Reviews the `limit` most recent reviewable calls in the background (progress arrives as review.update). */
+    start: (limit: number) => request<ReviewRunSummary>(keys.reviewRuns, { method: "POST", body: { limit } }),
+    suggestions: (status?: ReviewSuggestionStatus) => request<ReviewSuggestion[]>(keys.reviewSuggestions(status)),
+    /** 409 when the setting changed after the suggestion was made: repeat with force. 422: the value isn't valid. */
+    approve: (id: number, body: { value?: unknown; force?: boolean } = {}) =>
+      request<ReviewSuggestion>(`/api/review/suggestions/${id}/approve`, { method: "POST", body }),
+    reject: (id: number, note?: string) =>
+      request<ReviewSuggestion>(`/api/review/suggestions/${id}/reject`, { method: "POST", body: { note } }),
   },
 };

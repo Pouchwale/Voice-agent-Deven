@@ -18,7 +18,8 @@ from .prompts import OBJECTION_TAGS
 
 IST = timezone(timedelta(hours=5, minutes=30))
 END_REASON_LABELS = {
-    "agent_ended": "Agent ended", "user_hangup": "Customer hung up", "silence_timeout": "No response (silence)",
+    "agent_ended": "Agent ended", "user_hangup": "Customer hung up", "connection_lost": "Connection lost (our side)",
+    "silence_timeout": "No response (silence)",
     "max_duration": "Max length reached", "manual_hangup": "Hung up from dashboard", "error": "Error",
     "no_answer": "No answer", "busy": "Busy", "inbound_off": "Missed (inbound off)",
     "lines_busy": "Missed (lines busy)", "superseded": "Cancelled (customer called in)",

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { anime, DUR, EASE_OUT, prefersReducedMotion } from "@/lib/anim";
+import { anime, DUR, EASE_SOFT, prefersReducedMotion } from "@/lib/anim";
 import { cn } from "@/lib/cn";
 
 export type ToastTone = "success" | "error" | "info";
@@ -18,6 +18,8 @@ export interface ToastInput {
 
 interface ToastItem extends ToastInput {
   id: number;
+  /** How long it stays (ms): the thin line at its bottom edge runs out over this time. */
+  life: number;
 }
 
 const ToastContext = createContext<((t: ToastInput) => void) | null>(null);
@@ -40,15 +42,16 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: (id: numbe
 
   useLayoutEffect(() => {
     if (!ref.current || prefersReducedMotion()) return;
-    anime({ targets: ref.current, translateY: [8, 0], opacity: [0, 1], duration: DUR.base, easing: EASE_OUT });
+    anime({ targets: ref.current, translateX: [28, 0], opacity: [0, 1], duration: DUR.panel, easing: EASE_SOFT });
   }, []);
 
   return (
     <div
       ref={ref}
       role={item.tone === "error" ? "alert" : "status"}
-      className="pointer-events-auto flex w-full items-start gap-3 rounded-xl border border-line bg-white p-3.5 shadow-lg"
+      className="pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-xl border border-line bg-white p-3.5 shadow-lg"
     >
+      <span className="toast-timer" style={{ animationDuration: `${item.life}ms` }} aria-hidden />
       <span className={cn("mt-0.5 shrink-0 [&_svg]:size-[18px]", tone.cls)}>{tone.icon}</span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold leading-snug">{item.title}</p>
@@ -90,8 +93,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback(
     (t: ToastInput) => {
       const id = nextId.current++;
-      setItems((list) => [...list.slice(-3), { ...t, id }]);
       const duration = t.duration ?? (t.tone === "error" ? 8000 : t.action ? 7000 : 4500);
+      setItems((list) => [...list.slice(-3), { ...t, id, life: duration }]);
       timers.current.set(
         id,
         setTimeout(() => dismiss(id), duration),

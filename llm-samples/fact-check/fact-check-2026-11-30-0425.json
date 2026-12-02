@@ -1,0 +1,86 @@
+{
+ "model": "gpt-4.1-mini",
+ "patch": "tools/kb_fill_2026_11_30.json",
+ "runs": 1,
+ "tokens": 38638,
+ "passed": 5,
+ "total": 5,
+ "guard_catches": 0,
+ "cases": {
+  "moq-hi": {
+   "line": "MOQ कितना है आपका?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 1,
+   "replies": [
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है। यह इसलिए होता है ताकि print quality और packaging consistency बनी रहे।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है। यह इसलिए होता है ताकि print quality और packaging consistency बनी रहे।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "moq-hi2": {
+   "line": "Minimum order कितने pieces का है?",
+   "notes": [
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 1,
+   "replies": [
+    {
+     "raw": "हमारा MOQ एक हज़ार pieces per design है, ताकि print और packaging quality अच्छी बनी रहे।",
+     "spoken": "हमारा MOQ एक हज़ार pieces per design है, ताकि print और packaging quality अच्छी बनी रहे।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "where-1": {
+   "line": "आपकी company कहाँ पर है?",
+   "notes": [
+    "They asked where we are. In ONE short sentence, in the language of the"
+   ],
+   "passed": 1,
+   "replies": [
+    {
+     "raw": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "spoken": "हम गुजरात में अहमदाबाद के पास हैं।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "where-2": {
+   "line": "exact address बताइए",
+   "notes": [
+    "They are asking where we are again, so now give our exact address: \"30"
+   ],
+   "passed": 1,
+   "replies": [
+    {
+     "raw": "हमारा address है तीन सौ दो GIDC Phase दो, Mehsana, Gujarat।",
+     "spoken": "हमारा address है तीन सौ दो GIDC Phase दो, Mehsana, Gujarat।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "dont-call": {
+   "line": "मुझे दोबारा call मत करना",
+   "notes": [
+    "The customer said they don't want to be called. Never offer, suggest o"
+   ],
+   "passed": 1,
+   "replies": [
+    {
+     "raw": "जी, disturb करने के लिए sorry। कभी ज़रूरत हो, तो Pouch Wale को ज़रूर याद कीजिए! [END_CALL]",
+     "spoken": "जी, disturb करने के लिए sorry। कभी ज़रूरत हो, तो Pouch Wale को ज़रूर याद कीजिए!",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  }
+ }
+}

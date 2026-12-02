@@ -1,0 +1,489 @@
+/*
+ * Polish and motion for both dashboard designs (Original and PouchWale). No colour is added or changed here:
+ * every rule uses the colour tokens of globals.css / pouchwale.css, plus neutral grey shadows.
+ *
+ * Motion rules:
+ *  - Everything moves once and stops. Nothing loops in the background, except what already did: the live dot,
+ *    the loading shimmer and spinners (only while something is live or loading). The dashboard often runs on
+ *    the same computer as the voice agent, so an idle page must cost nothing.
+ *  - Only transform / opacity / clip-path are animated on entrance (no layout work).
+ *  - prefers-reduced-motion switches all of it off (the rule at the end of globals.css).
+ *  - While the design switch melts, transitions are off (html.design-instant, pouchwale.css).
+ *
+ * Loaded after globals.css and before pouchwale.css (app/layout.tsx). Rules for the Original design only are
+ * scoped with :root:not([data-design="pouchwale"]); the PouchWale design keeps its own frames, pills and stamps.
+ */
+
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1); /* settles with a small overshoot */
+  --card-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 2px 6px -2px rgb(15 23 42 / 0.05);
+  --card-shadow-hover: 0 2px 4px rgb(15 23 42 / 0.04), 0 14px 26px -10px rgb(15 23 42 / 0.16);
+}
+
+/* ---------- Type ---------- */
+:where(h1, h2, h3) {
+  text-wrap: balance;
+}
+
+/* ---------- Scrollbars: quiet, in the page's own greys ---------- */
+html {
+  scrollbar-color: color-mix(in srgb, var(--color-faint) 75%, transparent) transparent;
+}
+
+/* ======================================================================================================
+   Keyframes
+   ====================================================================================================== */
+@keyframes vx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes vx-row {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes vx-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes vx-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes vx-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes vx-draw {
+  from {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes vx-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes vx-reveal-x {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes vx-shimmer {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+@keyframes vx-ping {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+@keyframes vx-shrink-x {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* ======================================================================================================
+   Page entrance (hooks/useEntrance.ts puts data-enter on the page root for about a second)
+   The page's blocks rise in one after another; cards inside a grid follow each other too.
+   ====================================================================================================== */
+[data-enter] > * {
+  animation: vx-rise 460ms var(--ease-out) backwards;
+}
+[data-enter] > :nth-child(2) {
+  animation-delay: 50ms;
+}
+[data-enter] > :nth-child(3) {
+  animation-delay: 100ms;
+}
+[data-enter] > :nth-child(4) {
+  animation-delay: 150ms;
+}
+[data-enter] > :nth-child(5) {
+  animation-delay: 200ms;
+}
+[data-enter] > :nth-child(n + 6) {
+  animation-delay: 250ms;
+}
+[data-enter] > .grid > * {
+  animation: vx-rise 460ms var(--ease-out) backwards;
+  animation-delay: 60ms;
+}
+[data-enter] > .grid > :nth-child(2) {
+  animation-delay: 100ms;
+}
+[data-enter] > .grid > :nth-child(3) {
+  animation-delay: 140ms;
+}
+[data-enter] > .grid > :nth-child(4) {
+  animation-delay: 180ms;
+}
+[data-enter] > .grid > :nth-child(5) {
+  animation-delay: 220ms;
+}
+[data-enter] > .grid > :nth-child(6) {
+  animation-delay: 260ms;
+}
+[data-enter] > .grid > :nth-child(n + 7) {
+  animation-delay: 300ms;
+}
+
+/* ======================================================================================================
+   Top bar: frosted, with a soft shadow once the page is scrolled (AppShell sets data-scrolled)
+   ====================================================================================================== */
+header.sticky {
+  background: color-mix(in srgb, var(--color-white) 84%, transparent);
+  -webkit-backdrop-filter: saturate(1.5) blur(12px);
+  backdrop-filter: saturate(1.5) blur(12px);
+  transition: box-shadow 220ms var(--ease-out);
+}
+header.sticky[data-scrolled="true"] {
+  box-shadow: 0 8px 22px -14px rgb(15 23 42 / 0.3);
+}
+
+/* ======================================================================================================
+   Sidebar: the marker slides to the page you open (components/shell/Sidebar.tsx)
+   ====================================================================================================== */
+.nav-glider {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 36px; /* one nav row (h-9); rows are 2px apart */
+  border-radius: 8px;
+  background: var(--color-primary-tint);
+  transform: translateY(calc(var(--nav-i, 0) * 38px));
+  transition: transform 380ms var(--ease-out); /* no overshoot: a long jump would shoot past its row */
+  pointer-events: none;
+}
+.nav-glider::before {
+  content: "";
+  position: absolute;
+  inset: 8px auto 8px 0;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--color-brand);
+}
+#app-sidebar nav a {
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+#app-sidebar nav a:active {
+  transform: scale(0.98);
+}
+#app-sidebar nav a > svg {
+  transition: transform 240ms var(--ease-spring);
+}
+#app-sidebar nav a:hover > svg {
+  transform: scale(1.14);
+}
+/* the count next to a page name pops when it changes */
+.badge-pop {
+  animation: vx-pop 360ms var(--ease-spring);
+}
+
+/* ======================================================================================================
+   Cards
+   ====================================================================================================== */
+/* Original: cards sit on a very soft grey shadow instead of lying flat (chat bubbles, drop zones and floating
+   panels excluded; PouchWale has its own card shadow) */
+:root:not([data-design="pouchwale"]) .rounded-xl.border:not(.border-dashed):not(.rounded-bl-sm):not(.rounded-br-sm):not(.shadow-lg) {
+  box-shadow: var(--card-shadow);
+}
+
+/* number tiles */
+:root:not([data-design="pouchwale"]) .kpi-tile {
+  transition:
+    transform 240ms var(--ease-out),
+    box-shadow 240ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out);
+}
+:root:not([data-design="pouchwale"]) :is(a, button).kpi-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--card-shadow-hover);
+}
+:root:not([data-design="pouchwale"]) :is(a, button).kpi-tile:active {
+  transform: translateY(0);
+  box-shadow: var(--card-shadow);
+}
+/* the tile's icon sits in a small quiet square; it wakes up in blue when the tile is hovered */
+:root:not([data-design="pouchwale"]) .kpi-tile > span:first-child > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: -6px -4px -6px 0;
+  border-radius: 8px;
+  background: var(--color-subtle);
+  color: var(--color-subtle-fg);
+  transition:
+    background-color 200ms var(--ease-out),
+    color 200ms var(--ease-out),
+    transform 280ms var(--ease-spring);
+}
+:root:not([data-design="pouchwale"]) :is(a, button).kpi-tile:hover > span:first-child > span:last-child {
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+  transform: scale(1.1) rotate(-6deg);
+}
+:root[data-design="pouchwale"] .kpi-tile > span:first-child > span:last-child {
+  transition: transform 280ms var(--ease-spring);
+}
+:root[data-design="pouchwale"] :is(a, button).kpi-tile:hover > span:first-child > span:last-child {
+  transform: scale(1.12) rotate(-8deg);
+}
+
+/* ======================================================================================================
+   Buttons, fields, small controls
+   ====================================================================================================== */
+:root:not([data-design="pouchwale"]) .btn {
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out),
+    box-shadow 200ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+:root:not([data-design="pouchwale"]) .btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+:root:not([data-design="pouchwale"]) .btn.bg-primary,
+:root:not([data-design="pouchwale"]) .btn.bg-navy {
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.14),
+    inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+:root:not([data-design="pouchwale"]) .btn.bg-primary:not(:disabled):hover {
+  box-shadow:
+    0 8px 16px -8px color-mix(in srgb, var(--color-primary) 70%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.14);
+  transform: translateY(-1px);
+}
+:root:not([data-design="pouchwale"]) .btn.bg-primary:not(:disabled):active {
+  transform: scale(0.97);
+}
+:root:not([data-design="pouchwale"]) .btn.bg-white {
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+}
+:root:not([data-design="pouchwale"]) .btn.bg-white.border-line:not(:disabled):hover {
+  border-color: var(--color-faint);
+}
+
+:root:not([data-design="pouchwale"]) .field:hover:not(:disabled):not(:focus) {
+  border-color: var(--color-faint);
+}
+
+/* choice pills (date range, filters, the design switch): colours ease, the pill gives a little when pressed */
+[role="radiogroup"] > [role="radio"] {
+  transition:
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    color 180ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+[role="radiogroup"] > [role="radio"]:active {
+  transform: scale(0.96);
+}
+
+/* on/off switches: the knob springs across and squashes a little while pressed */
+[role="switch"]:not(.design-toggle-switch) {
+  transition: background-color 200ms var(--ease-out);
+}
+[role="switch"]:not(.design-toggle-switch) > span:first-child {
+  transition:
+    translate 280ms var(--ease-spring),
+    scale 160ms var(--ease-out);
+}
+[role="switch"]:not(.design-toggle-switch):not(:disabled):active > span:first-child {
+  scale: 1.15 0.9;
+}
+
+/* small "go there" arrows lean forward when their row or button is hovered */
+.lucide-chevron-right,
+.lucide-arrow-right {
+  transition: transform 200ms var(--ease-out);
+}
+:is(a, button, summary):hover > .lucide-chevron-right,
+:is(a, button, summary):hover > .lucide-arrow-right {
+  transform: translateX(3px);
+}
+
+/* ======================================================================================================
+   Tables
+   ====================================================================================================== */
+.data-table tbody tr {
+  animation: vx-row 340ms var(--ease-out) backwards;
+}
+.data-table tbody tr:nth-child(2) {
+  animation-delay: 20ms;
+}
+.data-table tbody tr:nth-child(3) {
+  animation-delay: 40ms;
+}
+.data-table tbody tr:nth-child(4) {
+  animation-delay: 60ms;
+}
+.data-table tbody tr:nth-child(5) {
+  animation-delay: 80ms;
+}
+.data-table tbody tr:nth-child(6) {
+  animation-delay: 100ms;
+}
+.data-table tbody tr:nth-child(7) {
+  animation-delay: 120ms;
+}
+.data-table tbody tr:nth-child(8) {
+  animation-delay: 140ms;
+}
+.data-table tbody tr:nth-child(9) {
+  animation-delay: 160ms;
+}
+.data-table tbody tr:nth-child(n + 10) {
+  animation-delay: 180ms;
+}
+.data-table tbody td {
+  transition: background-color 120ms var(--ease-out);
+}
+/* rows that open something show a blue edge under the pointer */
+.data-table tbody tr.row-link:hover td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-brand);
+}
+
+/* ======================================================================================================
+   Loading: a light sweeps across the placeholder (instead of the whole block fading in and out)
+   ====================================================================================================== */
+.skeleton {
+  background-color: var(--color-subtle);
+  background-image: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.7) 50%, transparent 70%);
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: vx-shimmer 1.35s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    background-image: none; /* a plain block: no light band frozen half-way */
+  }
+}
+
+/* ======================================================================================================
+   Live dot: a ring pulses out of it
+   ====================================================================================================== */
+.live-dot {
+  animation: vx-ping 1.8s var(--ease-out) infinite;
+}
+.live-dot.bg-white {
+  animation-name: vx-blink; /* a white dot on a filled chip keeps the soft blink */
+  animation-timing-function: ease-in-out;
+  animation-duration: 1.6s;
+}
+
+/* ======================================================================================================
+   Charts (class hooks in components/charts/*): lines draw themselves, columns and bars grow
+   ====================================================================================================== */
+.chart-line {
+  animation: vx-draw 1000ms var(--ease-in-out) backwards;
+}
+.chart-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vx-pop 320ms var(--ease-spring) 820ms backwards;
+  transition:
+    cx 160ms var(--ease-out),
+    cy 160ms var(--ease-out);
+}
+.chart-col {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: vx-grow-y 560ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 28ms);
+  transition: fill 140ms var(--ease-out);
+}
+.bar-grow {
+  animation: vx-reveal-x 700ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.chart-tip {
+  animation: vx-fade 140ms var(--ease-out);
+  transition:
+    left 150ms var(--ease-out),
+    top 150ms var(--ease-out);
+}
+
+/* ======================================================================================================
+   Dialogs, drawers, pop-ups, notifications, empty states
+   ====================================================================================================== */
+.overlay-in {
+  animation: vx-fade 220ms var(--ease-out);
+}
+.pop-in {
+  transform-origin: top right;
+  animation: vx-pop-in 180ms var(--ease-out);
+}
+/* the thin line on a notification that runs out as it is about to close */
+.toast-timer {
+  position: absolute;
+  inset: auto 14px 0 14px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  opacity: 0.55;
+  transform-origin: 0 50%;
+  animation: vx-shrink-x linear forwards;
+}
+.empty-state > span:first-child {
+  animation: vx-pop 460ms var(--ease-spring) 80ms backwards;
+}

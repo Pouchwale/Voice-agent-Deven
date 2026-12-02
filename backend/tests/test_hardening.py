@@ -199,7 +199,7 @@ def test_stranded_input_is_answered(monkeypatch):
         await _wait(lambda: len(llm.calls) == 1, timeout=4)
         await s.end("manual_hangup")
         await asyncio.wait_for(run, 5)
-        return llm.calls[0][-1]["content"]
+        return [m for m in llm.calls[0] if m["role"] == "user"][-1]["content"]
 
     assert asyncio.run(scenario()) == "price कितना है?"
 
@@ -221,6 +221,18 @@ def test_concurrent_call_now_dials_once(fakes):
             active = db.scalars(select(Call).where(Call.lead_id == lead["id"], Call.status == "initiated")).all()
         assert len(active) == 1
         c.post(f"/api/calls/{ok[0]['uuid']}/hangup")
+
+
+def test_a_call_we_make_asks_for_a_calm_greeting(fakes, monkeypatch):
+    """While the phone rings there is time for a second take (steady_voice.calm_take)."""
+    asked = []
+    make = manager._tts_task
+    monkeypatch.setattr(manager, "_tts_task", lambda text, cfg, *, calm=False: asked.append(calm) or make(text, cfg))
+    with TestClient(app, client=LOCAL) as c:
+        lead = c.post("/api/leads", json={"name": "Calm", "phone": "9876522299"}).json()
+        call = c.post("/api/calls", json={"lead_id": lead["id"]}).json()
+        assert asked == [True]
+        c.post(f"/api/calls/{call['uuid']}/hangup")
 
 
 def test_cancelled_call_answer_hangs_up_and_duplicate_stream_rejected():

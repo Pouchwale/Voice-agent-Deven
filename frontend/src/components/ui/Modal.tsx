@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { anime, DUR, EASE_OUT, prefersReducedMotion } from "@/lib/anim";
+import { anime, DUR, EASE_SOFT, prefersReducedMotion } from "@/lib/anim";
 import { cn } from "@/lib/cn";
 import { IconButton } from "./Button";
 
@@ -110,9 +110,10 @@ export function Modal({
     anime({
       targets: panelRef.current,
       opacity: [0, 1],
-      translateY: [6, 0],
-      duration: DUR.base,
-      easing: EASE_OUT,
+      translateY: [14, 0],
+      scale: [0.97, 1],
+      duration: DUR.panel,
+      easing: EASE_SOFT,
     });
   }, [open, mounted]);
 
@@ -121,7 +122,7 @@ export function Modal({
 
   return createPortal(
     <div className="fixed inset-0 z-[80] flex items-end justify-center p-0 sm:items-center sm:p-6">
-      <div className="absolute inset-0 bg-fg/40" onClick={onClose} aria-hidden />
+      <div className="overlay-in absolute inset-0 bg-fg/40" onClick={onClose} aria-hidden />
       <div
         ref={panelRef}
         role="dialog"
@@ -185,14 +186,14 @@ export function Drawer({
 
   useLayoutEffect(() => {
     if (!open || !panelRef.current || prefersReducedMotion()) return;
-    anime({ targets: panelRef.current, translateX: [24, 0], opacity: [0, 1], duration: DUR.slow, easing: EASE_OUT });
+    anime({ targets: panelRef.current, translateX: [40, 0], opacity: [0, 1], duration: DUR.panel + 40, easing: EASE_SOFT });
   }, [open, mounted]);
 
   if (!mounted || !open) return null;
 
   return createPortal(
     <div className="fixed inset-0 z-[70] flex justify-end">
-      <div className="absolute inset-0 bg-fg/40" onClick={onClose} aria-hidden />
+      <div className="overlay-in absolute inset-0 bg-fg/40" onClick={onClose} aria-hidden />
       <div
         ref={panelRef}
         role="dialog"

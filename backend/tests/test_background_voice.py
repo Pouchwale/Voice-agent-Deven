@@ -165,8 +165,11 @@ def test_background_voice_cannot_cut_off_the_greeting(monkeypatch):
         await _say(s, "Hello पड़ी थोड़ा है ना अरे", FAR, ms=1400)
         await asyncio.sleep(0.2)
         assert s.greeting_playing and t.clears == 0
-        # the customer themselves talks over it: that does interrupt
+        # nor can the customer's own words, unless they want to stop: on call 97 a stray sound stopped it
         await _say(s, "हाँ बोलिए कौन बोल रहा है", NEAR, ms=1400)
+        await asyncio.sleep(0.2)
+        assert s.greeting_playing and t.clears == 0
+        await _say(s, "मैं अभी busy हूँ बाद में call करना", NEAR, ms=1400)
         await _wait(lambda: t.clears >= 1)
         run.cancel()
 
@@ -283,9 +286,13 @@ def test_customer_speaking_english_switches_the_call(monkeypatch):
         return s, llm
 
     s, llm = asyncio.run(scenario())
-    notes = [m[-1]["content"] if m[-1]["role"] == "system" else None for m in llm.calls]
-    assert notes[1:3] == [ENGLISH_AUTO_NOTE, ENGLISH_AUTO_NOTE]  # "Yes" stays English
-    assert notes[3] is None and not s.english  # a real Hindi sentence: back to the default
+    notes = [[m["content"] for m in call[max(i for i, m in enumerate(call) if m["role"] == "user") + 1:]]
+             for call in llm.calls]
+    assert all(ENGLISH_AUTO_NOTE in n and "English" in n[-1] for n in notes[1:3])  # "Yes" stays English
+    # a real Hindi sentence: back to the default, no language note (the quantity they gave earlier may be noted)
+    assert not s.english and all(m["content"] != ENGLISH_AUTO_NOTE for m in llm.calls[3])
+    assert not any(m["content"].startswith("The customer is talking to you in English") for m in llm.calls[3])
+    assert session_mod.THEIR_LINE_NOTE in notes[3] and "English" not in notes[3][-1]
 
 
 def test_english_voice_cfg_keeps_the_voice():

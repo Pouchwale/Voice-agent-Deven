@@ -87,7 +87,7 @@ function CardMenu({
           role="menu"
           aria-label={`Actions for ${lead.name || lead.phone}`}
           onKeyDown={onMenuKey}
-          className="absolute top-8 right-0 z-30 w-48 rounded-lg border border-line bg-white p-1 shadow-lg"
+          className="pop-in absolute top-8 right-0 z-30 w-48 rounded-lg border border-line bg-white p-1 shadow-lg"
         >
           <button
             type="button"

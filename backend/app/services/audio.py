@@ -8,6 +8,8 @@ from pathlib import Path
 
 import audioop  # provided by `audioop-lts` on Python 3.13+
 
+import numpy as np
+
 SAMPLE_WIDTH = 2  # PCM16
 
 
@@ -47,6 +49,10 @@ def pcm_rms(pcm: bytes) -> int:
 # sentences: 2970-3780). Its REST endpoint returns the same voice 1.5-2x louder, sometimes clipped, so a
 # pre-made clip (greeting, filler, "are you there?") jumped out next to streamed replies.
 STREAM_VOICE_LEVEL = 3300
+# The same for Sarvam's v4 voices, measured on 2026-11-24 with this statistic: Sarika 4740, Shalini 4714, Simran 4465,
+# Aparna 4196, Ishita 5458. With the v3 figure the ready-made clips (fillers, greeting, "are you there?") were about 3 dB
+# quieter than her replies on calls with a v4 voice.
+V4_VOICE_LEVEL = 4700
 
 
 def match_loudness(pcm: bytes, rate: int, target: int = STREAM_VOICE_LEVEL) -> bytes:
@@ -65,6 +71,95 @@ def match_loudness(pcm: bytes, rate: int, target: int = STREAM_VOICE_LEVEL) -> b
     if abs(gain - 1.0) < 0.05:
         return pcm
     return audioop.mul(pcm, SAMPLE_WIDTH, gain)
+
+
+# Bulbul v4 sometimes returns a short line with many seconds of pure silence inside or after it: the filler
+# "हम्म, एक second..." came back as 30.2 s with 0.7 s of voice (2026-11-21). The agent then "speaks" silence, her real
+# answer queues behind it, and the customer says "Hello? आवाज़ नहीं आ रही" (call 64: 77 s of it in a 7 minute call).
+SILENCE_PEAK = 64    # a 10 ms frame whose loudest sample is below this is silence on a phone line
+MAX_PAUSE_MS = 700   # longest pause kept (the natural ones in her speech: 99% under 0.75 s)
+CLIP_EDGE_MS = 120   # silence kept before and after a ready-made clip
+
+
+class SilenceLimiter:
+    """Passes PCM16 through chunk by chunk, dropping whatever is beyond MAX_PAUSE_MS of continuous silence."""
+
+    def __init__(self, rate: int, max_pause_ms: int = MAX_PAUSE_MS):
+        self.frame = max(1, rate // 100) * SAMPLE_WIDTH  # 10 ms
+        self.limit = max_pause_ms // 10
+        self._quiet = 0
+        self._rest = b""
+
+    def feed(self, pcm: bytes) -> bytes:
+        data = self._rest + pcm
+        whole = len(data) - len(data) % self.frame
+        self._rest = data[whole:]
+        out = bytearray()
+        for i in range(0, whole, self.frame):
+            frame = data[i:i + self.frame]
+            if audioop.max(frame, SAMPLE_WIDTH) < SILENCE_PEAK:
+                self._quiet += 1
+                if self._quiet > self.limit:
+                    continue
+            else:
+                self._quiet = 0
+            out += frame
+        return bytes(out)
+
+    def flush(self) -> bytes:
+        out, self._rest = self._rest, b""
+        return out
+
+
+def trim_clip(pcm: bytes, rate: int) -> bytes:
+    """A ready-made line: no long pause inside it and almost none before or after it. Nothing but silence: b""."""
+    limiter = SilenceLimiter(rate)
+    out = limiter.feed(pcm) + limiter.flush()
+    frame = limiter.frame
+    voiced = [i for i in range(0, len(out) - frame + 1, frame)
+              if audioop.max(out[i:i + frame], SAMPLE_WIDTH) >= SILENCE_PEAK]
+    if not voiced:
+        return b""
+    edge = frame * (CLIP_EDGE_MS // 10)
+    return out[max(0, voiced[0] - edge):min(len(out), voiced[-1] + frame + edge)]
+
+
+PITCH_LOW, PITCH_HIGH = 110.0, 420.0  # Hz: every voice we use lies in between
+
+
+def voice_pitch(pcm: bytes, rate: int) -> tuple[float, float] | None:
+    """(the usual, the highest) pitch in Hz of a short clip of one voice: median and 90th percentile over its voiced 40 ms
+    windows, by normalised autocorrelation (agrees with two other methods on real clips, 2026-11-30). None when there is
+    too little voice to tell."""
+    x = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2").astype(np.float32)
+    win, hop = int(rate * 0.04), int(rate * 0.01)
+    if len(x) < win + hop:
+        return None
+    frames = np.lib.stride_tricks.sliding_window_view(x, win)[::hop]
+    frames = frames - frames.mean(axis=1, keepdims=True)
+    frames = frames[np.sqrt((frames ** 2).mean(axis=1)) >= 250]
+    lo, hi = int(rate / PITCH_HIGH), int(rate / PITCH_LOW) + 1
+    if not len(frames):
+        return None
+    window = np.hanning(win).astype(np.float32)
+    size = 2 * win
+    r = np.fft.irfft(np.abs(np.fft.rfft(frames * window, size, axis=1)) ** 2, axis=1)[:, :hi + 2]
+    r = r / np.fft.irfft(np.abs(np.fft.rfft(window, size)) ** 2)[:hi + 2]
+    r = r / (r[:, :1] + 1e-9)
+    middle_part = r[:, lo:hi]
+    peaks = (middle_part >= r[:, lo - 1:hi - 1]) & (middle_part >= r[:, lo + 1:hi + 1])
+    near_best = peaks & (middle_part >= 0.97 * middle_part.max(axis=1, keepdims=True))
+    best = lo + np.argmax(near_best, axis=1)  # the first of them: the shortest repeat (two periods fit just as well)
+    rows = np.arange(len(r))
+    at, before, after = r[rows, best], r[rows, best - 1], r[rows, best + 1]
+    bend = before - 2 * at + after
+    shift = np.where(np.abs(bend) > 1e-9, 0.5 * (before - after) / np.where(np.abs(bend) > 1e-9, bend, 1.0), 0.0)
+    f0 = (rate / (best + np.clip(shift, -0.5, 0.5)))[at >= 0.6]
+    if len(f0) < 8:
+        return None
+    middle = float(np.median(f0))
+    f0 = f0[(f0 > middle * 0.6) & (f0 < middle * 1.9)]  # (a wrong octave is out, a shrill peak isn't)
+    return float(np.median(f0)), float(np.percentile(f0, 90))
 
 
 def scale_volume(pcm: bytes, factor: float) -> bytes:
@@ -188,6 +283,42 @@ class EnergyVAD:
                 self.speaking = False
                 return "end"
         return None
+
+
+def voiced_share(pcm: bytes, rate: int, *, min_rms: int = 300, periodic: float = 0.6) -> tuple[float, int]:
+    """How much of a stretch of the caller's audio sounds like a human voice: the share of its active 40 ms frames
+    (louder than min_rms) that repeat at a voice pitch (80-400 Hz: normalised autocorrelation >= `periodic`), and how
+    many frames were active. Traffic rumble, engine noise and line hiss are not periodic like a voice.
+
+    Measured 2026-11-25 (stt-benchmark/2026-11-25, 100-1000 Hz band): loud traffic or deep rumble with no one speaking
+    0.04-0.11; benchmark speech clean 0.86+, in traffic at 5 dB 0.43+, among other voices at 5 dB 0.68+; real customer
+    utterances (calls 78 and 82) median 0.97, the only one at 0.2 or below a voiceless burst no recogniser heard words in."""
+    x = np.frombuffer(pcm[: len(pcm) - len(pcm) % 2], dtype=np.int16).astype(np.float64)
+    # the pitch is judged in the 100-1000 Hz band, where a voice's pitch and first formant are strongest: without the
+    # deep rumble below it (a truck's idle, wind: so smooth it looks "repeating" at a voice's period) and without most
+    # of the hiss above it (which, boosted, hid the pitch of speech in traffic)
+    spec = np.fft.rfft(x)
+    freqs = np.fft.rfftfreq(len(x), 1 / rate)
+    spec[(freqs < 100) | (freqs > 1000)] = 0
+    y = np.fft.irfft(spec, len(x))
+    frame, hop = int(rate * 0.04), int(rate * 0.02)
+    lo, hi = rate // 400, rate // 80
+    active = voiced = 0
+    for i in range(0, len(x) - frame - hi, hop):
+        a = x[i:i + frame]
+        if np.sqrt(np.mean(a * a)) < min_rms:  # loudness of what the caller hears, rumble included
+            continue
+        active += 1
+        a = y[i:i + frame]
+        seg = y[i:i + frame + hi]
+        a = a - a.mean()
+        seg = seg - seg.mean()
+        corr = np.correlate(seg, a, mode="valid")  # corr[k] = sum_n a[n] * seg[n + k], k = 0..hi
+        energy = np.convolve(seg * seg, np.ones(frame), mode="valid")  # sum of seg[k:k+frame]^2 for each k
+        den = np.sqrt(np.dot(a, a) * energy[lo:hi + 1])
+        r = np.divide(corr[lo:hi + 1], den, out=np.zeros_like(den), where=den > 0)
+        voiced += bool(r.max() >= periodic)
+    return (voiced / active if active else 0.0), active
 
 
 class CallRecorder:

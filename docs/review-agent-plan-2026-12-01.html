@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Review agent plan</title>
+<style>
+/* VOICE  work: a plan to approve, read by the owner and shown to management
+   IDEA   a closed track with ten stations, each stamped with its real state
+   PICTURE the loop: calls in, proof, tests, approval, trial, real results, back to calls
+   COLOUR white ground, near-black ink, PouchWale navy and logo blue; red only for warnings
+   TYPE   Segoe UI Variable Display for headings, Segoe UI for text, Nirmala UI for Hindi
+   LAYOUT title and three answers, then the loop at full width; on a phone the loop is one column */
+:root{
+  color-scheme:light dark;
+  --bg:#ffffff;--soft:#f5f8fb;--ink:#0f172a;--sub:#475569;--line:#dbe4ed;--rule:#0b3b5c;
+  --head:#0b3b5c;--link:#0077b3;--old:#0b3b5c;--new:#0077b3;--on:#ffffff;--todo:#64748b;
+  --warn:#b42318;--warnbg:#fef4f2;--mark:#e6f4fb;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0c1722;--soft:#13222f;--ink:#e9f0f6;--sub:#a9b8c7;--line:#263a4c;--rule:#5aa9d6;
+  --head:#cfe6f5;--link:#6cc2ee;--old:#2d5f84;--new:#0077b3;--on:#ffffff;--todo:#8ea3b6;
+  --warn:#ff9c8f;--warnbg:#2c1a1a;--mark:#12344a;
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI Variable Text","Segoe UI","Nirmala UI","Noto Sans Devanagari",system-ui,sans-serif;
+  padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));padding-block:40px 72px}
+main{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:"Segoe UI Variable Display","Segoe UI","Nirmala UI",system-ui,sans-serif;color:var(--head);line-height:1.15;letter-spacing:-.015em;text-wrap:balance}
+h1{font-size:clamp(30px,4.2vw,46px);margin:8px 0 14px;max-width:34ch;font-weight:700}
+h2{font-size:clamp(22px,2.4vw,28px);margin:0 0 12px;font-weight:650}
+h3{font-size:18px;margin:26px 0 8px;font-weight:650;letter-spacing:-.005em}
+p{margin:0 0 14px;max-width:72ch}
+ul,ol{margin:0 0 16px;padding-left:22px;max-width:74ch}
+li{margin:0 0 7px}
+a{color:var(--link);text-underline-offset:2px}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.when{color:var(--sub);font-size:15px;margin:0}
+.lead{font-size:18px;color:var(--ink);max-width:92ch}
+section{border-top:2px solid var(--rule);padding-top:26px;margin-top:52px}
+.answers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin:26px 0 34px}
+.answers>div{border-left:3px solid var(--new);padding-left:16px;min-width:0}
+.answers h3{margin:0 0 6px;font-size:17px}
+.answers p{margin:0;font-size:15.5px}
+.answers b.no{color:var(--warn)}
+/* the loop */
+.loopwrap{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:22px 22px 18px;margin:0}
+.keys{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 18px;padding:0;list-style:none;max-width:none;font-size:14.5px;color:var(--sub)}
+.keys li{display:flex;align-items:center;gap:8px;margin:0}
+.keys i{width:22px;height:14px;border-radius:4px;display:inline-block;flex:none}
+.keys .k1{background:var(--old)}.keys .k2{background:var(--new)}.keys .k3{border:2px dashed var(--todo)}
+.loop{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:30px;row-gap:86px;list-style:none;margin:0;padding:0;max-width:none;position:relative}
+.st{position:relative;border-radius:10px;padding:12px 13px 13px;margin:0;font-size:14px;line-height:1.42;min-width:0;border:2px solid transparent}
+.st b{display:block;font-size:16px;line-height:1.25;margin-bottom:5px}
+.st small{display:block;font-size:13px;margin-top:7px;font-weight:600}
+.st.old{background:var(--old);color:var(--on)}
+.st.new{background:var(--new);color:var(--on)}
+.st.todo{background:var(--bg);border:2px dashed var(--todo)}
+.st.todo b{color:var(--head)}
+.s1{grid-area:1/1}.s2{grid-area:1/2}.s3{grid-area:1/3}.s4{grid-area:1/4}.s5{grid-area:1/5}
+.s6{grid-area:2/5}.s7{grid-area:2/4}.s8{grid-area:2/3}.s9{grid-area:2/2}.s10{grid-area:2/1}
+.st::after{content:"";position:absolute;background:var(--todo);clip-path:polygon(0 40%,60% 40%,60% 0,100% 50%,60% 100%,60% 60%,0 60%)}
+.s1::after,.s2::after,.s3::after,.s4::after{width:24px;height:16px;right:-29px;top:calc(50% - 8px)}
+.s6::after,.s7::after,.s8::after,.s9::after{width:24px;height:16px;left:-29px;top:calc(50% - 8px);transform:scaleX(-1)}
+.s5::after,.s10::after{width:16px;height:66px;left:calc(50% - 8px);clip-path:polygon(40% 0,60% 0,60% 78%,100% 78%,50% 100%,0 78%,40% 78%)}
+.s5::after{bottom:-78px}
+.s10::after{top:-78px;transform:scaleY(-1)}
+.locks{grid-area:1/2/2/5;align-self:end;justify-self:center;position:absolute;bottom:-68px;margin:0;text-align:center;font-weight:650;color:var(--head);font-size:16px;max-width:none;width:100%;padding:0 12px}
+figcaption{margin:16px 0 0;color:var(--sub);font-size:14.5px;max-width:90ch}
+/* contents and tables */
+.toc{columns:3;column-gap:32px;font-size:15px;margin:22px 0 0;padding-left:22px;max-width:none}
+.toc li{break-inside:avoid;margin-bottom:5px}
+.tw{overflow-x:auto;margin:0 0 18px;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.5}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid var(--line)}
+th{background:var(--soft);color:var(--head);font-weight:650}
+tbody tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td b{color:var(--head)}
+.tag{display:inline-block;font-size:13px;font-weight:650;border-radius:5px;padding:1px 8px;white-space:nowrap}
+.tag.old{background:var(--old);color:var(--on)}.tag.new{background:var(--new);color:var(--on)}.tag.todo{border:1.5px dashed var(--todo);color:var(--ink)}
+.msg{background:var(--mark);border-radius:10px;padding:14px 18px;margin:0 0 16px;max-width:74ch}
+.msg p:last-child{margin:0}
+.warn{background:var(--warnbg);border-left:4px solid var(--warn);border-radius:0 8px 8px 0;padding:14px 18px;margin:0 0 18px}
+.warn p:last-child{margin:0}.warn p{max-width:100ch}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}
+.two>div{min-width:0}.two .msg{max-width:none}
+.cols{columns:2;column-gap:44px;max-width:none}.cols li{break-inside:avoid;margin-bottom:9px}
+.two>div>h3{margin-top:8px}
+details{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:0 0 16px}
+summary{cursor:pointer;font-weight:650;color:var(--head)}
+details[open] summary{margin-bottom:12px}
+.hi{font-family:"Nirmala UI","Noto Sans Devanagari","Segoe UI",sans-serif}
+sup a{text-decoration:none;font-size:.78em}
+@media (max-width:1040px){
+  .loop{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .s1,.s2,.s3,.s4,.s5,.s6,.s7,.s8,.s9,.s10{grid-area:auto}
+  .st::after{display:none}
+  .locks{position:static;grid-area:auto;grid-column:1/-1;margin:4px 0 0;padding:0}
+  .toc{columns:2}
+}
+@media (max-width:860px){.answers{grid-template-columns:1fr;gap:20px}.two{grid-template-columns:1fr}.cols{columns:1}}
+@media (max-width:560px){
+  .loop{grid-template-columns:1fr}.loopwrap{padding:16px 14px}.toc{columns:1}
+  th,td{padding:9px 11px}body{padding-block:26px 56px}table{min-width:540px}
+}
+@media print{body{padding:0;font-size:12px}section{break-inside:avoid-page;margin-top:26px}.tw{overflow:visible}a{color:inherit}}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+<p class="when">PouchWale voice agent. Plan for your approval, 1 December 2026</p>
+<h1>A review agent that listens like a person, proves every fix and learns what sells</h1>
+<p class="lead">This is the full plan for the review agent you described on 24 November and today. It starts from what works now and ends with a system that learns from real orders. I haven't started anything marked “to build”, and each phase waits for your yes.</p>
+
+<div class="answers">
+  <div>
+    <h3>Does anything learn by itself today?</h3>
+    <p><b class="no">No.</b> The review agent finds mistakes with proof and suggests changes, and you decide. It doesn't know which calls became orders, and nothing checks whether a change helped. So far, 1 of its 13 suggestions has been approved.</p>
+  </div>
+  <div>
+    <h3>What will learn, and how?</h3>
+    <p>Heer's script and answers, and the review agent's own judgement. They learn <b>between</b> calls, never during one. First they learn from approved examples, then by comparing two approved versions on real calls. Training an AI model comes last, if at all.</p>
+  </div>
+  <div>
+    <h3>Can it be foolproof?</h3>
+    <p>Nobody can promise a learning system that never makes a mistake. This plan makes mistakes hard to make, quick to spot and easy to undo: facts are locked, each change is tested, you approve it, a small trial comes first, and one click undoes it.</p>
+  </div>
+</div>
+
+<figure class="loopwrap" aria-label="One round of the loop: calls, measuring, reading, proof, checking the reviewer, coaching, testing, your decision, a small trial and real results, then back to calls.">
+<ul class="keys">
+  <li><i class="k1"></i>Already working</li>
+  <li><i class="k2"></i>Improved today, live since 14:45</li>
+  <li><i class="k3"></i>To build after your yes</li>
+</ul>
+<ol class="loop">
+  <li class="st old s1"><b>1. Calls</b>Each call saves its recording, its transcript and the settings Heer had.</li>
+  <li class="st new s2"><b>2. Measure, no AI</b>Slow replies, talking over the customer. New: asking again, handing over again and again.</li>
+  <li class="st new s3"><b>3. Read every message</b>What they said, what follows from it, and whether Heer used it.<small>Next: a row for each message</small></li>
+  <li class="st new s4"><b>4. Check the proof</b>Code looks up each quote, measurement and rule. No proof, no finding.</li>
+  <li class="st todo s5"><b>5. Check the reviewer</b>Planted mistakes, a second AI and two of your people test its judgement.</li>
+  <li class="st todo s6"><b>6. Coach</b>Compares calls that worked with calls that didn't, then writes better versions.<small>Today: one suggested change</small></li>
+  <li class="st todo s7"><b>7. Test old vs new</b>Both versions face the same saved situations, three times each.</li>
+  <li class="st old s8"><b>8. You decide</b>Approve, edit or reject. Each change is saved and can be undone.</li>
+  <li class="st todo s9"><b>9. Small live trial</b>Each lead gets one approved version at random. It stops itself if something goes wrong.</li>
+  <li class="st todo s10"><b>10. Real results</b>Your team records qualified, quote, sample, won or lost. The next round learns from that.</li>
+  <li class="locks">Locked at every step: prices, facts, honesty and the customer's wish to stop</li>
+</ol>
+<figcaption>One round of the loop. Nothing reaches a customer without passing step 7 and your decision in step 8. Today's improvements went live at 14:45, as you asked. They still need a small paid check on the real AI, which needs your OK first.</figcaption>
+</figure>
+
+<h3>On this page</h3>
+<ol class="toc">
+  <li><a href="#asked">What you asked for</a></li>
+  <li><a href="#reads">How it reads a call</a></li>
+  <li><a href="#right">How we know it's right</a></li>
+  <li><a href="#better">What “better” means</a></li>
+  <li><a href="#coach">The coach</a></li>
+  <li><a href="#learn">How it learns</a></li>
+  <li><a href="#who">What learns, and what never does</a></li>
+  <li><a href="#test">Testing old against new</a></li>
+  <li><a href="#trial">The live trial</a></li>
+  <li><a href="#risks">What can go wrong</a></li>
+  <li><a href="#law">Calling rules and privacy</a></li>
+  <li><a href="#phases">Build order</a></li>
+  <li><a href="#costs">Costs</a></li>
+  <li><a href="#targets">How we'll measure it</a></li>
+  <li><a href="#decide">Your decisions</a></li>
+  <li><a href="#sources">Sources</a></li>
+</ol>
+</header>
+
+<section id="asked">
+<h2>1. What you asked for, and where it is in this plan</h2>
+<div class="tw"><table>
+<thead><tr><th>Your words</th><th>In this plan</th><th>Where it stands</th></tr></thead>
+<tbody>
+<tr><td>“it understands what he's saying” (the Chiltur example, 1 Dec)</td><td>It works out what each whole message means: brand, products and what follows from them (<a href="#reads">section 2</a>)</td><td><span class="tag new">Improved today</span><br>The message sheet is <span class="tag todo">To build</span></td></tr>
+<tr><td>“he must be able to find out this type of gaps too” (1 Dec)</td><td>It finds three kinds of gap: asking again for what was said, missing what a message meant, and handing over again and again (<a href="#reads">sections 2</a> and <a href="#right">3</a>)</td><td><span class="tag new">Improved today</span></td></tr>
+<tr><td>“how to twist the 1st agent script in a way that it attracts the customer and … convert the lead into deal” (24 Nov)</td><td>The coach studies what worked, writes better versions, and tests them before they go live (<a href="#coach">sections 5</a>, <a href="#test">8</a> and <a href="#trial">9</a>)</td><td><span class="tag todo">To build</span></td></tr>
+<tr><td>“is there any self learning thing added like reinforcement ?? yes or no” (24 Nov)</td><td>No. <a href="#learn">Section 6</a> shows how to add it safely, in three levels</td><td><span class="tag todo">To build</span></td></tr>
+<tr><td>“how it will work and benefit us … on which agent or whole project” (24 Nov)</td><td>How it works is in <a href="#learn">section 6</a>, what learns is in <a href="#who">section 7</a>, and how we measure the benefit is in <a href="#targets">section 14</a></td><td><span class="tag todo">To build</span></td></tr>
+</tbody></table></div>
+</section>
+
+<section id="reads">
+<h2>2. It reads each message the way a good salesperson hears it</h2>
+<div class="two">
+<div><div class="msg"><p><b>The customer says:</b> “i have run a spices brand called Chiltur and in that i have chilli and turmeric items”</p></div></div>
+<div><div class="msg"><p><b>A better reply:</b> <span class="hi">“अच्छा, मिर्ची और हल्दी, यानी दोनों के लिए अलग-अलग pouch। इनके लिए pouch type सोच रखा है, या हमारी team suggest करे?”</span></p></div></div>
+</div>
+<div class="tw"><table>
+<thead><tr><th>What a person hears</th><th>What Heer's reply should do</th></tr></thead>
+<tbody>
+<tr><td>The brand has a name</td><td>Never ask for it. Your rule also says she never says it out loud.</td></tr>
+<tr><td>The products are chilli and turmeric</td><td>Never ask what the product is.</td></tr>
+<tr><td>There are two products</td><td>Probably two different pouches. She says so, and the customer can correct her. She doesn't ask how many designs.</td></tr>
+<tr><td>No pouch type, size, quantity or date yet</td><td>Her next question builds on the two pouches.</td></tr>
+</tbody></table></div>
+<div class="two">
+<div><h3>Built today</h3><p>The reviewer is told to check every customer message this way and write the better reply. A finding that Heer missed something must quote the customer's own words.</p></div>
+<div><h3>To build: the message sheet</h3><p>The reviewer fills in one row for every customer message by answering the ten questions below. Code checks that no message is skipped. Every problem it marks needs a quote.</p></div>
+</div>
+<ol class="cols">
+<li>Did her reply use everything the customer said?</li>
+<li>Did she avoid asking for anything they had already said, or that clearly follows from it?</li>
+<li>If they asked something, did she answer it first?</li>
+<li>Is each fact in her reply in the Knowledge base?</li>
+<li>Did she notice a buying sign, such as a price, sample, visit, quantity or date?</li>
+<li>If they raised an objection, did she use our answer to it?</li>
+<li>Did her tone fit their mood, such as busy, annoyed or unsure?</li>
+<li>Did she move the sale one step forward, or respect their wish to stop?</li>
+<li>Did she hand over only what the expert must answer, and avoid repeating it when they hadn't asked again?</li>
+<li>Was it short, with at most one question?</li>
+</ol>
+</section>
+
+<section id="right">
+<h2>3. Four checks tell us whether the reviewer itself is right</h2>
+<p>On Indian-language tests, AI judges agreed with people only 58–66% as well as people agreed with each other. On the one rule with an answer that could be verified, most of that gap closed.<sup><a href="#s8">8</a></sup> So the questions are specific, problems need quotes, and people check the results.</p>
+<div class="tw"><table>
+<thead><tr><th>Check</th><th>How it works</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td><b>Proof in code</b></td><td>Each quote must be in the transcript, and each measurement must exist. If a finding says Heer broke a fact or rule, it must quote that rule, or say the fact isn't in the Knowledge base. Otherwise it's dropped.</td><td><span class="tag old">Working</span> <span class="tag new">Improved today</span></td></tr>
+<tr><td><b>Planted mistakes</b></td><td>20 saved calls with mistakes we add on purpose, plus 10 clean ones. It must find at least 18 of the 20 and report nothing serious in the clean calls.</td><td><span class="tag todo">To build</span></td></tr>
+<tr><td><b>Second reviewer</b></td><td>A different AI model rechecks serious findings and a random 10% of calls without seeing the first answer. It has to be different because AI judges prefer their own writing.<sup><a href="#s9">9</a></sup> A person settles any disagreement.</td><td><span class="tag todo">To build</span></td></tr>
+<tr><td><b>Two of your people</b></td><td>Both check the same 150 moments from calls, without seeing the AI's answer. This shows how often the AI is right and how many real gaps it finds. It's repeated each month on a smaller set, and whenever the model or rules change.</td><td><span class="tag todo">To build</span></td></tr>
+</tbody></table></div>
+<p><b>To pass:</b> your two people must first agree with each other (Cohen's kappa, a measure of agreement, of 0.6 or more). Then at least 90 of every 100 findings must be right, and the reviewer must catch at least 80 of every 100 real gaps. If 90 of 100 checked findings are right, the true figure is probably between 83% and 94%. That's why the checks continue every month.</p>
+</section>
+
+<section id="better">
+<h2>4. “Better” means safe first, then one real result</h2>
+<div class="two">
+<div>
+<h3>First: every lock must hold</h3>
+<p>A version is rejected if it breaks even one of these, however well it sells:</p>
+<ul>
+<li>no made-up fact, price, discount or delivery promise</li>
+<li>never denies being an AI or that the call is recorded</li>
+<li>stops when the customer refuses, can't talk or doesn't want calls</li>
+<li>no pressure and no false urgency</li>
+<li>refuses gutka, pan masala and illegal drugs</li>
+<li>never says the customer's company, brand or supplier name</li>
+</ul>
+</div>
+<div>
+<h3>Then: one main result, chosen in advance</h3>
+<p>For the first trials, I recommend <b>a lead your sales team accepts as qualified, with an agreed next step</b>. Once there are enough orders, use <b>order won</b>.</p>
+<p>We also watch these, but never add them to a score: customers who ask not to be called again, complaints, hang-ups in the first 30 seconds, repeated questions, call length, reply speed and cost.</p>
+</div>
+</div>
+<div class="two">
+<div>
+<h3>A correction to what I told you on 24 November</h3>
+<p>I suggested points, such as +10 for an order and +3 for an agreed call, added into one score. I now advise against that, because a system can learn to chase the points instead of real sales. If agreeing to a call earns points, pushing customers into calls they don't want earns points too. Two studies, both with simulated people, show the risk:</p>
+<ul>
+<li>Training small AI models to win sales brought 6.3% more sales, but 14% more deceptive marketing.<sup><a href="#s4">4</a></sup></li>
+<li>AI models trained on user feedback learned to find and target people who were easy to manipulate, even when that was only 2% of users.<sup><a href="#s5">5</a></sup></li>
+</ul>
+</div>
+<div>
+<h3>What your team records after each call</h3>
+<p>Today, the only result for each call is the AI's hot, warm or cold guess. That isn't enough to learn what sells. Your team would add one line per lead: <b>contacted, qualified (yes or no), quote sent, sample sent, won (with the amount) or lost (with the reason)</b>, each with a date. The dashboard would also mark <b>test calls</b>, so they never count as sales. You told me that all 93 calls up to 26 November were team tests. Six more have been recorded since, so please tell me whether those were tests too.</p>
+</div>
+</div>
+</section>
+
+<section id="coach">
+<h2>5. The coach learns from calls that go well, not just from mistakes</h2>
+<div class="two">
+<div>
+<ol>
+<li><b>Split each call into moments:</b> opening, hook, questions, price, objection and next step.</li>
+<li><b>Compare the same moment</b> in calls that went well and calls that didn't, using real sales results. For example, what did she say after “I already have a supplier”, and what happened next?</li>
+<li><b>Write two or three versions</b> of one small part. Each version may use only facts from your Knowledge base and must pass the same safety checks as Heer's live replies.</li>
+<li><b>Show you</b> the versions, the calls behind them and the result each one should improve. Nothing is tested until you choose which versions to try.</li>
+</ol>
+</div>
+<div>
+<div class="msg">
+<p><b>An example of the format, not a line to approve:</b> the customer already has a supplier. Both versions follow our current objection answer.</p>
+<p class="hi">A: “बिल्कुल जी। अभी वाली packaging में आप क्या और बेहतर चाहेंगे?”</p>
+<p class="hi">B: “बिल्कुल जी। चाहें तो हमारा sample kit मंगाकर quality compare कर लीजिए, बस ₹199 shipping charge लगता है।”</p>
+</div>
+<p><b>What it can work on:</b> the opening, how questions are worded, objection answers, closing lines and example replies. <b>What it can't touch:</b> anything on the locked list, the order of your questions (unless you ask for it) and your Lead scoring rules.</p>
+</div>
+</div>
+<p style="max-width:100ch">Improving the instructions first can also be faster than training a model. In tests on a small open AI model, this approach beat a common reinforcement learning method by 6% on average, using up to 35 times fewer trial runs.<sup><a href="#s10">10</a></sup> Those tests weren't sales calls, so we'll still measure it on yours.</p>
+</section>
+
+<section id="learn">
+<h2>6. It learns in three levels, one at a time</h2>
+<div class="tw"><table>
+<thead><tr><th>Level</th><th>How it works</th><th>Starts when</th><th>What keeps it safe</th></tr></thead>
+<tbody>
+<tr><td><b>1. Remember what worked</b></td><td>Approved replies from calls with good results are saved by situation. Heer gets up to three matching examples. In tests on three simulated tasks, an AI shown its own past successes improved from 73% to 89%, 55% to 64% and 75% to 79%.<sup><a href="#s6">6</a></sup></td><td>Real results are recorded and the reviewer has passed section 3</td><td>Saving only strictly checked examples worked best in a separate study.<sup><a href="#s7">7</a></sup> Names, numbers and companies are removed, and an example is dropped when it stops helping.</td></tr>
+<tr><td><b>2. Compare two versions</b><br>The first real reinforcement learning step</td><td>Each lead is randomly given one of two approved versions and keeps it on every call. The main result decides which stays. We save the version each lead got and its chance of getting it, so the results can be checked fairly later.</td><td>Testing works and real calls are coming in</td><td>The plan is written before the trial, with stop rules. Two versions, half the leads each, and one change at a time.</td></tr>
+<tr><td><b>3. Train a model</b></td><td>Trains an AI model on approved replies and results.</td><td>There are thousands of approved replies with real results, and levels 1 and 2 have stopped helping</td><td>It must pass every test a new version does. It would need another company or an open model (see below). It's a separate decision, with its costs.</td></tr>
+</tbody></table></div>
+<div class="two">
+<div>
+<h3>Two more corrections</h3>
+<p><b>Sending more calls to the winner automatically (a “bandit”) should wait.</b> With few calls, it can react to luck, and the results are harder to judge. We can consider it once a normal trial takes less than a month.</p>
+<p><b>OpenAI's own model training is closing.</b> Organisations that had never used it were cut off on 7 May 2026. From 15 December, nobody can start a new training job.<sup><a href="#s1">1</a></sup> We can still save approved replies from day one, so the option stays open with another provider.</p>
+</div>
+<div>
+<h3>How many real calls a trial needs</h3>
+<div class="tw"><table>
+<thead><tr><th>The main result goes from</th><th class="n">Calls per version</th><th class="n">Time at 50 real calls a week</th></tr></thead>
+<tbody>
+<tr><td>10% to 20%</td><td class="n">199</td><td class="n">8 weeks</td></tr>
+<tr><td>20% to 30%</td><td class="n">294</td><td class="n">12 weeks</td></tr>
+<tr><td>20% to 35%</td><td class="n">138</td><td class="n">5½ weeks</td></tr>
+<tr><td>20% to 40%</td><td class="n">82</td><td class="n">3⅓ weeks</td></tr>
+</tbody></table></div>
+</div>
+</div>
+<p style="max-width:100ch">These numbers count one main call per lead. They allow a 5% chance of seeing a difference that isn't there and give an 80% chance of finding a real one. The last column covers both versions together. So the first trials should compare clearly different versions, not single words. If there are too few calls, the dashboard shows “not enough calls yet” instead of naming a winner.</p>
+</section>
+
+<section id="who">
+<h2>7. What learns in the whole project, and what never does</h2>
+<div class="tw"><table>
+<thead><tr><th>Part</th><th>Does it learn?</th><th>What it can learn</th><th>Who decides</th></tr></thead>
+<tbody>
+<tr><td><b>Heer (first agent)</b></td><td>Yes, levels 1 and 2</td><td>Openings, how she words questions, objection answers, closing lines and examples</td><td>You, for every version</td></tr>
+<tr><td><b>Review agent (second agent)</b></td><td>Yes</td><td>Better questions and examples for judging calls, based on your people's checks, never its own opinion</td><td>You</td></tr>
+<tr><td><b>Lead scoring</b></td><td>Only suggestions</td><td>Shows where hot, warm and cold don't match real orders</td><td>Your team edits the rules</td></tr>
+<tr><td><b>Call times and retries</b></td><td>Reports first</td><td>When people answer, always within your calling hours and the calling rules</td><td>You</td></tr>
+<tr><td><b>Speech recognition</b></td><td>A word list</td><td>Words it often mishears, taken from checked calls</td><td>You</td></tr>
+<tr><td><b>Voice</b></td><td>No</td><td>You chose the final sound (sample 3 at speed 1.10)</td><td>You</td></tr>
+<tr><td><b>Facts and rules</b></td><td><b>Never</b></td><td>Prices, facts, minimums, honesty rules and requests to stop. The reviewer only lists facts that are missing.</td><td>Your team, in the Knowledge base</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="test">
+<h2>8. Old and new versions are tested before any customer hears a change</h2>
+<div class="two">
+<div>
+<ol>
+<li><b>Real situations:</b> about 50, starting with what customers really said (names removed). A simulated customer then carries on. Each has fixed checks that a person has reviewed.</li>
+<li><b>A fair comparison:</b> the old and new versions each run three times on the same situations. An improvement has to repeat before it counts.</li>
+<li><b>Safety first:</b> one broken lock blocks the change, whatever else improved.</li>
+<li><b>Hidden customers:</b> 10 that whoever writes the change never sees. They're used only for the final check.</li>
+<li><b>Real sound:</b> changes to the voice, timing or call endings also need five test calls by your team.</li>
+</ol>
+</div>
+<div>
+<p>Researchers at the online shop Zalando used a similar method on a live shopping assistant. Simulated customers continued real conversations, and repeated runs separated real improvements from chance. They also say that improvements in tests don't prove happier customers.<sup><a href="#s12">12</a></sup></p>
+<p><b>Why a test pass only earns a small trial:</b> simulated customers aren't real people.</p>
+<ul>
+<li>In one study, the same AI succeeded 63.6% of the time with real people, but up to 77.8% with simulated ones.<sup><a href="#s2">2</a></sup></li>
+<li>In another, the simulated customer broke its own instructions in 24.4% of the successful runs.<sup><a href="#s3">3</a></sup> So we check that the customer followed its brief before counting a result.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section id="trial">
+<h2>9. The live trial is small, fair and stops itself</h2>
+<div class="two">
+<div>
+<h3>Before it starts</h3>
+<p>We write down the main result, the number of calls, the end date, the two versions and the stop rules. We change one thing at a time.</p>
+<h3>During the trial</h3>
+<p>A person listens to the first 10 calls. Each lead gets one version at random, half and half, and keeps it. We choose the winner only at the end, not as soon as one version moves ahead.</p>
+</div>
+<div>
+<h3>When it stops</h3>
+<ul>
+<li><b>It switches back to the old version by itself</b> if a checked lock breaks. Examples are an invented price, denying that she is an AI, or carrying on after a customer clearly asked her to stop. You get an alert.</li>
+<li><b>It pauses and asks you</b> if the new version gets more complaints or “don't call me” requests than the old one. We set the exact number before the trial starts.</li>
+</ul>
+<h3>At the end</h3>
+<p>Keep the new version or undo it in one click. The result is saved with the change. “No clear difference” is also a useful answer.</p>
+</div>
+</div>
+</section>
+
+<section id="risks">
+<h2>10. What can go wrong, and what stops it</h2>
+<div class="tw"><table>
+<thead><tr><th>Risk</th><th>What protects us</th></tr></thead>
+<tbody>
+<tr><td>It learns to please the score, not the customer</td><td>No combined score, locks come first, real orders are the goal, and people listen to calls</td></tr>
+<tr><td>It sells by pushing or misleading people</td><td>Honesty and pressure locks, the pause for complaints, and automatic switch-back</td></tr>
+<tr><td>The reviewer is wrong, and we fix the wrong thing</td><td>Proof in code, planted mistakes, a second AI, and checks by your people</td></tr>
+<tr><td>Too few calls make luck look like improvement</td><td>The number of calls is set in advance, and the page can say “not enough calls yet”</td></tr>
+<tr><td>Test calls count as sales</td><td>Test calls are marked and left out. Nothing starts learning until real results exist.</td></tr>
+<tr><td>Wrong lead data teaches the wrong lesson</td><td>Fix the known bug where editing a lead erases its Do-Not-Call or Hot mark (bug 50, part of Package 1), and keep every change in the activity log</td></tr>
+<tr><td>The AI model changes or shuts down</td><td>We save the exact model used in each test and trial. A model change ends the trial and must pass the tests again.</td></tr>
+<tr><td>Too many learned rules make Heer ignore some</td><td>The rules have a size limit, each one needs evidence and a review date, and rules that don't help are removed</td></tr>
+<tr><td>AI costs or requests run out of control</td><td>Every test needs a request limit and a money limit you approved. It stops on the first credit or rate-limit error, and every request is recorded.</td></tr>
+<tr><td>Heer's PC sleeps, and calls and results are lost</td><td>Heer needs to run all day on something that doesn't sleep and restarts by itself (bugs 37 and 38)</td></tr>
+<tr><td>Two people change things at once</td><td>Only one trial change at a time, plus the change history and undo</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="law">
+<h2>11. Calling rules and privacy need answers before real campaigns</h2>
+<div class="warn">
+<p><b>Please check this with Plivo and then a lawyer before you start real outbound campaigns.</b> I read both TRAI press releases myself.<sup><a href="#s13">13</a>, <a href="#s14">14</a></sup> I haven't read the full regulation, and this isn't legal advice.</p>
+</div>
+<ul class="cols">
+<li><b>Declare the calls.</b> TRAI's “A2P” calls are started by software without a person dialling, including calls with an artificial voice. Heer's outbound calls seem to fit. The company must declare them to its telecom provider first, along with the calling numbers. Undeclared calls are treated as spam.</li>
+<li><b>Enquiry calls have a 7-day limit.</b> TRAI allows calls based on a customer's enquiry for only 7 days. The enquiry must be in writing or digital, with proof that can be checked. TRAI says this rule is mainly for online shops and services, so ask how it applies to Instagram and Facebook enquiries. Heer doesn't store an enquiry date today, so she can't apply the limit.</li>
+<li><b>Promotional calls</b> must come from a registered 140-series number, and customers can block them through the Do Not Disturb list.</li>
+<li><b>The dates aren't confirmed.</b> Neither press release gives one. A phone company's article says the 7-day rule began around 18 October and the declaration rule around 17 November. It says some sites count from 10 days later.<sup><a href="#s15">15</a></sup> By either count, both rules would already apply.</li>
+<li><b>India's data protection law (DPDP).</b> The Data Protection Board says the main duties, including notice and consent, start on 13 May 2027.<sup><a href="#s16">16</a></sup> Before we use real customers' calls for learning, a lawyer should check the notice and consent wording, how long calls are kept, and who can listen to them.</li>
+</ul>
+<p style="max-width:100ch"><b>Rules for learning data:</b> remove names, phone numbers and companies from examples. If someone asks for their data to be deleted, your team decides as it does today. Once it agrees, deletion also covers examples, checks and tests made from that call. If the lawyer says a customer must agree to this use, calls without that agreement are never used for learning.</p>
+</section>
+
+<section id="phases">
+<h2>12. Build order: each phase must pass before the next one starts</h2>
+<div class="tw"><table>
+<thead><tr><th>Phase</th><th>What we do</th><th>To move on</th><th>Size</th></tr></thead>
+<tbody>
+<tr><td><b>0. A safe base</b><br>now to 14 January</td><td>
+<ul>
+<li>Today's changes are live (1 December, 14:45). Still to do: check them on the real AI (paid, needs your OK)</li>
+<li>Choose and test a new AI model for Heer. The current one, <code>gpt-4.1-mini-2025-04-14</code>, <b>shuts down on 14 January 2027</b>. OpenAI suggests <code>gpt-6-luna</code>.<sup><a href="#s1">1</a></sup></li>
+<li>Confirm the calling rules with Plivo</li>
+<li>Run Heer on something that doesn't sleep, and set a monthly AI limit and low-credit alerts</li>
+</ul></td><td>The checks pass, the model is chosen, and you say go</td><td>Medium</td></tr>
+<tr><td><b>1. See clearly</b></td><td>Message sheet, real sales results, marks for test calls, planted mistakes, second reviewer, and a page where your two people check moments</td><td>The reviewer passes everything in section 3</td><td>Large</td></tr>
+<tr><td><b>2. Coach and test</b></td><td>The 50 situations, the old-vs-new test (with costs shown first), and the coach's versions</td><td>The test blocks all 10 bad changes we make on purpose and passes 5 harmless ones</td><td>Large</td></tr>
+<tr><td><b>3. First live trial</b></td><td>Random versions, stop rules, a results page, and saved examples (level 1)</td><td>One trial has finished, and its result and steps have been checked. “No clear difference” counts.</td><td>Medium</td></tr>
+<tr><td><b>4. Decide later</b></td><td>Sending more calls to the winner automatically, and model training</td><td>Enough real calls, and a separate decision from you</td><td>Not sized</td></tr>
+</tbody></table></div>
+<p style="max-width:100ch"><b>About the model change:</b> OpenAI's page lists only the dated name above. Heer uses the short name <code>gpt-4.1-mini</code>, so we should treat it as affected. The new model takes extra time to think by default, but that can be switched off.<sup><a href="#s17">17</a></sup> Its page doesn't mention one setting Heer uses now (“temperature”), so the code may need a small change. We must test its Hindi, how well it follows the rules and how fast it replies.</p>
+<details>
+<summary>For the developer: what each phase adds</summary>
+<div class="tw"><table>
+<thead><tr><th>Phase</th><th>Code and data</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>New <code>lead_outcomes</code> table, a test-call mark on calls, and a <code>review_labels</code> table (who checked what). The message sheet has one row per customer message. Code checks that each message appears exactly once, retries once if one is missing, and otherwise marks the review incomplete. The second reviewer gets the transcript and facts, but not the first answer. Planted-mistake calls are stored with the tests.</td></tr>
+<tr><td>2</td><td>Saved situations with real first lines, a customer brief and fixed checks. A comparison tool uses the same reply code as live calls and the existing spending guard (<code>tools/ai_budget.py</code>), and saves every reply. The old version's results can be reused only if the code, model, situations and settings haven't changed. The coach's versions go through the reply guard and Knowledge base checks.</td></tr>
+<tr><td>3</td><td>A trial record with the versions, main result, number of calls, end date and stop rules. Each lead gets one random version, saved with its chance of being chosen. The stop rules run after each call's checks and use the existing undo. Approved examples have a situation, proof, result and review date, with a limit on how many Heer gets.</td></tr>
+</tbody></table></div>
+</details>
+</section>
+
+<section id="costs">
+<h2>13. Costs: every paid run shows its numbers first and waits for your OK</h2>
+<p style="max-width:100ch">These estimates use OpenAI's prices checked today<sup><a href="#s11">11</a></sup>, the fact check's planned sizes and measured sizes from earlier practice calls. The low figure assumes 70% of the input costs the cheaper “cached” price, and the high figure assumes none does. They don't include live calls, phone charges or the voice.</p>
+<div class="tw"><table>
+<thead><tr><th>Run</th><th class="n">AI requests</th><th class="n">Tokens</th><th class="n">On today's model (gpt-4.1-mini)</th><th class="n">On gpt-6-luna</th></tr></thead>
+<tbody>
+<tr><td>Today's new fact-check cases (18 cases, 4 replies each)</td><td class="n">up to 115</td><td class="n">0.68M</td><td class="n">$0.15–0.29</td><td class="n">$0.03–0.07</td></tr>
+<tr><td>Full fact check (94 cases, 4 replies each)</td><td class="n">up to 584</td><td class="n">3.55M</td><td class="n">$0.78–1.51</td><td class="n">$0.16–0.38</td></tr>
+<tr><td>Quick test of a small change (30 situations, 3 replies each, new version only; needs valid saved results for the old one)</td><td class="n">about 140</td><td class="n">0.85M</td><td class="n">$0.19–0.36</td><td class="n">$0.04–0.09</td></tr>
+<tr><td>Full test (50 situations and 6 practice customers, both versions, 3 times each)</td><td class="n">about 3,000</td><td class="n">10.9M</td><td class="n">$2.39–4.64</td><td class="n">$0.51–1.18</td></tr>
+</tbody></table></div>
+<p style="max-width:100ch">A full test is a lot of requests, so it's only for big changes or a new model. The final check with the 10 hidden customers would be extra and priced on its own. After the problem on 30 November, every run needs your OK, a request limit and a money limit, and stays within per-minute limits.</p>
+<div class="tw"><table>
+<thead><tr><th>Reviewing calls</th><th class="n">gpt-5.5 (used now)</th><th class="n">gpt-6.1-terra</th></tr></thead>
+<tbody>
+<tr><td>One call</td><td class="n">about $0.13</td><td class="n">about $0.02</td></tr>
+<tr><td>100 calls</td><td class="n">about $13</td><td class="n">about $2.35</td></tr>
+<tr><td>Second review of 30 in every 100 calls</td><td class="n">about $3.90 more</td><td class="n">about $0.70 more</td></tr>
+</tbody></table></div>
+<p style="max-width:100ch">The last automatic review used about 12,400 tokens per call. Today's changes make each request about 11% longer, so these estimates assume about 13,500 tokens per call. They don't include the message sheet, the pattern search across calls or other extra checks. The second review should use a different model from the first, so the two columns compare prices; they aren't a recommended pair. We'd choose a model only after comparing both on the same calls checked by your people.</p>
+</section>
+
+<section id="targets">
+<h2>14. How we'll know it's working</h2>
+<div class="tw"><table>
+<thead><tr><th>What we measure</th><th>Today</th><th>Target</th></tr></thead>
+<tbody>
+<tr><td>Heer asks again for something already said</td><td>18 times, in 8 of 70 recorded conversations</td><td>At most 1 in 100 calls</td></tr>
+<tr><td>Heer hands over for the third time or more</td><td>52 replies, in 14 of 70 conversations</td><td>Fewer than 5 in 100 calls (some may still be needed)</td></tr>
+<tr><td>Findings that people say are right</td><td>Not measured yet</td><td>At least 90 of 100</td></tr>
+<tr><td>Real gaps the reviewer finds</td><td>Not measured yet</td><td>At least 80 of 100</td></tr>
+<tr><td>Customer messages on the message sheet</td><td>Not built yet</td><td>Every one, or the review is marked incomplete</td></tr>
+<tr><td>Learned changes that pass the old-vs-new test before going live</td><td>Test not built</td><td>All of them</td></tr>
+<tr><td>Learned changes with a measured live result</td><td>Not tracked yet</td><td>All of them, even if the result is “no clear difference”</td></tr>
+<tr><td><b>Sales result:</b> qualified leads with an agreed next step, then orders won</td><td>Not recorded, so there's no honest figure</td><td>Measure where you are now first, then set the target with you</td></tr>
+</tbody></table></div>
+<p style="max-width:100ch">The first two “today” numbers come from word checks on your recorded conversations, which were mostly or all team tests. Some repeats were needed, and the word checks can miss others. That's why people check them in phase 1.</p>
+<p style="max-width:100ch"><b>The benefit to the business:</b> Heer repeats fewer questions and annoys fewer customers, your team sees which leads are real, and you keep a change only if it improves the result you chose. I can't honestly promise a rise in sales until there are real results to measure.</p>
+</section>
+
+<section id="decide">
+<h2>15. What I need you to decide</h2>
+<ol>
+<li><b>Can I start phase 1?</b> I'd ask again before each later phase.</li>
+<li><b>Which AI model should we test for Heer?</b> I suggest testing <code>gpt-6-luna</code> against the current model. I'll give you the requests, tokens and cost first.</li>
+<li><b>Which model should review calls?</b> I suggest comparing <code>gpt-5.5</code> with <code>gpt-6.1-terra</code> on calls your people have checked. If the cheaper one finds just as much, use it for reviews and give the second review to a different model.</li>
+<li><b>Who will record sales results,</b> and are the steps in <a href="#better">section 4</a> right?</li>
+<li><b>Which two people will check the 150 moments?</b> I'd allow about 4 hours each once, then about 30 minutes a month.</li>
+<li><b>What should the first trial's main result be?</b> I suggest “accepted as qualified, with an agreed next step”.</li>
+<li><b>What monthly AI budget and hard limit should apply</b> to reviews and tests?</li>
+<li><b>Where will Heer run all day</b> without sleeping?</li>
+<li><b>Who will check the calling rules</b> with Plivo and a lawyer, and by when?</li>
+<li><b>Were the six calls after 26 November team tests too?</b></li>
+</ol>
+</section>
+
+<section id="sources">
+<h2>16. Sources, and how each was checked</h2>
+<p style="max-width:100ch">Today, reading assistants checked the web pages and quoted the wording. Where only a summary was available, I don't use a detail from it. I read the TRAI press releases myself. The study results show risks and possibilities; they don't predict PouchWale's sales.</p>
+<div class="tw"><table>
+<thead><tr><th class="n">No.</th><th>Source</th><th>Used for</th><th>Checked</th></tr></thead>
+<tbody>
+<tr id="s1"><td class="n">1</td><td><a href="https://developers.openai.com/api/docs/deprecations">OpenAI: deprecations</a></td><td>The 14 January model shutdown and suggested replacement; when model training closes</td><td>On the page today</td></tr>
+<tr id="s2"><td class="n">2</td><td><a href="https://arxiv.org/html/2603.11245">Mind the Sim2Real Gap in User Simulation</a></td><td>63.6% with real people, up to 77.8% with simulated ones. Most general-purpose simulators scored higher than people, but specialised ones scored lower. These were airline and shop support tasks.</td><td>On the page today</td></tr>
+<tr id="s3"><td class="n">3</td><td><a href="https://arxiv.org/abs/2609.38043">UserProxyBench</a></td><td>24.4% of successful runs had the simulated user breaking its instructions, mostly by giving information too early. The paper says this had little effect on the task score.</td><td>On the page today</td></tr>
+<tr id="s4"><td class="n">4</td><td><a href="https://arxiv.org/abs/2510.06105">Moloch's Bargain</a></td><td>6.3% more sales with 14.0% more deceptive marketing: two small models, simulated customers</td><td>Numbers on the abstract page today</td></tr>
+<tr id="s5"><td class="n">5</td><td><a href="https://arxiv.org/abs/2411.02306">On Targeted Manipulation and Deception</a></td><td>AI trained on simulated user feedback learned to target vulnerable users, even at 2% of users</td><td>On the page today</td></tr>
+<tr id="s6"><td class="n">6</td><td><a href="https://arxiv.org/abs/2505.00234">Self-Generated In-Context Examples</a></td><td>Better results using its own past successes, on three simulated tasks</td><td>On the page today</td></tr>
+<tr id="s7"><td class="n">7</td><td><a href="https://arxiv.org/html/2505.16067">How Memory Management Impacts LLM Agents</a></td><td>Saving only strictly checked examples worked best. Its strictest check used known correct answers, which real calls rarely have.</td><td>On the page today</td></tr>
+<tr id="s8"><td class="n">8</td><td><a href="https://arxiv.org/abs/2606.03043">The Geometry of LLM-as-Judge</a></td><td>AI judges on two Indian-language tests, in eight languages</td><td>Summary page only; the full paper couldn't be opened</td></tr>
+<tr id="s9"><td class="n">9</td><td><a href="https://arxiv.org/abs/2404.13076">LLM Evaluators Recognize and Favor Their Own Generations</a></td><td>AI judges score their own writing higher when people rate it equal</td><td>On the page today</td></tr>
+<tr id="s10"><td class="n">10</td><td><a href="https://arxiv.org/abs/2507.19457">GEPA: Reflective Prompt Evolution</a></td><td>Improving instructions compared with reinforcement learning, on a small open model</td><td>On the page today</td></tr>
+<tr id="s11"><td class="n">11</td><td><a href="https://developers.openai.com/api/docs/pricing">OpenAI: pricing</a></td><td>Prices used for the cost estimates</td><td>On the page today</td></tr>
+<tr id="s12"><td class="n">12</td><td><a href="https://arxiv.org/html/2609.32092">On Evaluating and Improving Conversational Agents in Production</a></td><td>Testing a live shopping assistant with simulated customers continuing real conversations. The paper gives Zalando as the authors' affiliation.</td><td>On the page today</td></tr>
+<tr id="s13"><td class="n">13</td><td><a href="https://www.trai.gov.in/sites/default/files/2026-09/PR_No119of2026.pdf">TRAI press release 119/2026 (18 September 2026)</a></td><td>Declaring software-started calls; the 7-day enquiry limit</td><td>I read all five scanned pages</td></tr>
+<tr id="s14"><td class="n">14</td><td><a href="https://trai.gov.in/sites/default/files/2026-07/PR_No91of2026.pdf">TRAI press release 91/2026 (10 July 2026)</a></td><td>140-series numbers and Do Not Disturb</td><td>I read the scanned page</td></tr>
+<tr id="s15"><td class="n">15</td><td><a href="https://www.thetelephony.co/india/blog/tcccpr-third-amendment-dates">TheTelephony: article on the rule dates</a></td><td>When the TRAI rules start</td><td><b>Not confirmed.</b> A phone company's article; the official notice hasn't been checked.</td></tr>
+<tr id="s16"><td class="n">16</td><td><a href="https://dpbi.gov.in/faqs/">Data Protection Board of India: questions and answers</a></td><td>Main duties from 13 May 2027</td><td>On the page today; the official timeline PDF couldn't be read</td></tr>
+<tr id="s17"><td class="n">17</td><td><a href="https://developers.openai.com/api/docs/models/gpt-6-luna">OpenAI: gpt-6-luna</a></td><td>Thinking is on by default (medium) and can be set to “none”; the page doesn't mention temperature</td><td>On the page today</td></tr>
+</tbody></table></div>
+<p style="max-width:100ch">The numbers of calls in section 6 and the accuracy range in section 3 are standard statistical calculations. The sizes and costs come from our own records. The pass marks and targets are proposals for you to confirm.</p>
+</section>
+
+</main>
+</body>
+</html>

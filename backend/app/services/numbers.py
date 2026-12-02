@@ -54,7 +54,7 @@ _TIME = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])")
 _DIMENSION = re.compile(r"(?<![\d.])(\d+)\s*[x×X]\s*(\d+)(?![\d.])")
 _DECIMAL = re.compile(r"(?<![\d.])(\d+)\.(\d+)(?![\d.])")
 _PERCENT = re.compile(r"(?<![\d.])(\d+)\s*%")
-_PLAIN = re.compile(r"(?<![\w.])\d{1,3}(?:,\d{2,3})+(?![\w,])|(?<![\w.])\d+(?![\w.])")
+_PLAIN = re.compile(r"(?<![\w.])\d{1,3}(?:,\d{2,3})+(?![\w,])|(?<![\w.])\d+(?!\w|\.\d)")  # (also at the end: "1000.")
 _DIGITS_IN_WORD = re.compile(r"(?<=\d)-(?=[^\W\d_])|(?<=[^\W\d_])-(?=\d)")  # "3-side" -> "3 side"
 
 
@@ -69,6 +69,105 @@ def _decimal(m: re.Match) -> str:
     if frac == "5" and int(whole) < 10**11:
         return {"1": "डेढ़", "2": "ढाई"}.get(whole, f"साढ़े {_n(whole)}")
     return f"{_n(whole)} point {' '.join(_UNITS[int(d)] for d in frac)}"
+
+
+# ---------------------------------------------------------------- reading a spoken quantity ("दो सौ", "साढ़े सात सौ")
+_WORD_VALUE: dict[str, int] = {w: i for i, w in enumerate(_UNITS)}
+_WORD_VALUE.update({"पांच": 5, "छः": 6, "छे": 6, "पन्द्रह": 15, "अठ्ठाईस": 28, "अडतीस": 38, "अडतालीस": 48, "सडसठ": 67,
+                    "अडसठ": 68, "उनासी": 79, "इक्यानबे": 91, "बानबे": 92, "तिरानबे": 93, "चौरानबे": 94, "पचानबे": 95,
+                    "पंचानवे": 95, "छियानबे": 96, "सत्तानबे": 97, "अट्ठानबे": 98, "निन्यानबे": 99, "निन्यान्वे": 99})
+_EN_UNITS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+             "seventeen eighteen nineteen").split()
+_EN_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+_WORD_VALUE.update({w: i for i, w in enumerate(_EN_UNITS)})
+_WORD_VALUE.update(_EN_TENS)
+_MULTIPLIER = {"सौ": 100, "hundred": 100, "हज़ार": 1000, "हजार": 1000, "thousand": 1000, "लाख": 100_000,
+               "lakh": 100_000, "lakhs": 100_000}
+_FRACTION = {"डेढ़": 1.5, "डेढ": 1.5, "ढाई": 2.5, "आधा": 0.5, "आधे": 0.5, "half": 0.5}
+_PLUS_HALF, _PLUS_QUARTER, _MINUS_QUARTER = {"साढ़े", "साढे"}, {"सवा"}, {"पौने"}
+
+
+def spoken_values(words: list[str]) -> list[float] | None:
+    """The numbers in a run of number words / digits, as people say quantities on a call. One number: "दो सौ" 200,
+    "साढ़े सात सौ" 750, "डेढ़ हज़ार" 1500, "बारह सौ" 1200, "1,200", "2k". Spoken ranges give both ends: "दो तीन सौ" 200 and
+    300 (not 500), "पाँच सौ छह सौ" 500 and 600, "डेढ़ दो हज़ार" 1500 and 2000. None when a word is no number."""
+    found: list[float] = []
+    waiting: list[float] = []  # said just before the number that takes the multiplier: the "दो" of "दो तीन सौ"
+    total, unit, small, half, prev = 0.0, None, None, 0.0, ""  # unit: the last multiplier (सौ, हज़ार) of this number
+    for raw in words:
+        w = raw.lower().strip(",.")
+        if not w or w in ("and", "a"):
+            continue
+        if re.fullmatch(r"\d+(?:,\d+)*(?:\.\d+)?k?", w):
+            value = float(w.rstrip("k").replace(",", "")) * (1000 if w.endswith("k") else 1)
+        elif w in _FRACTION:
+            value = _FRACTION[w]
+        elif w in _WORD_VALUE:
+            value = float(_WORD_VALUE[w])
+        elif w in _PLUS_HALF | _PLUS_QUARTER | _MINUS_QUARTER:
+            if small is not None:
+                waiting.append(small + half)
+                small = None
+            half = 0.5 if w in _PLUS_HALF else 0.25 if w in _PLUS_QUARTER else -0.25
+            prev = w
+            continue
+        elif w in _MULTIPLIER:
+            size = _MULTIPLIER[w]
+            if small is None and not half and prev == "hundred" and w in ("thousand", "lakh", "lakhs"):
+                total, unit, prev = total * size, size, w  # "two hundred thousand"
+                continue
+            value = ((1 if small is None else small) + half) * size
+            if unit is not None and value >= unit:  # "पाँच सौ छह सौ", "हज़ार पंद्रह सौ": the next number, not a sum
+                found.append(total)
+                total = 0.0
+            elif unit is not None and waiting:
+                return None
+            found += [n * size if n < 100 else n for n in waiting]
+            waiting = []
+            total, unit, small, half, prev = total + value, size, None, 0.0, w
+            continue
+        else:
+            return None
+        if small is not None:
+            if prev in _EN_TENS and 0 < value < 10 and w in _EN_UNITS:
+                small, prev = small + value, w  # "twenty five"
+                continue
+            if unit is not None:
+                return None
+            if not (prev == "एक" and value >= 3):  # "एक पाँच सौ", "एक 20000": about 500, about 20,000
+                waiting.append(small + half)
+            half = 0.0
+        small, prev = value, w
+    found += waiting
+    if small is not None:
+        if unit is not None and small >= unit:
+            found.append(total)
+            total = 0.0
+        total += small + half
+    if small is not None or unit is not None:
+        found.append(total)
+    return found or None
+
+
+def spoken_numbers(words: list[str]) -> list[int] | None:
+    """spoken_values as whole numbers (before rounding, the "ढाई" of "ढाई से तीन लाख" is still 2.5)."""
+    found = spoken_values(words)
+    return [int(round(n)) for n in found] if found else None
+
+
+def parse_spoken_number(words: list[str]) -> int | None:
+    """The one whole number the words say (see spoken_numbers), or None when they are none or a range."""
+    found = spoken_numbers(words)
+    return found[0] if found and len(found) == 1 else None
+
+
+# One number as said ("2,000", "2k", "साढ़े सात सौ"), for patterns in other modules: whole words only (the "k" of "pack",
+# the "दो" of "दोनों" and the "2" of "2nd" are no numbers; "।" ends a word)
+_NUMBER_WORDS = sorted({*_WORD_VALUE, *_MULTIPLIER, *_FRACTION, *_PLUS_HALF, *_PLUS_QUARTER, *_MINUS_QUARTER},
+                       key=len, reverse=True)
+_ONE_WORD = (r"(?:\d+(?:,\d+)*(?:\.\d+)?k?(?![A-Za-z0-9])|(?:" + "|".join(map(re.escape, _NUMBER_WORDS))
+             + r")(?![\wऀ-ॣ०-ॿ]))")
+SPOKEN_NUMBER = rf"(?:{_ONE_WORD}(?:[\s-]+(?:and\s+|a\s+)?{_ONE_WORD})*)"
 
 
 def speak_numbers_hindi(text: str) -> str:

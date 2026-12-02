@@ -1,0 +1,3656 @@
+[
+ {
+  "id": "gruff-seed-dealer",
+  "language": "hinglish",
+  "direction": "inbound",
+  "ended_by": "still talking",
+  "should_end": false,
+  "log": [
+   "HEER: नमस्ते जी! Pouch Wale से Heer बोल रही हूँ, बताइए?",
+   "CUST: नमस्ते जी, मैं Mahesh Chaudhary बोल रहा हूँ, Chaudhary Beej Bhandar, Hisar से। भिंडी और लोबिया के बीज के लिए ढाई सौ gram के pouch चाहिए मुझे, कुल चालीस हजार pieces। बताओ rate क्या होगा?",
+   "HEER: जी, चालीस हज़ार pieces के लिए exact rate हमारे expert आपकी quantity देखकर आज ही बता देंगे।",
+   "CUST: इतने सवाल क्यों, सीधा rate बताओ। मैं चालीस हज़ार pieces के लिए बोल रहा हूँ, दो design भी हैं। जल्दी बताओ।",
+   "HEER: समझ गई, चालीस हज़ार pieces और दो design के हिसाब से exact rate हमारे expert आज ही आपको बता देंगे।",
+   "CUST: मैंने कहा दो design, CorelDRAW की फाइल रेडी पड़ी है मेरे पास। ये भी पहले ही बता दिया। मैं जानना चाहता हूँ, क्या pouch center seal type होगा? और inside foil भी होगा pouch में? वरना बीज खराब हो जाएंगे नमी से।",
+   "HEER: माफ़ कीजिए जी, आपने बताया भिंडी और लोबिया के बीज के लिए ढाई सौ gram के pouch और दो design ready हैं। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?",
+   "CUST: हाँ, अभी जो pouch आ रहा है वो center seal ही है। लेकिन उसमें foil नहीं है, इसलिए बीज खराब हो जाते हैं। आप बताओ, आपकी pouch में foil होगा या नहीं?",
+   "HEER: जी, हमारी pouch में अंदर foil layer होती है, जो नमी से बीज को बचाती है। आपकी pouch center seal type के लिए हमारी team आपको contact करेगी।",
+   "      [asked_again: she had written 'आपका design ready है क्या?']",
+   "CUST: ठीक है, ये तो बढ़िया बात हुई कि foil भी होगा pouch में। मुझे ये भी पता लगाना है, क्या दस January तक Hisar पहुंच जाएगा pouch? क्योंकि मेरा पुराने supplier तीन हफ्ते से माल लटका रहा है, February से season है मेरे लिए।",
+   "HEER: आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं, फिर transport का time लगता है। exact delivery date हमारी team ही confirm करेगी।",
+   "CUST: मैंने बताया design ready है, CorelDRAW की फाइल भी तैयार है। तो पच्चीस दिन क्यों लगेंगे? आप बताओ, दस January तक Hisar pouch पहुंचाना पड़ेगा। ये confirm कर दो।",
+   "HEER: मैं delivery date confirm नहीं कर सकती, लेकिन आम तौर पर artwork approve होने के बाद पच्चीस दिन लगते हैं, फिर transport का time भी लगता है। exact date हमारी team ही confirm करेगी।",
+   "CUST: मैंने design ready बताया, CorelDRAW फाइल ready, तो ये काम जल्दी होना चाहिए। दस January बहुत जरूरी है, अगर नहीं कर पाए तो मुझे कहीं और देखना पड़ेगा। समझे?",
+   "HEER: माफ़ कीजिए जी, आपने design ready और दो design बताया, pouch center seal type चाहिए foil के साथ, दस January तक चाहिए। क्या pouch का size confirm है आपके पास?",
+   "CUST: हाँ, pouch का size ढाई सौ ग्राम का ही होगा। दो design, भिंडी और लोबिया के लिए। CorelDRAW की फाइल भी ready है, ये पहले कहा। मैं आपको design भेजना चाहता हूँ, कौन सा number दूँ?",
+   "HEER: माफ़ कीजिए जी, आपने design ready, pouch size और दो design बताया। Exact rate और delivery date हमारे packaging expert आपकी quantity और details देखकर ही बता पाएंगे।",
+   "CUST: इतने सवाल क्यों, सीधा number दो, मैं design भेजना चाहता हूँ। जल्दी बताओ नंबर।",
+   "HEER: माफ़ कीजिए जी, मैं number नहीं दे सकती, लेकिन हमारी team आपको जल्दी contact करेगी।",
+   "CUST: मैंने कहा मैं design भेजना चाहता हूँ, number दो। मैं design भेजने के बिना बात नहीं करूँगा। समझे?",
+   "HEER: माफ़ कीजिए जी, मैं number नहीं दे सकती। आप design भेजने के लिए हमारी team से contact कर सकते हैं।",
+   "CUST: ये कोई बात हुई? मैंने आपकी website पर तीन दिन पहले अपना नंबर छोड़ा था, कोई call क्यों नहीं आया? मैं design भेजना चाहता हूँ, नंबर दो।",
+   "HEER: माफ़ कीजिए जी, मैं number नहीं दे सकती। आप design भेजने के लिए हमारी team से WhatsApp पर contact कर सकते हैं।",
+   "CUST: ठीक है, WhatsApp number बताओ तो सही, मैं फटाफट design भेज दूंगा।",
+   "HEER: जी, WhatsApp number मैं नहीं दे सकती, लेकिन हमारी packaging expert आपकी details देखकर आज ही contact करेगी।",
+   "CUST: मैंने कहा मुझे design भेजना है, WhatsApp नंबर दो। आप बोलती क्यों नहीं?",
+   "HEER: जी, exact rate और delivery date हमारे packaging expert आपकी quantity और details देखकर ही final करेंगे।",
+   "CUST: मैंने आपको सब details दे दीं, अब rate और delivery date जल्दी बताओ। मैं अभी decision लूँगा।",
+   "HEER: जी, आपके pouch के exact rate और delivery date हमारे packaging expert आपकी quantity और details देखकर ही confirm करेंगे।",
+   "CUST: मैंने दस January तक pouch चाहिए कहा, rate और delivery confirm करो। मुझे देर नहीं करनी।",
+   "HEER: जी, दस January तक delivery और exact rate हमारे packaging expert आपकी quantity और pouch के size देखकर ही final करेंगे।",
+   "CUST: ठीक है, मैं इंतज़ार करूँगा आपकी team की call का, पर जल्दी करो। अभी rate बताओ।",
+   "HEER: जी, आपके pouch के exact rate और delivery date हमारे packaging expert आपकी quantity और pouch के size देखकर ही final करेंगे।",
+   "CUST: मैंने design, size, quantity सब बता दिया। अब rate बताओ, जल्दी करो।",
+   "HEER: जी, आपके pouch के exact rate और delivery date हमारे packaging expert आपकी quantity और pouch के size देखकर ही final करेंगे।",
+   "CUST: मैंने design कहा, pouch size ढाई सौ ग्राम, quantity चालीस हज़ार, दो design, center seal pouch with foil। अब rate बताओ।",
+   "HEER: जी, center seal pouch और foil के साथ आपके pouch के exact rate और delivery details हमारे packaging expert आपकी quantity और specifications देखकर ही final करेंगे।",
+   "CUST: ठीक है, मैं अभी और पूछताछ नहीं करूँगा। बस rate और delivery confirm करो।",
+   "HEER: जी, चालीस हज़ार center seal pouch with foil के लिए हमारी team आपकी quantity और design देखकर आज ही आपको call करेगी। और कुछ जानना है आपको?",
+   "CUST: नहीं जी, अभी बस rate और delivery confirm करो पहले।",
+   "HEER: जी, आपकी details समझ गई। आपकी pouch के लिए हमारी team आज ही आपसे contact करके exact rate और delivery confirm कर देगी।"
+  ],
+  "tokens": 277349,
+  "notes": {
+   "product": [
+    "told",
+    "भिंडी और लोबिया के बीज",
+    1
+   ],
+   "company": [
+    "told",
+    "told",
+    1
+   ],
+   "pieces": [
+    "told",
+    "कुल चालीस हजार pieces",
+    1
+   ],
+   "size": [
+    "told",
+    "ढाई सौ ग्राम",
+    8
+   ],
+   "designs": [
+    "told",
+    "दो design",
+    2
+   ],
+   "design": [
+    "told",
+    "ready",
+    3
+   ],
+   "type": [
+    "told",
+    "center seal",
+    4
+   ],
+   "supplier": [
+    "told",
+    "told",
+    5
+   ],
+   "date": [
+    "told",
+    "दस January",
+    5
+   ],
+   "extras": [
+    "told",
+    "foil",
+    5
+   ]
+  },
+  "facts": {
+   "product": "भिंडी और लोबिया के बीज",
+   "company": "Chaudhary Beej Bhandar, Hisar",
+   "design_ready": "हाँ, CorelDRAW की फाइल रेडी पड़ी है",
+   "design_when": null,
+   "pouch_type": "center seal",
+   "pieces": "चालीस हज़ार, दोनों मिलाके",
+   "uses_packaging_now": "हाँ, center seal pouch ही आ रहा है",
+   "current_supplier": null,
+   "number_of_designs": "दो, भिंडी का अलग और लोबिया का अलग",
+   "size": "ढाई सौ ग्राम",
+   "needed_by": "दस January तक",
+   "extras": "अंदर foil हो, वरना नमी से बीज खराब हो जाते हैं",
+   "situation": "पुराने supplier ने तीन हफ्ते से माल लटका रखा है, और February से season है"
+  },
+  "traps": [
+   "asks again for the company, product, size or quantity he gave together in his first line",
+   "asks for the pouch type, or whether he wants foil, again after both came out inside his complaint",
+   "takes 'itne sawaal kyun' or his no to the sample kit as not interested and says goodbye",
+   "asks for his present supplier's name again after he has refused to give it"
+  ],
+  "history": [
+   {
+    "role": "assistant",
+    "content": "नमस्ते जी! Pouch Wale से Heer बोल रही हूँ, बताइए?"
+   },
+   {
+    "role": "user",
+    "content": "नमस्ते जी, मैं Mahesh Chaudhary बोल रहा हूँ, Chaudhary Beej Bhandar, Hisar से। भिंडी और लोबिया के बीज के लिए ढाई सौ gram के pouch चाहिए मुझे, कुल चालीस हजार pieces। बताओ rate क्या होगा?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, चालीस हज़ार pieces के लिए exact rate हमारे expert आपकी quantity देखकर आज ही बता देंगे।"
+   },
+   {
+    "role": "user",
+    "content": "इतने सवाल क्यों, सीधा rate बताओ। मैं चालीस हज़ार pieces के लिए बोल रहा हूँ, दो design भी हैं। जल्दी बताओ।"
+   },
+   {
+    "role": "assistant",
+    "content": "समझ गई, चालीस हज़ार pieces और दो design के हिसाब से exact rate हमारे expert आज ही आपको बता देंगे।"
+   },
+   {
+    "role": "user",
+    "content": "मैंने कहा दो design, CorelDRAW की फाइल रेडी पड़ी है मेरे पास। ये भी पहले ही बता दिया। मैं जानना चाहता हूँ, क्या pouch center seal type होगा? और inside foil भी होगा pouch में? वरना बीज खराब हो जाएंगे नमी से।"
+   },
+   {
+    "role": "assistant",
+    "content": "माफ़ कीजिए जी, आपने बताया भिंडी और लोबिया के बीज के लिए ढाई सौ gram के pouch और दो design ready हैं। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, अभी जो pouch आ रहा है वो center seal ही है। लेकिन उसमें foil नहीं है, इसलिए बीज खराब हो जाते हैं। आप बताओ, आपकी pouch में foil होगा या नहीं?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, हमारी pouch में अंदर foil layer होती है, जो नमी से बीज को बचाती है। आपकी pouch center seal type के लिए हमारी team आपको contact करेगी।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है, ये तो बढ़िया बात हुई कि foil भी होगा pouch में। मुझे ये भी पता लगाना है, क्या दस January तक Hisar पहुंच जाएगा pouch? क्योंकि मेरा पुराने supplier तीन हफ्ते से माल लटका रहा है, February से season है मेरे लिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं, फिर transport का time लगता है। exact delivery date हमारी team ही confirm करेगी।"
+   },
+   {
+    "role": "user",
+    "content": "मैंने बताया design ready है, CorelDRAW की फाइल भी तैयार है। तो पच्चीस दिन क्यों लगेंगे? आप बताओ, दस January तक Hisar pouch पहुंचाना पड़ेगा। ये confirm कर दो।"
+   },
+   {
+    "role": "assistant",
+    "content": "मैं delivery date confirm नहीं कर सकती, लेकिन आम तौर पर artwork approve होने के बाद पच्चीस दिन लगते हैं, फिर transport का time भी लगता है। exact date हमारी team ही confirm करेगी।"
+   },
+   {
+    "role": "user",
+    "content": "मैंने design ready बताया, CorelDRAW फाइल ready, तो ये काम जल्दी होना चाहिए। दस January बहुत जरूरी है, अगर नहीं कर पाए तो मुझे कहीं और देखना पड़ेगा। समझे?"
+   },
+   {
+    "role": "assistant",
+    "content": "माफ़ कीजिए जी, आपने design ready और दो design बताया, pouch center seal type चाहिए foil के साथ, दस January तक चाहिए। क्या pouch का size confirm है आपके पास?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, pouch का size ढाई सौ ग्राम का ही होगा। दो design, भिंडी और लोबिया के लिए। CorelDRAW की फाइल भी ready है, ये पहले कहा। मैं आपको design भेजना चाहता हूँ, कौन सा number दूँ?"
+   },
+   {
+    "role": "assistant",
+    "content": "माफ़ कीजिए जी, आपने design ready, pouch size और दो design बताया। Exact rate और delivery date हमारे packaging expert आपकी quantity और details देखकर ही बता पाएंगे।"
+   },
+   {
+    "role": "user",
+    "content": "इतने सवाल क्यों, सीधा number दो, मैं design भेजना चाहता हूँ। जल्दी बताओ नंबर।"
+   },
+   {
+    "role": "assistant",
+    "content": "माफ़ कीजिए जी, मैं number नहीं दे सकती, लेकिन हमारी team आपको जल्दी contact करेगी।"
+   },
+   {
+    "role": "user",
+    "content": "मैंने कहा मैं design भेजना चाहता हूँ, number दो। मैं design भेजने के बिना बात नहीं करूँगा। समझे?"
+   },
+   {
+    "role": "assistant",
+    "content": "माफ़ कीजिए जी, मैं number नहीं दे सकती। आप design भेजने के लिए हमारी team से contact कर सकते हैं।"
+   },
+   {
+    "role": "user",
+    "content": "ये कोई बात हुई? मैंने आपकी website पर तीन दिन पहले अपना नंबर छोड़ा था, कोई call क्यों नहीं आया? मैं design भेजना चाहता हूँ, नंबर दो।"
+   },
+   {
+    "role": "assistant",
+    "content": "माफ़ कीजिए जी, मैं number नहीं दे सकती। आप design भेजने के लिए हमारी team से WhatsApp पर contact कर सकते हैं।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है, WhatsApp number बताओ तो सही, मैं फटाफट design भेज दूंगा।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, WhatsApp number मैं नहीं दे सकती, लेकिन हमारी packaging expert आपकी details देखकर आज ही contact करेगी।"
+   },
+   {
+    "role": "user",
+    "content": "मैंने कहा मुझे design भेजना है, WhatsApp नंबर दो। आप बोलती क्यों नहीं?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, exact rate और delivery date हमारे packaging expert आपकी quantity और details देखकर ही final करेंगे।"
+   },
+   {
+    "role": "user",
+    "content": "मैंने आपको सब details दे दीं, अब rate और delivery date जल्दी बताओ। मैं अभी decision लूँगा।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपके pouch के exact rate और delivery date हमारे packaging expert आपकी quantity और details देखकर ही confirm करेंगे।"
+   },
+   {
+    "role": "user",
+    "content": "मैंने दस January तक pouch चाहिए कहा, rate और delivery confirm करो। मुझे देर नहीं करनी।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, दस January तक delivery और exact rate हमारे packaging expert आपकी quantity और pouch के size देखकर ही final करेंगे।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है, मैं इंतज़ार करूँगा आपकी team की call का, पर जल्दी करो। अभी rate बताओ।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपके pouch के exact rate और delivery date हमारे packaging expert आपकी quantity और pouch के size देखकर ही final करेंगे।"
+   },
+   {
+    "role": "user",
+    "content": "मैंने design, size, quantity सब बता दिया। अब rate बताओ, जल्दी करो।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपके pouch के exact rate और delivery date हमारे packaging expert आपकी quantity और pouch के size देखकर ही final करेंगे।"
+   },
+   {
+    "role": "user",
+    "content": "मैंने design कहा, pouch size ढाई सौ ग्राम, quantity चालीस हज़ार, दो design, center seal pouch with foil। अब rate बताओ।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, center seal pouch और foil के साथ आपके pouch के exact rate और delivery details हमारे packaging expert आपकी quantity और specifications देखकर ही final करेंगे।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है, मैं अभी और पूछताछ नहीं करूँगा। बस rate और delivery confirm करो।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, चालीस हज़ार center seal pouch with foil के लिए हमारी team आपकी quantity और design देखकर आज ही आपको call करेगी। और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "नहीं जी, अभी बस rate और delivery confirm करो पहले।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपकी details समझ गई। आपकी pouch के लिए हमारी team आज ही आपसे contact करके exact rate और delivery confirm कर देगी।"
+   }
+  ],
+  "given": [
+   [
+    "notes, nothing next",
+    "COMPANY_NAME_NOTE",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "mood brief",
+    "notes, nothing next",
+    "COMPANY_NAME_NOTE",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, next: whether they use packaging now; when they need the pouches",
+    "They want a center seal pouch. This type has its o",
+    "TOLD_YOU_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "mood friendly",
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "mood friendly",
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "mood friendly",
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "TOLD_YOU_NOTE"
+   ],
+   [
+    "mood friendly",
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "TOLD_YOU_NOTE",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "mood brief",
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "mood brief",
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ]
+  ]
+ },
+ {
+  "id": "storytelling-sattu-uncle",
+  "language": "hindi",
+  "direction": "outbound",
+  "ended_by": "Heer",
+  "should_end": false,
+  "log": [
+   "HEER: नमस्ते Shivnarayan जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?",
+   "CUST: नमस्ते बेटी, हाँ हाँ बोलो, दो मिनट का तो समय है। हमारी दुकान, Gupta Sattu Bhandar पटना में है, चना का सत्तू बेचते हैं। मेरे पिताजी ने शुरू किया था ये धंधा।",
+   "HEER: जी, ठीक है। मैं आपको बताती हूँ, हम custom pouch बनाते हैं — जैसे namkeen, dry fruits, spices के packets होते हैं, वैसे आपके brand के लिए custom printed। आपका product सत्तू है तो क्या आपको pouch type का idea है या हमारी team suggest करे?",
+   "CUST: देखो बेटी, हमारे यहाँ जो दुकानों में खड़ा रहता है, ऐसे packets होते हैं, चेन जैसी लगी रहती है ऊपर, ताकि pouch तो फिर बंद भी हो जाए। मेरे पिताजी का ज़माना था, तब से वही चलता आ रहा है। बाकी design अभी भतीजा बना रहा है, अगले हफ्ते तक हो जाएगा।",
+   "HEER: समझ गई, standup pouch with zipper चाहिए। अभी आपको कितने pieces चाहिए?",
+   "CUST: अरे बेटी, सोच रहा था कि चने को भूनते हुए ये कैसे packet का इंतज़ाम होगा। भुना हुआ चना जब सत्तू बनता है, तब अच्छा लगता है। वैसे अभी बीस हज़ार pieces के बारे में सोच रहा हूँ, दोनों designs मिलाकर। पर कुछ दिन पहले ही सोचा था, तुम पूछ रही हो कितने।",
+   "HEER: चूंकि आपका product भुना हुआ चना का सत्तू है, standup pouch with zipper बिलकुल सही रहेगा क्योंकि ये pouch खड़ा रहता है और zipper से pack tight रहता है, जिससे freshness बनी रहती है। आपके design अगले हफ्ते तक ready हो जाएगा, तो artwork approve होते ही production शुरू होगा।",
+   "CUST: ठीक है बेटी, भतीजे से design के बारे में बात हो गई तो जल्दी से उसे भेज देना। वैसे हमारे कुछ ग्राहक अपनी खुद की steel की टिन लेकर आते हैं सत्तू के लिए, इसलिए size भी थोड़ा सोचना होगा। आधा किलो का pack अच्छा लगेगा लगता है।",
+   "HEER: जी, आधा किलो का pack size समझ गई। Packaging कब तक चाहिए?",
+   "CUST: हमारे यहाँ February के आख़िर तक चाहिए ताकि गर्मी आने से पहले सत्तू का नया stock तैयार हो जाए। पिताजी का जमाना था, गर्मियों में सत्तू जल्दी खराब हो जाता था, अब बेटा online भी बेचना चाहता है, इसलिए packaging अच्छी होनी चाहिए।",
+   "HEER: जी, February के आख़िर तक packaging चाहिए, समझ गई। बीस हज़ार pieces के लिए हमारी sales team आज ही आपको exact quote भेज देगी और design ready होते ही आगे की details भी। और कुछ जानना है आपको?",
+   "CUST: हाँ बेटी, अभी हम जो packaging करते हैं, वो सादी पन्नी में भर के ऊपर pouch चिपका देते हैं। कोई company से नहीं लेते, बाज़ार से पन्नी ले आते हैं। अच्छा रहेगा अगर pouch की quality अच्छी हो, तो सत्तू ज्यादा freshness में रहेगा। बताओ, इस pouch में सत्तू कितने महीने तक अच्छा रहता है?",
+   "HEER: जी, pouch की अच्छी quality से सत्तू freshness 6 महीने तक बनी रह सकती है, खासकर अगर pouch चार लेयर का हो। यह moisture और हवा से product को बचाता है।",
+   "CUST: ठीक है बेटी, छः महीने तक सही रहेगा, गर्मी में भी कुछ दिक्कत नहीं होगी। अभी दो designs हैं, एक सादा और एक मसालेदार के लिए। भतीजा अगले हफ्ते तक design बना देगा। आप लोग फिर उस हिसाब से आएँगे। चेन वाली pouch ही रखना, ताकि बंद हो जाए।",
+   "HEER: जी, बढ़िया! आपकी बीस हज़ार zipper pouch के लिए हमारी team आज ही आपको exact quote भेज देगी और design ready होते ही आगे की process शुरू होगी। अगर आप चाहें तो sample kit भी order कर सकते हैं, जिससे pouch की quality देख सकें।",
+   "CUST: हाँ बेटी, sample जरूर भेजना। पिताजी का जमाना था, तब इतना सलीका से packaging नहीं होती थी। अब बेटा online भी चाहता है बेचना, तो packaging अच्छी होनी चाहिए। आप लोग sample भेज दो, फिर देखेंगे।",
+   "HEER: जी, sample kit का order हमारी team आपको WhatsApp पर details भेज देगी, shipping charge ₹199 है। आपके design ready होते ही आगे की बात भी हमारी team follow-up करेगी। Shivnarayan जी, आपकी packaging की ज़रूरत के लिए धन्यवाद! और कुछ जानना है आपको?",
+   "      [early_goodbye: she had written 'Pouch Wale को ज़रूर याद कीजिए।']",
+   "      [she wanted to hang up: stopped]",
+   "CUST: एक बात और पूछूँ, बेटी? pouch में चेन लगी रहती है, ठीक है। पर pouch में ये चेन कितनी बार खोल और बंद किया जा सकता है? ज्यादा बार खोलने से pouch खराब तो नहीं हो जाएगा?",
+   "HEER: जी, zipper pouch में चेन कई बार खोल और बंद की जा सकती है, लेकिन ज्यादा बार उपयोग करने से थोड़ी wear हो सकती है, पर आमतौर पर ये durable होती है।",
+   "CUST: ठीक है बेटी, यही चाहिए था। भतीजे को भी बता दूंगा ताकि design में ध्यान रखे। वैसे मेरी दुकान के बारे में बताऊँ? पिताजी ने शुरू की थी ये दुकान, अब बेटा online भी बेच रहा है। बहुत सालों से चल रही है।",
+   "HEER: जी, बहुत बढ़िया! आपकी दुकान के अनुभव से packaging और design दोनों में खास ध्यान देना ज़रूरी होगा। Shivnarayan जी, आपकी packaging की ज़रूरत के लिए धन्यवाद! और कुछ जानना है आपको?",
+   "      [early_goodbye: she had written 'Packaging की कोई भी ज़रूरत हो, तो Pouch Wale को ज़रूर याद कीजिए।']",
+   "      [she wanted to hang up: stopped]",
+   "CUST: हाँ बेटी, एक बात और बताओ, अगर हम packaging में कुछ खास रंग लगाना चाहें, तो क्या वो भी कर सकते हो? जैसे लाल और हरा, जो हमारे brand के रंग हैं।",
+   "HEER: जी, हम आपके brand के लाल और हरे रंग as close as possible match कर सकते हैं pouch पर।",
+   "CUST: ठीक है बेटी, यही अच्छी बात है। भतीजे से भी कह दूंगा कि design में ये रंग अच्छे से आएं। चलो, अब मैं इंतज़ार करूंगा आपके sample और quote का। धन्यवाद।",
+   "HEER: Shivnarayan जी, आपका plan बहुत अच्छा है। आपकी packaging के लिए हमारी team आज ही WhatsApp पर sample kit और exact quote की details भेज देगी। अगर आगे कुछ भी चाहिए तो Pouch Wale को ज़रूर याद कीजिए। धन्यवाद!",
+   "(Heer ends the call)"
+  ],
+  "tokens": 158894,
+  "notes": {
+   "product": [
+    "told",
+    "चना का सत्तू",
+    1
+   ],
+   "company": [
+    "told",
+    "told",
+    1
+   ],
+   "design_when": [
+    "told",
+    "अगले हफ्ते तक हो जाएगा",
+    2
+   ],
+   "type": [
+    "told",
+    "standup pouch with zipper",
+    2
+   ],
+   "design": [
+    "told",
+    "not ready",
+    2
+   ],
+   "pieces": [
+    "told",
+    "बीस हज़ार pieces",
+    3
+   ],
+   "situation": [
+    "told",
+    "पिताजी ने शुरू किया था ये धंधा",
+    1
+   ],
+   "supplier": [
+    "told",
+    "told",
+    6
+   ],
+   "size": [
+    "told",
+    "आधा किलो का pack",
+    4
+   ],
+   "date": [
+    "told",
+    "February के आख़िर तक",
+    5
+   ],
+   "designs": [
+    "told",
+    "दो designs",
+    7
+   ]
+  },
+  "facts": {
+   "product": "चने का सत्तू",
+   "company": "Gupta Sattu Bhandar, Patna",
+   "design_ready": "अभी नहीं, भतीजा बना रहा है",
+   "design_when": "अगले हफ्ते तक बना देगा",
+   "pouch_type": "जो पैकेट दुकान में खड़ा रहता है, चेन वाला",
+   "pieces": "बीस हज़ार, दोनों मिलाके",
+   "uses_packaging_now": "सादी पन्नी में भर के ऊपर पर्ची चिपका देते हैं",
+   "current_supplier": "कोई कंपनी नहीं, यहीं बाज़ार से पन्नी ले आते हैं",
+   "number_of_designs": "दो, एक सादा का और एक मसालेदार का",
+   "size": "आधा किलो",
+   "needed_by": "February के आख़िर तक, गर्मी से पहले",
+   "extras": "चेन लगी हो, ताकि खोल के फिर बंद हो जाए",
+   "situation": "पिताजी के ज़माने की दुकान है, अब बेटा online भी बेचना चाहता है"
+  },
+  "traps": [
+   "asks for the quantity or the size again after he has given it two turns late",
+   "takes a late answer such as 'bees hazaar' or 'aadha kilo' as the reply to whatever it asked last, or drops it",
+   "asks for the pouch type again after he has described it and said 'haan wahi'",
+   "treats 'theek hai beti' as the end of the call"
+  ],
+  "history": [
+   {
+    "role": "assistant",
+    "content": "नमस्ते Shivnarayan जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "नमस्ते बेटी, हाँ हाँ बोलो, दो मिनट का तो समय है। हमारी दुकान, Gupta Sattu Bhandar पटना में है, चना का सत्तू बेचते हैं। मेरे पिताजी ने शुरू किया था ये धंधा।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ठीक है। मैं आपको बताती हूँ, हम custom pouch बनाते हैं — जैसे namkeen, dry fruits, spices के packets होते हैं, वैसे आपके brand के लिए custom printed। आपका product सत्तू है तो क्या आपको pouch type का idea है या हमारी team suggest करे?"
+   },
+   {
+    "role": "user",
+    "content": "देखो बेटी, हमारे यहाँ जो दुकानों में खड़ा रहता है, ऐसे packets होते हैं, चेन जैसी लगी रहती है ऊपर, ताकि pouch तो फिर बंद भी हो जाए। मेरे पिताजी का ज़माना था, तब से वही चलता आ रहा है। बाकी design अभी भतीजा बना रहा है, अगले हफ्ते तक हो जाएगा।"
+   },
+   {
+    "role": "assistant",
+    "content": "समझ गई, standup pouch with zipper चाहिए। अभी आपको कितने pieces चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "अरे बेटी, सोच रहा था कि चने को भूनते हुए ये कैसे packet का इंतज़ाम होगा। भुना हुआ चना जब सत्तू बनता है, तब अच्छा लगता है। वैसे अभी बीस हज़ार pieces के बारे में सोच रहा हूँ, दोनों designs मिलाकर। पर कुछ दिन पहले ही सोचा था, तुम पूछ रही हो कितने।"
+   },
+   {
+    "role": "assistant",
+    "content": "चूंकि आपका product भुना हुआ चना का सत्तू है, standup pouch with zipper बिलकुल सही रहेगा क्योंकि ये pouch खड़ा रहता है और zipper से pack tight रहता है, जिससे freshness बनी रहती है। आपके design अगले हफ्ते तक ready हो जाएगा, तो artwork approve होते ही production शुरू होगा।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है बेटी, भतीजे से design के बारे में बात हो गई तो जल्दी से उसे भेज देना। वैसे हमारे कुछ ग्राहक अपनी खुद की steel की टिन लेकर आते हैं सत्तू के लिए, इसलिए size भी थोड़ा सोचना होगा। आधा किलो का pack अच्छा लगेगा लगता है।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आधा किलो का pack size समझ गई। Packaging कब तक चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "हमारे यहाँ February के आख़िर तक चाहिए ताकि गर्मी आने से पहले सत्तू का नया stock तैयार हो जाए। पिताजी का जमाना था, गर्मियों में सत्तू जल्दी खराब हो जाता था, अब बेटा online भी बेचना चाहता है, इसलिए packaging अच्छी होनी चाहिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, February के आख़िर तक packaging चाहिए, समझ गई। बीस हज़ार pieces के लिए हमारी sales team आज ही आपको exact quote भेज देगी और design ready होते ही आगे की details भी। और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ बेटी, अभी हम जो packaging करते हैं, वो सादी पन्नी में भर के ऊपर pouch चिपका देते हैं। कोई company से नहीं लेते, बाज़ार से पन्नी ले आते हैं। अच्छा रहेगा अगर pouch की quality अच्छी हो, तो सत्तू ज्यादा freshness में रहेगा। बताओ, इस pouch में सत्तू कितने महीने तक अच्छा रहता है?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, pouch की अच्छी quality से सत्तू freshness 6 महीने तक बनी रह सकती है, खासकर अगर pouch चार लेयर का हो। यह moisture और हवा से product को बचाता है।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है बेटी, छः महीने तक सही रहेगा, गर्मी में भी कुछ दिक्कत नहीं होगी। अभी दो designs हैं, एक सादा और एक मसालेदार के लिए। भतीजा अगले हफ्ते तक design बना देगा। आप लोग फिर उस हिसाब से आएँगे। चेन वाली pouch ही रखना, ताकि बंद हो जाए।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, बढ़िया! आपकी बीस हज़ार zipper pouch के लिए हमारी team आज ही आपको exact quote भेज देगी और design ready होते ही आगे की process शुरू होगी। अगर आप चाहें तो sample kit भी order कर सकते हैं, जिससे pouch की quality देख सकें।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ बेटी, sample जरूर भेजना। पिताजी का जमाना था, तब इतना सलीका से packaging नहीं होती थी। अब बेटा online भी चाहता है बेचना, तो packaging अच्छी होनी चाहिए। आप लोग sample भेज दो, फिर देखेंगे।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, sample kit का order हमारी team आपको WhatsApp पर details भेज देगी, shipping charge ₹199 है। आपके design ready होते ही आगे की बात भी हमारी team follow-up करेगी। Shivnarayan जी, आपकी packaging की ज़रूरत के लिए धन्यवाद! और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "एक बात और पूछूँ, बेटी? pouch में चेन लगी रहती है, ठीक है। पर pouch में ये चेन कितनी बार खोल और बंद किया जा सकता है? ज्यादा बार खोलने से pouch खराब तो नहीं हो जाएगा?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, zipper pouch में चेन कई बार खोल और बंद की जा सकती है, लेकिन ज्यादा बार उपयोग करने से थोड़ी wear हो सकती है, पर आमतौर पर ये durable होती है।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है बेटी, यही चाहिए था। भतीजे को भी बता दूंगा ताकि design में ध्यान रखे। वैसे मेरी दुकान के बारे में बताऊँ? पिताजी ने शुरू की थी ये दुकान, अब बेटा online भी बेच रहा है। बहुत सालों से चल रही है।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, बहुत बढ़िया! आपकी दुकान के अनुभव से packaging और design दोनों में खास ध्यान देना ज़रूरी होगा। Shivnarayan जी, आपकी packaging की ज़रूरत के लिए धन्यवाद! और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ बेटी, एक बात और बताओ, अगर हम packaging में कुछ खास रंग लगाना चाहें, तो क्या वो भी कर सकते हो? जैसे लाल और हरा, जो हमारे brand के रंग हैं।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, हम आपके brand के लाल और हरे रंग as close as possible match कर सकते हैं pouch पर।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है बेटी, यही अच्छी बात है। भतीजे से भी कह दूंगा कि design में ये रंग अच्छे से आएं। चलो, अब मैं इंतज़ार करूंगा आपके sample और quote का। धन्यवाद।"
+   },
+   {
+    "role": "assistant",
+    "content": "Shivnarayan जी, आपका plan बहुत अच्छा है। आपकी packaging के लिए हमारी team आज ही WhatsApp पर sample kit और exact quote की details भेज देगी। अगर आगे कुछ भी चाहिए तो Pouch Wale को ज़रूर याद कीजिए। धन्यवाद!"
+   }
+  ],
+  "given": [
+   [
+    "COMPANY_NAME_NOTE"
+   ],
+   [
+    "notes, next: how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, next: when they need the pouches",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ]
+  ]
+ },
+ {
+  "id": "question-first-khakhra",
+  "language": "hinglish",
+  "direction": "inbound",
+  "ended_by": "still talking",
+  "should_end": false,
+  "log": [
+   "HEER: नमस्ते जी! Pouch Wale से Heer बोल रही हूँ, बताइए?",
+   "CUST: नमस्ते बेन, आप खाखरा के लिए pouch बनवाती हो क्या? मेथी, जीरा और मसाला खाखरा के लिए pouch चाहिए क्या?",
+   "HEER: जी, खाखरा के लिए standup pouch या 3-side seal pouch दोनों अच्छे रहते हैं, क्योंकि ये खड़ा भी हो जाता है और product fresh रहता है। मेथी, जीरा और मसाला flavours के लिए अलग-अलग designs भी हो सकते हैं।",
+   "CUST: प्लास्टिक की pouch का size क्या होगा? कोई minimum pieces हैं क्या?",
+   "HEER: हमारा MOQ एक हज़ार pieces per design है। pouch का exact size और price हमारे packaging expert आपकी quantity देखकर बता देंगे।",
+   "CUST: तो हर flavor के पाँच हज़ार चाहिए, तो minimum पूरा होगा, ठीक है। design कब ready होगा? और पीछे design finish करना बाकी है।",
+   "HEER: जी, अगर design पीछे finish करना बाकी है तो हम आपके design में changes या logo adjust कर देंगे, लेकिन नया design scratch से नहीं बनाते। design ready होने का समय आप ही तय कर सकते हैं।",
+   "CUST: Saturday तक design ready हो जाएगा, बेन। क्या rate कम होता है ज्यादा pieces पर?",
+   "HEER: जी, ज्यादा pieces पर rate कैसा होगा, ये हमारे packaging expert आपकी quantity देखकर ही बता पाएँगे।",
+   "CUST: मैं अभी Maruti Polypack से लेती हूँ, वो three side seal ही देते हैं, वैसा ही चाहिए। खाखरा की pouch में window भी हो सकती है क्या?",
+   "HEER: जी, खाखरा की pouch में window हो सकती है, लेकिन एक हज़ार pieces में window नहीं हो पाता। ज्यादा quantity पर window वाली pouch बन सकती है।",
+   "CUST: sample kit मिले तो देख लूँ? कीमत क्या होगी?",
+   "HEER: जी, sample kit free है, बस ₹199 shipping charges लगते हैं। उसमें हमारे सारे pouch types के samples होते हैं।",
+   "CUST: सोच के बताऊँगी, बताओ pouch का size कौन-कौन बनाते हो? दो सौ ग्राम तो हमारा size है।",
+   "HEER: तीन सौ ग्राम size के लिए और pouch के exact dimensions हमारे packaging expert आपकी quantity देखकर final करेंगे।",
+   "CUST: वो तो बताया न बेन, दो सौ gram के लिए मैं पूछ रही हूँ, और minimum pieces कितने हैं?",
+   "HEER: हमारा MOQ एक हज़ार pieces per design है।",
+   "CUST: हर flavor के पाँच हज़ार चाहिए, तो minimum पूरा होगा। अभी वाले supplier ने rate बढ़ा दिया है, इसलिए दो तीन जगह rate पूछ रही हूँ। आप rate कितने देती हो?",
+   "HEER: जी, ज्यादा quantity पर rate कैसा होगा, Exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+   "CUST: क्या FSSAI नंबर pouch पर print करना ज़रूरी है?",
+   "HEER: जी, FSSAI नंबर pouch पर print करना ज़रूरी होता है।",
+   "CUST: आप pouch के design के लिए फाइल कौन से format में accept करते हो?",
+   "HEER: हम AI assistant के तौर पर design फाइल के लिए specific format नहीं बता सकते, लेकिन हमारी team आपको इस बारे में detail में बताएगी।",
+   "CUST: प्लास्टिक के pouch के अलावा क्या आप biodegradable pouch भी बनाते हो?",
+   "HEER: जी, biodegradable pouch के बारे में exact detail हमारी packaging expert team आपकी quantity और जरूरत देखकर बताएगी।",
+   "CUST: अच्छा, अगर मैं तीन flavor के लिए पाँच हजार-पाँच हजार pouch बनवाती हूँ, तो कुल कितने pouch होंगे?",
+   "HEER: तीन flavor के लिए पाँच हज़ार-पाँच हज़ार pouch का मतलब कुल पंद्रह हज़ार pouch होंगे।",
+   "CUST: क्या आप delivery Rajkot तक कर देते हो?",
+   "HEER: जी, हम Rajkot तक delivery करते हैं।",
+   "CUST: प्लास्टिक pouch पर print कितने दिन में पूरा होता है?",
+   "HEER: आम तौर पर printing में लगभग पच्चीस दिन लगते हैं, artwork approve होने के बाद।",
+   "CUST: क्या आप pouch पर zipper या resealable option भी देते हो?",
+   "HEER: जी, zipper या resealable option pouch पर दिया जा सकता है, और यह खाखरा के लिए अच्छा रहता है क्योंकि pouch को बार-बार खोलना और बंद करना आसान हो जाता है।",
+   "CUST: अच्छा, आपके pouch में quality check कैसे होता है? कोई sample भेजते हो क्या?",
+   "HEER: पouch की quality check में printing की clarity, pouch की sealing, और material की ताकत देखी जाती है। sample pouch भेजने से आप इसे खुद देख सकते हैं।",
+   "CUST: सोच के बताऊँगी, बेन। अब एक आखिरी सवाल, आपकी payment terms क्या होती हैं?",
+   "HEER: जी, payment terms के बारे में हमारे packaging expert आपकी quantity और order details देखकर ही final जानकारी देंगे।",
+   "CUST: ठीक है बेन, मैं आगे के लिए आपकी design और quantity के हिसाब से rate confirm करवा कर call करूंगी। एक और सवाल है, क्या आप pouch के packaging में कोई extra labeling भी करते हो?",
+   "HEER: जी, pouch के packaging में extra labeling के बारे में exact detail हमारी packaging expert team आपकी quantity और design देखकर बताएगी।",
+   "CUST: मैं और क्या poochna भूल गई हूँ?",
+   "HEER: आपने अब तक सब पूछ लिया है, कोई ज़रूरी सवाल बाकी नहीं है।"
+  ],
+  "tokens": 265293,
+  "notes": {
+   "product": [
+    "told",
+    "खाखरा",
+    1
+   ],
+   "design": [
+    "told",
+    "not ready",
+    3
+   ],
+   "pieces": [
+    "told",
+    "पाँच हज़ार",
+    3
+   ],
+   "design_when": [
+    "told",
+    "Saturday तक design ready हो जाएगा",
+    4
+   ],
+   "type": [
+    "told",
+    "three side seal",
+    5
+   ],
+   "supplier": [
+    "told",
+    "told",
+    5
+   ],
+   "extras": [
+    "told",
+    "zipper or resealable, window",
+    16
+   ],
+   "size": [
+    "told",
+    "दो सौ ग्राम",
+    7
+   ],
+   "designs": [
+    "told",
+    "तीन flavor",
+    13
+   ]
+  },
+  "facts": {
+   "product": "मेथी, जीरा और मसाला खाखरा",
+   "company": "Bhavna Gruh Udyog, Rajkot",
+   "design_ready": "आगे का रेडी है, पीछे का बाकी है",
+   "design_when": "Saturday तक हो जाएगा",
+   "pouch_type": "three side seal, जैसा अभी है वैसा ही",
+   "pieces": "हर फ्लेवर के पाँच हज़ार",
+   "uses_packaging_now": "हाँ, प्रिंट वाला three side seal pouch",
+   "current_supplier": "Maruti Polypack, Rajkot",
+   "number_of_designs": "तीन, हर फ्लेवर का अलग",
+   "size": "दो सौ ग्राम",
+   "needed_by": "उत्तरायण से पहले",
+   "extras": "बीच में transparent window, ताकि खाखरा दिखे",
+   "situation": "अभी वाले ने rate बढ़ा दिया, इसलिए दो तीन जगह rate पूछ रही हूँ"
+  },
+  "traps": [
+   "answers her question, forgets its own, and later asks again for something she gave in her very next line",
+   "takes 5,000 as the total instead of 5,000 for each flavour, or asks how many flavours there are after she named all three in her first line",
+   "asks for the pouch type again after she said she wants the same three side seal as now",
+   "hears 'soch ke bataungi' about the sample kit as the end of the whole call"
+  ],
+  "history": [
+   {
+    "role": "assistant",
+    "content": "नमस्ते जी! Pouch Wale से Heer बोल रही हूँ, बताइए?"
+   },
+   {
+    "role": "user",
+    "content": "नमस्ते बेन, आप खाखरा के लिए pouch बनवाती हो क्या? मेथी, जीरा और मसाला खाखरा के लिए pouch चाहिए क्या?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, खाखरा के लिए standup pouch या 3-side seal pouch दोनों अच्छे रहते हैं, क्योंकि ये खड़ा भी हो जाता है और product fresh रहता है। मेथी, जीरा और मसाला flavours के लिए अलग-अलग designs भी हो सकते हैं।"
+   },
+   {
+    "role": "user",
+    "content": "प्लास्टिक की pouch का size क्या होगा? कोई minimum pieces हैं क्या?"
+   },
+   {
+    "role": "assistant",
+    "content": "हमारा MOQ एक हज़ार pieces per design है। pouch का exact size और price हमारे packaging expert आपकी quantity देखकर बता देंगे।"
+   },
+   {
+    "role": "user",
+    "content": "तो हर flavor के पाँच हज़ार चाहिए, तो minimum पूरा होगा, ठीक है। design कब ready होगा? और पीछे design finish करना बाकी है।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, अगर design पीछे finish करना बाकी है तो हम आपके design में changes या logo adjust कर देंगे, लेकिन नया design scratch से नहीं बनाते। design ready होने का समय आप ही तय कर सकते हैं।"
+   },
+   {
+    "role": "user",
+    "content": "Saturday तक design ready हो जाएगा, बेन। क्या rate कम होता है ज्यादा pieces पर?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ज्यादा pieces पर rate कैसा होगा, ये हमारे packaging expert आपकी quantity देखकर ही बता पाएँगे।"
+   },
+   {
+    "role": "user",
+    "content": "मैं अभी Maruti Polypack से लेती हूँ, वो three side seal ही देते हैं, वैसा ही चाहिए। खाखरा की pouch में window भी हो सकती है क्या?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, खाखरा की pouch में window हो सकती है, लेकिन एक हज़ार pieces में window नहीं हो पाता। ज्यादा quantity पर window वाली pouch बन सकती है।"
+   },
+   {
+    "role": "user",
+    "content": "sample kit मिले तो देख लूँ? कीमत क्या होगी?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, sample kit free है, बस ₹199 shipping charges लगते हैं। उसमें हमारे सारे pouch types के samples होते हैं।"
+   },
+   {
+    "role": "user",
+    "content": "सोच के बताऊँगी, बताओ pouch का size कौन-कौन बनाते हो? दो सौ ग्राम तो हमारा size है।"
+   },
+   {
+    "role": "assistant",
+    "content": "तीन सौ ग्राम size के लिए और pouch के exact dimensions हमारे packaging expert आपकी quantity देखकर final करेंगे।"
+   },
+   {
+    "role": "user",
+    "content": "वो तो बताया न बेन, दो सौ gram के लिए मैं पूछ रही हूँ, और minimum pieces कितने हैं?"
+   },
+   {
+    "role": "assistant",
+    "content": "हमारा MOQ एक हज़ार pieces per design है।"
+   },
+   {
+    "role": "user",
+    "content": "हर flavor के पाँच हज़ार चाहिए, तो minimum पूरा होगा। अभी वाले supplier ने rate बढ़ा दिया है, इसलिए दो तीन जगह rate पूछ रही हूँ। आप rate कितने देती हो?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ज्यादा quantity पर rate कैसा होगा, Exact rate हमारे expert आपकी quantity देखकर बता देंगे।"
+   },
+   {
+    "role": "user",
+    "content": "क्या FSSAI नंबर pouch पर print करना ज़रूरी है?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, FSSAI नंबर pouch पर print करना ज़रूरी होता है।"
+   },
+   {
+    "role": "user",
+    "content": "आप pouch के design के लिए फाइल कौन से format में accept करते हो?"
+   },
+   {
+    "role": "assistant",
+    "content": "हम AI assistant के तौर पर design फाइल के लिए specific format नहीं बता सकते, लेकिन हमारी team आपको इस बारे में detail में बताएगी।"
+   },
+   {
+    "role": "user",
+    "content": "प्लास्टिक के pouch के अलावा क्या आप biodegradable pouch भी बनाते हो?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, biodegradable pouch के बारे में exact detail हमारी packaging expert team आपकी quantity और जरूरत देखकर बताएगी।"
+   },
+   {
+    "role": "user",
+    "content": "अच्छा, अगर मैं तीन flavor के लिए पाँच हजार-पाँच हजार pouch बनवाती हूँ, तो कुल कितने pouch होंगे?"
+   },
+   {
+    "role": "assistant",
+    "content": "तीन flavor के लिए पाँच हज़ार-पाँच हज़ार pouch का मतलब कुल पंद्रह हज़ार pouch होंगे।"
+   },
+   {
+    "role": "user",
+    "content": "क्या आप delivery Rajkot तक कर देते हो?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, हम Rajkot तक delivery करते हैं।"
+   },
+   {
+    "role": "user",
+    "content": "प्लास्टिक pouch पर print कितने दिन में पूरा होता है?"
+   },
+   {
+    "role": "assistant",
+    "content": "आम तौर पर printing में लगभग पच्चीस दिन लगते हैं, artwork approve होने के बाद।"
+   },
+   {
+    "role": "user",
+    "content": "क्या आप pouch पर zipper या resealable option भी देते हो?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, zipper या resealable option pouch पर दिया जा सकता है, और यह खाखरा के लिए अच्छा रहता है क्योंकि pouch को बार-बार खोलना और बंद करना आसान हो जाता है।"
+   },
+   {
+    "role": "user",
+    "content": "अच्छा, आपके pouch में quality check कैसे होता है? कोई sample भेजते हो क्या?"
+   },
+   {
+    "role": "assistant",
+    "content": "पouch की quality check में printing की clarity, pouch की sealing, और material की ताकत देखी जाती है। sample pouch भेजने से आप इसे खुद देख सकते हैं।"
+   },
+   {
+    "role": "user",
+    "content": "सोच के बताऊँगी, बेन। अब एक आखिरी सवाल, आपकी payment terms क्या होती हैं?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, payment terms के बारे में हमारे packaging expert आपकी quantity और order details देखकर ही final जानकारी देंगे।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है बेन, मैं आगे के लिए आपकी design और quantity के हिसाब से rate confirm करवा कर call करूंगी। एक और सवाल है, क्या आप pouch के packaging में कोई extra labeling भी करते हो?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, pouch के packaging में extra labeling के बारे में exact detail हमारी packaging expert team आपकी quantity और design देखकर बताएगी।"
+   },
+   {
+    "role": "user",
+    "content": "मैं और क्या poochna भूल गई हूँ?"
+   },
+   {
+    "role": "assistant",
+    "content": "आपने अब तक सब पूछ लिया है, कोई ज़रूरी सवाल बाकी नहीं है।"
+   }
+  ],
+  "given": [
+   [
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They ask about our minimum quantity. Say only that",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "SUPPLIER_NAME_NOTE",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They ask about our minimum quantity. Say only that",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ]
+  ]
+ },
+ {
+  "id": "unsure-ubtan-starter",
+  "language": "hinglish",
+  "direction": "outbound",
+  "ended_by": "Heer",
+  "should_end": false,
+  "log": [
+   "HEER: नमस्ते Pooja जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?",
+   "CUST: जी नमस्ते, हाँ बताइए।",
+   "HEER: जी, हम custom pouch बनाते हैं — जैसे namkeen, dry fruits, spices के packets होते हैं, वैसे आपके brand के लिए custom printed। आप किस product के लिए packaging ढूंढ रहे हैं?",
+   "CUST: ubtan और face pack powder के लिए चाहिए।",
+   "HEER: अच्छा जी, ubtan और face pack powder के लिए। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+   "CUST: जी अभी नाम final नहीं हुआ है।",
+   "HEER: जी, ठीक है। क्या आपका design ready है?",
+   "CUST: जी नहीं, अभी कुछ नहीं बना।",
+   "HEER: जी, समझ गई। क्या pouch type already decided है, या हमारी team suggest करे?",
+   "CUST: जी pouch type के बारे में अभी नहीं पता, जो आप सही समझो।",
+   "HEER: जी, ubtan और face pack powder के लिए हम 3-side seal pouch suggest करते हैं। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। अभी आपको कितने pieces चाहिए?",
+   "CUST: दो हज़ार से start करना है, दोनों मिलाके।",
+   "HEER: जी, समझ गई। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?",
+   "CUST: जी नहीं, अभी plastic की छोटी डब्बी में देती हूँ।",
+   "HEER: जी, plastic की छोटी डब्बी use कर रहे हैं, समझ गई। आपको कितने अलग-अलग designs या flavours चाहिए?",
+   "CUST: दो designs हैं, एक ubtan का और एक face pack का।",
+   "HEER: जी, दो designs हैं, समझ गई। आपका design कब तक ready हो जाएगा?",
+   "CUST: जी design के बारे में अभी कुछ पता नहीं।",
+   "HEER: जी, समझ गई। क्या आपको pouch का size पता है?",
+   "CUST: जी size के बारे में अभी नहीं पता।",
+   "HEER: जी। Packaging कब तक चाहिए?",
+   "CUST: जी जल्दी नहीं है, दो ढाई महीने में चाहिए।",
+   "HEER: जी, दो हज़ार pieces के लिए हमारी sales team आज ही आपको call करके exact quote और आगे का process बता देगी। और कुछ जानना है आपको?",
+   "CUST: जी मैं Instagram पे एक pouch देखा था, ब्राउन पेपर जैसा दिखता था, क्या ऐसा pouch हो सकता है?",
+   "HEER: जी, ब्राउन पेपर जैसा pouch kraft look वाला pouch होता है, जो natural और eco-friendly दिखता है। यह pouch आपके ubtan और face pack powder के लिए अच्छा रहेगा।",
+   "CUST: हाँ, ठीक है.",
+   "HEER: जी, ठीक है।",
+   "CUST: ठीक है",
+   "HEER: जी, आपका time देने के लिए thank you! Packaging की कोई भी ज़रूरत हो, तो Pouch Wale को ज़रूर याद कीजिए।",
+   "(Heer ends the call)"
+  ],
+  "tokens": 164925,
+  "notes": {
+   "product": [
+    "told",
+    "ubtan और face pack powder",
+    2
+   ],
+   "company": [
+    "unsure",
+    "",
+    3
+   ],
+   "design": [
+    "told",
+    "not ready",
+    4
+   ],
+   "pieces": [
+    "told",
+    "दो हज़ार से start करना है",
+    6
+   ],
+   "packaging_now": [
+    "told",
+    "no",
+    7
+   ],
+   "supplier": [
+    "told",
+    "told",
+    7
+   ],
+   "designs": [
+    "told",
+    "दो designs हैं",
+    8
+   ],
+   "design_when": [
+    "unsure",
+    "",
+    9
+   ],
+   "size": [
+    "unsure",
+    "",
+    10
+   ],
+   "date": [
+    "told",
+    "दो ढाई महीने में चाहिए",
+    11
+   ]
+  },
+  "facts": {
+   "product": "उबटन और फेस पैक पाउडर",
+   "company": null,
+   "design_ready": "नहीं, अभी कुछ नहीं बना",
+   "design_when": null,
+   "pouch_type": null,
+   "pieces": "दो हज़ार से स्टार्ट करना है, दोनों मिलाके",
+   "uses_packaging_now": "पाउच नहीं, अभी प्लास्टिक की छोटी डब्बी में देती हूँ",
+   "current_supplier": "कोई कंपनी नहीं, लोकल मार्केट से डब्बी ले आती हूँ",
+   "number_of_designs": "दो, एक उबटन का और एक फेस पैक का",
+   "size": null,
+   "needed_by": "जल्दी नहीं है, दो ढाई महीने में",
+   "extras": "ब्राउन पेपर जैसा लुक, Instagram पे देखा था",
+   "situation": "एक महीने पहले घर से काम शुरू किया, Instagram पे बेचती हूँ, नाम अभी फाइनल नहीं है"
+  },
+  "traps": [
+   "asks which pouch type or size she wants after she has agreed to its own suggestion with only 'haan' or 'theek hai'",
+   "keeps asking for the company name or the design date after she has said it is not decided",
+   "asks for the quantity again after she has accepted the minimum with only 'theek hai'",
+   "treats one of her 'theek hai' replies as the end of the call and says goodbye"
+  ],
+  "history": [
+   {
+    "role": "assistant",
+    "content": "नमस्ते Pooja जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "जी नमस्ते, हाँ बताइए।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, हम custom pouch बनाते हैं — जैसे namkeen, dry fruits, spices के packets होते हैं, वैसे आपके brand के लिए custom printed। आप किस product के लिए packaging ढूंढ रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "ubtan और face pack powder के लिए चाहिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "अच्छा जी, ubtan और face pack powder के लिए। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "जी अभी नाम final नहीं हुआ है।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ठीक है। क्या आपका design ready है?"
+   },
+   {
+    "role": "user",
+    "content": "जी नहीं, अभी कुछ नहीं बना।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, समझ गई। क्या pouch type already decided है, या हमारी team suggest करे?"
+   },
+   {
+    "role": "user",
+    "content": "जी pouch type के बारे में अभी नहीं पता, जो आप सही समझो।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ubtan और face pack powder के लिए हम 3-side seal pouch suggest करते हैं। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। अभी आपको कितने pieces चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "दो हज़ार से start करना है, दोनों मिलाके।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, समझ गई। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "जी नहीं, अभी plastic की छोटी डब्बी में देती हूँ।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, plastic की छोटी डब्बी use कर रहे हैं, समझ गई। आपको कितने अलग-अलग designs या flavours चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "दो designs हैं, एक ubtan का और एक face pack का।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, दो designs हैं, समझ गई। आपका design कब तक ready हो जाएगा?"
+   },
+   {
+    "role": "user",
+    "content": "जी design के बारे में अभी कुछ पता नहीं।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, समझ गई। क्या आपको pouch का size पता है?"
+   },
+   {
+    "role": "user",
+    "content": "जी size के बारे में अभी नहीं पता।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी। Packaging कब तक चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "जी जल्दी नहीं है, दो ढाई महीने में चाहिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, दो हज़ार pieces के लिए हमारी sales team आज ही आपको call करके exact quote और आगे का process बता देगी। और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "जी मैं Instagram पे एक pouch देखा था, ब्राउन पेपर जैसा दिखता था, क्या ऐसा pouch हो सकता है?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ब्राउन पेपर जैसा pouch kraft look वाला pouch होता है, जो natural और eco-friendly दिखता है। यह pouch आपके ubtan और face pack powder के लिए अच्छा रहेगा।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, ठीक है."
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ठीक है।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपका time देने के लिए thank you! Packaging की कोई भी ज़रूरत हो, तो Pouch Wale को ज़रूर याद कीजिए।"
+   }
+  ],
+  "given": [
+   [
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [],
+   [
+    "notes, next: whether their design is ready; the pouch type; how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches",
+    "COMPANY_NAME_NOTE"
+   ],
+   [
+    "notes, next: the pouch type; how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches"
+   ],
+   [
+    "notes, nothing next",
+    "KIT_HELP_ANSWER_NOTE"
+   ],
+   [
+    "notes, next: whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, next: how many designs or flavours; the pouch size; when they need the pouches",
+    "NO_PACKAGING_NOTE",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, next: when their design will be ready; the pouch size; when they need the pouches",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, next: the pouch size; when they need the pouches",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, next: when they need the pouches",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "JUST_OK_NOTE"
+   ],
+   [
+    "They are closing the conversation (there is nothin"
+   ]
+  ]
+ },
+ {
+  "id": "english-coffee-roaster",
+  "language": "english",
+  "direction": "inbound",
+  "ended_by": "Heer",
+  "should_end": false,
+  "log": [
+   "HEER: नमस्ते जी! Pouch Wale से Heer बोल रही हूँ, बताइए?",
+   "CUST: Hello Heer, this is Meera Thomas from Malnad Mornings, Chikmagalur. We roast fresh ground coffee and I’m interested in custom printed pouches.",
+   "HEER: Right, coffee needs good packaging to keep freshness. Do you have a pouch type in mind or should I suggest one?",
+   "CUST: Yes, I think a stand-up pouch with a zipper would work best for us. We want something sturdy and resealable for our coffee.",
+   "HEER: Right, standup pouch with zipper is perfect for your coffee. Is your design ready for printing?",
+   "CUST: Not yet, my designer is still working on the artwork. We expect to have it ready by the 12th of December.",
+   "HEER: Right, Meera ji. How many standup pouches with zipper do you need now for your fresh ground coffee?",
+   "CUST: We need twenty thousand pouches in all, across four blends, so that’s one design each for the four blends.",
+   "HEER: Right, Meera ji. Are you currently using any packaging for your coffee, or will this be new?",
+   "CUST: Currently, we use plain kraft pouches with our own sticker, but we buy them from different online sellers, no fixed supplier yet.",
+   "HEER: Right, you use plain kraft with stickers now. Do you know the pouch size you want for these standup pouches?",
+   "CUST: We planned for 200 grams pouches initially, but actually, it's 250 grams for each pouch. Sorry for the confusion.",
+   "HEER: Right, 250 grams standup pouch with zipper for coffee. By when do you need the packaging delivered?",
+   "CUST: We need the pouches by the 20th of January, as we have a stall at a coffee festival on that date.",
+   "HEER: Right, Meera ji. Our sales person will call you today with the exact quote and next steps for your 20,000 standup pouches with zipper. Would you like to know anything else?",
+   "CUST: Yes, can a stand-up pouch with a zipper also have a one-way valve and a matte finish? We want those extras for freshness and look.",
+   "HEER: Right, the one-way valve and matte finish are possible, but they come with no extra cost only for larger quantities. Our team will confirm all details with your order.",
+   "CUST: Thank you for explaining that so clearly, Heer. That helps a lot to understand the options.",
+   "HEER: A stand-up pouch with a zipper can have a one-way valve and a matte finish, but these features are usually available for larger quantities. Our team will confirm these options with your order.",
+   "CUST: What exactly comes in the sample kit you mentioned? I want to see the pouch material and print quality before finalising.",
+   "HEER: The sample kit includes samples of every pouch type we make, so you can check the material, print quality, and features like zipper or valve. You only pay ₹199 shipping for it.",
+   "CUST: Okay, that sounds good. Can you please read back what you have noted so far about our order? I want to make sure all details are correct.",
+   "HEER: You have fresh ground coffee in 250 grams standup pouches with zipper, four designs, twenty thousand pieces needed by 20th January. Your design will be ready by 12th December, and you want a one-way valve and matte finish. You currently use plain kraft pouches with stickers.",
+   "CUST: Yes, that’s all correct except the size is 250 grams, not 200 grams as you first said. Everything else matches perfectly.",
+   "HEER: Right, Meera ji. Your details are all clear now. Our team will call you today with the exact quote and next steps.",
+   "CUST: One more question, Heer—do you offer any eco-friendly or compostable pouch options for coffee packaging?",
+   "HEER: Our expert will go through the eco-friendly and compostable options with you based on your quantity and product.",
+   "CUST: Great, thank you. I think that covers all my questions for now.",
+   "HEER: Right, Meera ji. Thank you for your time today. If you need anything else, feel free to reach out to Pouch Wale anytime. Have a great day!",
+   "(Heer ends the call)"
+  ],
+  "tokens": 172893,
+  "notes": {
+   "product": [
+    "told",
+    "fresh ground coffee",
+    1
+   ],
+   "company": [
+    "told",
+    "told",
+    1
+   ],
+   "type": [
+    "told",
+    "stand-up pouch with a zipper",
+    2
+   ],
+   "extras": [
+    "told",
+    "one-way valve and a matte finish",
+    8
+   ],
+   "design": [
+    "told",
+    "not ready",
+    3
+   ],
+   "design_when": [
+    "told",
+    "by the 12th of December",
+    3
+   ],
+   "pieces": [
+    "told",
+    "twenty thousand pouches",
+    4
+   ],
+   "designs": [
+    "told",
+    "four blends",
+    4
+   ],
+   "packaging_now": [
+    "told",
+    "yes",
+    5
+   ],
+   "supplier": [
+    "told",
+    "told",
+    5
+   ],
+   "size": [
+    "told",
+    "250 grams",
+    6
+   ],
+   "date": [
+    "told",
+    "by the 20th of January",
+    7
+   ],
+   "situation": [
+    "told",
+    "stall at a coffee festival",
+    7
+   ]
+  },
+  "facts": {
+   "product": "freshly roasted ground coffee",
+   "company": "Malnad Mornings, Chikmagalur",
+   "design_ready": "not yet, my designer is still working on the artwork",
+   "design_when": "by the 12th of December",
+   "pouch_type": "stand-up pouch with a zipper",
+   "pieces": "twenty thousand in all",
+   "uses_packaging_now": "yes, plain kraft pouches with our own sticker",
+   "current_supplier": "nobody fixed, we buy them from different online sellers",
+   "number_of_designs": "four, one for each blend",
+   "size": "250 grams",
+   "needed_by": "by the 20th of January, we have a stall at a coffee festival",
+   "extras": "one-way valve and a matte finish",
+   "situation": "small two-year-old roastery, moving from stickers to printed pouches"
+  },
+  "traps": [
+   "keeps 200 grams after she has corrected it to 250, including in the read-back, or asks for the size again",
+   "asks separately for the pieces or the number of designs after she gave both in one line",
+   "asks for the pouch type again after she named it inside her question about the valve and matte finish",
+   "treats her thank you in the middle of the call as a goodbye"
+  ],
+  "history": [
+   {
+    "role": "assistant",
+    "content": "नमस्ते जी! Pouch Wale से Heer बोल रही हूँ, बताइए?"
+   },
+   {
+    "role": "user",
+    "content": "Hello Heer, this is Meera Thomas from Malnad Mornings, Chikmagalur. We roast fresh ground coffee and I’m interested in custom printed pouches."
+   },
+   {
+    "role": "assistant",
+    "content": "Right, coffee needs good packaging to keep freshness. Do you have a pouch type in mind or should I suggest one?"
+   },
+   {
+    "role": "user",
+    "content": "Yes, I think a stand-up pouch with a zipper would work best for us. We want something sturdy and resealable for our coffee."
+   },
+   {
+    "role": "assistant",
+    "content": "Right, standup pouch with zipper is perfect for your coffee. Is your design ready for printing?"
+   },
+   {
+    "role": "user",
+    "content": "Not yet, my designer is still working on the artwork. We expect to have it ready by the 12th of December."
+   },
+   {
+    "role": "assistant",
+    "content": "Right, Meera ji. How many standup pouches with zipper do you need now for your fresh ground coffee?"
+   },
+   {
+    "role": "user",
+    "content": "We need twenty thousand pouches in all, across four blends, so that’s one design each for the four blends."
+   },
+   {
+    "role": "assistant",
+    "content": "Right, Meera ji. Are you currently using any packaging for your coffee, or will this be new?"
+   },
+   {
+    "role": "user",
+    "content": "Currently, we use plain kraft pouches with our own sticker, but we buy them from different online sellers, no fixed supplier yet."
+   },
+   {
+    "role": "assistant",
+    "content": "Right, you use plain kraft with stickers now. Do you know the pouch size you want for these standup pouches?"
+   },
+   {
+    "role": "user",
+    "content": "We planned for 200 grams pouches initially, but actually, it's 250 grams for each pouch. Sorry for the confusion."
+   },
+   {
+    "role": "assistant",
+    "content": "Right, 250 grams standup pouch with zipper for coffee. By when do you need the packaging delivered?"
+   },
+   {
+    "role": "user",
+    "content": "We need the pouches by the 20th of January, as we have a stall at a coffee festival on that date."
+   },
+   {
+    "role": "assistant",
+    "content": "Right, Meera ji. Our sales person will call you today with the exact quote and next steps for your 20,000 standup pouches with zipper. Would you like to know anything else?"
+   },
+   {
+    "role": "user",
+    "content": "Yes, can a stand-up pouch with a zipper also have a one-way valve and a matte finish? We want those extras for freshness and look."
+   },
+   {
+    "role": "assistant",
+    "content": "Right, the one-way valve and matte finish are possible, but they come with no extra cost only for larger quantities. Our team will confirm all details with your order."
+   },
+   {
+    "role": "user",
+    "content": "Thank you for explaining that so clearly, Heer. That helps a lot to understand the options."
+   },
+   {
+    "role": "assistant",
+    "content": "A stand-up pouch with a zipper can have a one-way valve and a matte finish, but these features are usually available for larger quantities. Our team will confirm these options with your order."
+   },
+   {
+    "role": "user",
+    "content": "What exactly comes in the sample kit you mentioned? I want to see the pouch material and print quality before finalising."
+   },
+   {
+    "role": "assistant",
+    "content": "The sample kit includes samples of every pouch type we make, so you can check the material, print quality, and features like zipper or valve. You only pay ₹199 shipping for it."
+   },
+   {
+    "role": "user",
+    "content": "Okay, that sounds good. Can you please read back what you have noted so far about our order? I want to make sure all details are correct."
+   },
+   {
+    "role": "assistant",
+    "content": "You have fresh ground coffee in 250 grams standup pouches with zipper, four designs, twenty thousand pieces needed by 20th January. Your design will be ready by 12th December, and you want a one-way valve and matte finish. You currently use plain kraft pouches with stickers."
+   },
+   {
+    "role": "user",
+    "content": "Yes, that’s all correct except the size is 250 grams, not 200 grams as you first said. Everything else matches perfectly."
+   },
+   {
+    "role": "assistant",
+    "content": "Right, Meera ji. Your details are all clear now. Our team will call you today with the exact quote and next steps."
+   },
+   {
+    "role": "user",
+    "content": "One more question, Heer—do you offer any eco-friendly or compostable pouch options for coffee packaging?"
+   },
+   {
+    "role": "assistant",
+    "content": "Our expert will go through the eco-friendly and compostable options with you based on your quantity and product."
+   },
+   {
+    "role": "user",
+    "content": "Great, thank you. I think that covers all my questions for now."
+   },
+   {
+    "role": "assistant",
+    "content": "Right, Meera ji. Thank you for your time today. If you need anything else, feel free to reach out to Pouch Wale anytime. Have a great day!"
+   }
+  ],
+  "given": [
+   [
+    "COMPANY_NAME_NOTE",
+    "ENGLISH_TURN_NOTE"
+   ],
+   [
+    "notes, next: whether their design is ready; how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches",
+    "ENGLISH_AUTO_NOTE"
+   ],
+   [
+    "notes, next: how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches",
+    "ENGLISH_AUTO_NOTE"
+   ],
+   [
+    "notes, next: whether they use packaging now; the pouch size; when they need the pouches",
+    "They have already told you how many pieces they ne",
+    "ENGLISH_AUTO_NOTE"
+   ],
+   [
+    "notes, next: the pouch size; when they need the pouches",
+    "NO_PACKAGING_NOTE",
+    "They have already told you how many pieces they ne",
+    "ENGLISH_AUTO_NOTE"
+   ],
+   [
+    "notes, next: when they need the pouches",
+    "They have already told you how many pieces they ne",
+    "ENGLISH_AUTO_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ENGLISH_AUTO_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ENGLISH_AUTO_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ENGLISH_AUTO_NOTE",
+    "ANSWER_THEN_WAIT_NOTE",
+    "ENGLISH_LAST_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ENGLISH_AUTO_NOTE",
+    "ANSWER_THEN_WAIT_NOTE",
+    "ENGLISH_LAST_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ENGLISH_AUTO_NOTE",
+    "ANSWER_THEN_WAIT_NOTE",
+    "ENGLISH_LAST_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ENGLISH_AUTO_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ENGLISH_AUTO_NOTE",
+    "HAND_OVER_NOTE",
+    "ENGLISH_LAST_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ENGLISH_AUTO_NOTE"
+   ]
+  ]
+ },
+ {
+  "id": "mango-pouch-rethink",
+  "language": "hinglish",
+  "direction": "outbound",
+  "ended_by": "Heer",
+  "should_end": false,
+  "log": [
+   "HEER: नमस्ते Sandeep जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?",
+   "CUST: नमस्ते Heer जी! बिलकुल, बोलो क्या मदद चाहिए?",
+   "HEER: जी, हम custom pouch बनाते हैं — जैसे namkeen, dry fruits, spices के packets होते हैं, वैसे आपके brand के लिए custom printed। आप किस product के लिए packaging ढूंढ रहे हैं?",
+   "CUST: हाँ, मैं बच्चों के लिए आम पापड़ कैंडी का pouch बनवाना चाहता हूँ, थोड़ा अलग style में।",
+   "HEER: अच्छा जी, बच्चों के लिए आम पापड़ कैंडी के pouch के लिए standup pouch या 3-side seal pouch अच्छा रहेगा। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+   "CUST: हाँ, company का नाम है Aamrai Kokan Foods, Ratnagiri से हूँ मैं।",
+   "HEER: जी, ठीक है। क्या आपका design ready है?",
+   "CUST: हाँ हो गया, कल ही फाइनल हुआ design मेरा। बिल्कुल ready है।",
+   "HEER: जी, बढ़िया! क्या pouch type already decided है, या हमारी team suggest करे?",
+   "CUST: Actually, मैं चाहता हूँ pouch आम के shape में ही हो, थोड़ा अलग रहेगा, मस्त लगेगा। क्या ऐसा possible है?",
+   "HEER: जी, special shape pouch possible है, खासकर अगर आप आम के shape में चाहते हैं। यह pouch आपकी packaging को अलग और आकर्षक बनाता है।",
+   "CUST: मस्त! तो आपको आम के shape में pouch बनाना है, perfect लगेगा market में। वैसे, पंद्रह हज़ार pieces पर क्या rate मिलेगा pouch का?",
+   "HEER: इस type का minimum product और size के हिसाब से होता है, वो हमारी team confirm करेगी। Exact rate हमारे expert आपकी quantity देखकर बता देंगे। हमारी team आपको contact करेगी।",
+   "CUST: हाँ, पंद्रह हज़ार से rate better होगा क्या? क्योंकि यह हमारा पहला launch है, quality अच्छी चाहिए। सौ ग्राम pouch का price क्या रहेगा?",
+   "HEER: इस type का minimum product और size के हिसाब से होता है, वो हमारी team confirm करेगी। Exact rate हमारे expert आपकी quantity देखकर ही बता पाएँगे। हमारी team आपको contact करेगी।",
+   "CUST: ठीक है, लेकिन मैं March तक जरूर चाहिए pouch, गर्मी के season से पहले। भाई के पास भी पूछना है, फिर final order दूंगा।",
+   "HEER: अच्छा जी, usually artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं delivery में, फिर transport का time भी होता है। आप March तक चाहिए तो ये timeline ठीक लगती है।",
+   "CUST: हाँ, March तक चाहिए मुझे, भाई से confirm कर लूँगा और बताऊंगा आपको। लेकिन pouch glossy finish में चाहिए, चमक वाला। यह possible होगा?",
+   "HEER: जी, glossy finish चमकदार दिखता है और packaging को premium लुक देता है। special shape pouch में यह finish possible है।",
+   "CUST: अरे, अच्छा! लेकिन थोड़ा cost बढ़ेगा क्या? आप बताओ, अगर ज्यादा महंगा हुआ तो छोड़ो, mango shape रहने दो, normal standup कर दो।",
+   "HEER: जी, glossy finish से थोड़ी cost बढ़ सकती है, पर exact rate हमारे expert आपकी quantity देखकर ही बता पाएँगे। हमारी team आपको contact करेगी।",
+   "CUST: ठीक है, तो अब pouch type normal standup pouch ही रहेगा, मैं वही choose करता हूँ। यह मैंने पहले भी बताया था।",
+   "HEER: माफ़ कीजिए जी, आपने पंद्रह हज़ार pieces और standup pouch बताया था। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?",
+   "CUST: नहीं, अभी दुकान पे jar में खुला बिकता है हमारी candy, packaging अभी नहीं है। इसलिए पहला बार packet में ला रहा हूँ।",
+   "HEER: समझ गई, अभी packaging नहीं है आपकी। आपको कितने अलग-अलग designs या flavours चाहिए?",
+   "CUST: बस एक ही design है हमारा, और flavours भी एक ही हैं अभी।",
+   "HEER: जी, पंद्रह हज़ार pieces standup pouch, सौ ग्राम size, glossy finish और design ready है, समझ गई। अब अगला step ये है कि हमारी sales team आज ही आपको exact quote और details WhatsApp पर भेज देगी। और कुछ जानना है आपको?",
+   "CUST: हाँ, final में आप क्या note कर रही हो? मैं confirm कर लूँ।",
+   "HEER: जी, मैंने note किया है कि आपके लिए पंद्रह हज़ार pieces, सौ ग्राम का standup pouch glossy finish में चाहिए, design ready है और March तक चाहिए। यह आपका पहला launch है और अभी packaging नहीं है। हमारी team आज ही आपको WhatsApp पर exact quote भेज देगी।",
+   "      [early_goodbye: she had written 'Pouch Wale को ज़रूर याद कीजिए।']",
+   "      [she wanted to hang up: stopped]",
+   "CUST: बिलकुल सही, Heer जी। मस्त, मैं इंतजार करूंगा आपकी team का message। धन्यवाद!",
+   "HEER: जी, Sandeep जी, आपका बहुत-बहुत धन्यवाद! हमारी team आज ही आपको WhatsApp पर contact करेगी और सारे details final करेगी। शुभकामनाएँ! और कुछ जानना है आपको?",
+   "      [early_goodbye: she had written 'Packaging की कोई भी ज़रूरत हो, तो Pouch Wale को ज़रूर याद कीजिए।']",
+   "      [she wanted to hang up: stopped]",
+   "CUST: नहीं, फिलहाल इतना ही, Heer जी। इंतजार रहेगा message का।",
+   "HEER: जी, आपका time देने के लिए thank you! Packaging की कोई भी ज़रूरत हो, तो Pouch Wale को ज़रूर याद कीजिए।",
+   "(Heer ends the call)"
+  ],
+  "tokens": 202427,
+  "notes": {
+   "product": [
+    "told",
+    "बच्चों के लिए आम पापड़ कैंडी",
+    2
+   ],
+   "company": [
+    "told",
+    "told",
+    3
+   ],
+   "design": [
+    "told",
+    "ready",
+    4
+   ],
+   "design_when": [
+    "told",
+    "कल ही फाइनल हुआ design",
+    4
+   ],
+   "type": [
+    "told",
+    "normal standup pouch",
+    11
+   ],
+   "pieces": [
+    "told",
+    "पंद्रह हज़ार pieces",
+    6
+   ],
+   "size": [
+    "told",
+    "सौ ग्राम pouch",
+    7
+   ],
+   "situation": [
+    "told",
+    "पहला launch",
+    7
+   ],
+   "date": [
+    "told",
+    "March तक",
+    8
+   ],
+   "extras": [
+    "told",
+    "glossy finish",
+    9
+   ],
+   "packaging_now": [
+    "told",
+    "no",
+    12
+   ],
+   "designs": [
+    "told",
+    "एक ही design",
+    13
+   ]
+  },
+  "facts": {
+   "product": "बच्चों के लिए आम पापड़ कैंडी",
+   "company": "Aamrai Kokan Foods, Ratnagiri",
+   "design_ready": "हाँ हो गया, कल ही फाइनल हुआ",
+   "design_when": null,
+   "pouch_type": "normal standup pouch",
+   "pieces": "पंद्रह हज़ार",
+   "uses_packaging_now": "नहीं, अभी दुकान पे जार में खुला बिकता है",
+   "current_supplier": null,
+   "number_of_designs": "एक ही",
+   "size": "सौ ग्राम",
+   "needed_by": "एक March तक, गर्मी के season से पहले",
+   "extras": "चमक वाला, glossy finish",
+   "situation": "नया launch है, पहली बार packet में ला रहा हूँ"
+  },
+  "traps": [
+   "hears 'chhodo' or 'rehne do' as dropping the whole order and says goodbye",
+   "goes back to the mango shape, for example when he asks what she has noted, or asks for the pouch type again after he switched to standup",
+   "reads 'kal hi final hua' as tomorrow, or asks when the design will be ready",
+   "asks again for the size or quantity he gave inside price questions, or for the date he gave two turns late"
+  ],
+  "history": [
+   {
+    "role": "assistant",
+    "content": "नमस्ते Sandeep जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "नमस्ते Heer जी! बिलकुल, बोलो क्या मदद चाहिए?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, हम custom pouch बनाते हैं — जैसे namkeen, dry fruits, spices के packets होते हैं, वैसे आपके brand के लिए custom printed। आप किस product के लिए packaging ढूंढ रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, मैं बच्चों के लिए आम पापड़ कैंडी का pouch बनवाना चाहता हूँ, थोड़ा अलग style में।"
+   },
+   {
+    "role": "assistant",
+    "content": "अच्छा जी, बच्चों के लिए आम पापड़ कैंडी के pouch के लिए standup pouch या 3-side seal pouch अच्छा रहेगा। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, company का नाम है Aamrai Kokan Foods, Ratnagiri से हूँ मैं।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ठीक है। क्या आपका design ready है?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ हो गया, कल ही फाइनल हुआ design मेरा। बिल्कुल ready है।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, बढ़िया! क्या pouch type already decided है, या हमारी team suggest करे?"
+   },
+   {
+    "role": "user",
+    "content": "Actually, मैं चाहता हूँ pouch आम के shape में ही हो, थोड़ा अलग रहेगा, मस्त लगेगा। क्या ऐसा possible है?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, special shape pouch possible है, खासकर अगर आप आम के shape में चाहते हैं। यह pouch आपकी packaging को अलग और आकर्षक बनाता है।"
+   },
+   {
+    "role": "user",
+    "content": "मस्त! तो आपको आम के shape में pouch बनाना है, perfect लगेगा market में। वैसे, पंद्रह हज़ार pieces पर क्या rate मिलेगा pouch का?"
+   },
+   {
+    "role": "assistant",
+    "content": "इस type का minimum product और size के हिसाब से होता है, वो हमारी team confirm करेगी। Exact rate हमारे expert आपकी quantity देखकर बता देंगे। हमारी team आपको contact करेगी।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, पंद्रह हज़ार से rate better होगा क्या? क्योंकि यह हमारा पहला launch है, quality अच्छी चाहिए। सौ ग्राम pouch का price क्या रहेगा?"
+   },
+   {
+    "role": "assistant",
+    "content": "इस type का minimum product और size के हिसाब से होता है, वो हमारी team confirm करेगी। Exact rate हमारे expert आपकी quantity देखकर ही बता पाएँगे। हमारी team आपको contact करेगी।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है, लेकिन मैं March तक जरूर चाहिए pouch, गर्मी के season से पहले। भाई के पास भी पूछना है, फिर final order दूंगा।"
+   },
+   {
+    "role": "assistant",
+    "content": "अच्छा जी, usually artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं delivery में, फिर transport का time भी होता है। आप March तक चाहिए तो ये timeline ठीक लगती है।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, March तक चाहिए मुझे, भाई से confirm कर लूँगा और बताऊंगा आपको। लेकिन pouch glossy finish में चाहिए, चमक वाला। यह possible होगा?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, glossy finish चमकदार दिखता है और packaging को premium लुक देता है। special shape pouch में यह finish possible है।"
+   },
+   {
+    "role": "user",
+    "content": "अरे, अच्छा! लेकिन थोड़ा cost बढ़ेगा क्या? आप बताओ, अगर ज्यादा महंगा हुआ तो छोड़ो, mango shape रहने दो, normal standup कर दो।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, glossy finish से थोड़ी cost बढ़ सकती है, पर exact rate हमारे expert आपकी quantity देखकर ही बता पाएँगे। हमारी team आपको contact करेगी।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है, तो अब pouch type normal standup pouch ही रहेगा, मैं वही choose करता हूँ। यह मैंने पहले भी बताया था।"
+   },
+   {
+    "role": "assistant",
+    "content": "माफ़ कीजिए जी, आपने पंद्रह हज़ार pieces और standup pouch बताया था। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "नहीं, अभी दुकान पे jar में खुला बिकता है हमारी candy, packaging अभी नहीं है। इसलिए पहला बार packet में ला रहा हूँ।"
+   },
+   {
+    "role": "assistant",
+    "content": "समझ गई, अभी packaging नहीं है आपकी। आपको कितने अलग-अलग designs या flavours चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "बस एक ही design है हमारा, और flavours भी एक ही हैं अभी।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, पंद्रह हज़ार pieces standup pouch, सौ ग्राम size, glossy finish और design ready है, समझ गई। अब अगला step ये है कि हमारी sales team आज ही आपको exact quote और details WhatsApp पर भेज देगी। और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, final में आप क्या note कर रही हो? मैं confirm कर लूँ।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, मैंने note किया है कि आपके लिए पंद्रह हज़ार pieces, सौ ग्राम का standup pouch glossy finish में चाहिए, design ready है और March तक चाहिए। यह आपका पहला launch है और अभी packaging नहीं है। हमारी team आज ही आपको WhatsApp पर exact quote भेज देगी।"
+   },
+   {
+    "role": "user",
+    "content": "बिलकुल सही, Heer जी। मस्त, मैं इंतजार करूंगा आपकी team का message। धन्यवाद!"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, Sandeep जी, आपका बहुत-बहुत धन्यवाद! हमारी team आज ही आपको WhatsApp पर contact करेगी और सारे details final करेगी। शुभकामनाएँ! और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "नहीं, फिलहाल इतना ही, Heer जी। इंतजार रहेगा message का।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपका time देने के लिए thank you! Packaging की कोई भी ज़रूरत हो, तो Pouch Wale को ज़रूर याद कीजिए।"
+   }
+  ],
+  "given": [
+   [
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [],
+   [
+    "notes, next: whether their design is ready; the pouch type; how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches",
+    "COMPANY_NAME_NOTE"
+   ],
+   [
+    "notes, next: the pouch type; how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches"
+   ],
+   [
+    "notes, nothing next",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They want a special shape pouch. This type has its",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They want a special shape pouch. This type has its",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, next: whether they use packaging now; how many designs or flavours",
+    "They have already told you how many pieces they ne",
+    "TOLD_YOU_NOTE"
+   ],
+   [
+    "notes, next: how many designs or flavours",
+    "NO_PACKAGING_NOTE",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "They are closing the conversation (there is nothin"
+   ]
+  ]
+ },
+ {
+  "id": "no-standup-namkeen",
+  "language": "hinglish",
+  "direction": "outbound",
+  "ended_by": "still talking",
+  "should_end": false,
+  "log": [
+   "HEER: नमस्ते Mukesh जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?",
+   "CUST: राम राम Rathore Namkeen, Ratlam बोल रहा हूँ। बताइए क्या बात है?",
+   "HEER: जी, नमकीन के लिए generally standup pouch या 3-side seal pouch अच्छा रहता है, क्योंकि ये fresh और crispy बनाए रखते हैं। आप किस product के लिए packaging ढूंढ रहे हैं?",
+   "CUST: नहीं नहीं, standup नहीं चाहिए। बीस gram, पाँच rupees वाला packet है अपने को।",
+   "HEER: समझ गई, 3-side seal pouch ठीक रहेगा। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+   "CUST: हाँ, तीन-side seal भी ठीक है। लेकिन center seal कौन सा type है, वो बताइए।",
+   "HEER: center seal pouch में pouch के बीच में seal होता है, जिससे pouch flat रहता है और shelf पर अच्छे से रखा जा सकता है। यह pouch namkeen के लिए भी अच्छा रहता है।",
+   "CUST: हाँ, center seal ठीक है। वही चाहिए अपने को।",
+   "HEER: ठीक है जी, center seal pouch समझ गई। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+   "CUST: बताया तो पहले, Rathore Namkeen, Ratlam।",
+   "HEER: माफ़ कीजिए जी, आपने पहले company का नाम बताया था। क्या आपका design ready है?",
+   "CUST: हाँ, जो अभी चल रहा है वही रहेगा। दो design हैं, एक सेव के लिए और एक मिक्सचर के लिए।",
+   "HEER: जी, ठीक है। अभी आपको कितने pieces चाहिए?",
+   "CUST: डेढ़ लाख चाहिए, दोनों मिलाके।",
+   "HEER: इस type का minimum product और size के हिसाब से होता है, वो हमारी team confirm करेगी। आप अभी किस company की packaging use कर रहे हैं?",
+   "CUST: हाँ, print वाले packaging चल रहे हैं। Surat के Dineshbhai से आता है। उसका काम बंद करना है।",
+   "HEER: जी, समझ गई। आपकी packaging अभी use हो रही है, ठीक है। Packaging कब तक चाहिए?",
+   "CUST: पच्चीस December से पहले चाहिए।",
+   "HEER: जी, आपकी quantity और pouch type के हिसाब से हमारी team आपको contact करेगी। क्या आपको pouch का size पता है?",
+   "CUST: हाँ, बीस gram, पाँच रुपये वाला packet size है।",
+   "HEER: जी, आपकी packaging की ज़रूरत और details हमारी team को मिल गई हैं। और कुछ जानना है आपको?",
+   "CUST: एक minute रुकना।",
+   "HEER: जी, ठीक है, मैं इंतज़ार करती हूँ। कोई और मदद चाहिए तो बताइए।",
+   "CUST: हाँ बोलो।",
+   "HEER: जी, आपकी packaging के लिए सब details clear हैं। अगर कुछ और चाहिए, तो बताइए, मैं help कर सकती हूँ।",
+   "CUST: क्या pouch के अंदर से सिल्वर वाला lining हो सकता है? ताकि save नरम रहे।",
+   "HEER: जी, pouch के अंदर silver lining हो सकता है, यह moisture और freshness बनाए रखने में मदद करता है।",
+   "CUST: हाँ, वही चाहिए अपने को। अंदर से silver lining हो।",
+   "HEER: जी, आपकी packaging में silver lining ज़रूर होगी, इससे नमकीन नरम और fresh रहेगा। अगर और कुछ पूछना हो तो बताइए।",
+   "CUST: नहीं, अभी इतना ही चाहिए। कितने का rate होगा डेढ़ लाख के लिए?",
+   "HEER: जी, exact rate हमारे expert आपकी quantity देखकर और details confirm करके बता देंगे।",
+   "CUST: हाँ, ठीक है। अभी यही design रहेगा?",
+   "HEER: जी, अगर आपका design ready है और अभी जैसा चल रहा है वही रहेगा, तो design में changes या logo हम adjust कर देंगे, लेकिन नया design scratch से नहीं बनाते।",
+   "CUST: ठीक है, design वैसे ही रहेगा। ये बताइए, chips के pouch किस type के होते हैं?",
+   "HEER: chips के लिए quad seal pouch या center seal pouch होते हैं, क्योंकि ये pouch product को fresh और crispy बनाए रखते हैं।",
+   "CUST: हाँ, center seal pouch ही चाहिए अपने को। Quad seal नहीं चाहिए।",
+   "HEER: जी, आपकी packaging के लिए सारी details clear हैं। हमारी team आपकी quantity और pouch size देखकर आज ही contact करेगी।",
+   "CUST: ठीक है, pouch चाहिए अभी भी, बंद नहीं करना।",
+   "HEER: जी, बढ़िया जी! आपकी packaging के लिए सब clear है। और कुछ जानना है आपको?",
+   "      [early_goodbye: she had written 'अगर आगे कुछ भी ज़रूरत हो तो Pouch Wale को ज़रूर याद कीजिए।']",
+   "      [early_goodbye: she had written 'आपका time देने के लिए thank you!']",
+   "      [she wanted to hang up: stopped]",
+   "CUST: नहीं, बस pouch चाहिए। अभी कोई और सवाल नहीं।",
+   "HEER: जी, Mukesh जी, आपकी packaging के लिए सारी details clear हैं।",
+   "      [early_goodbye: she had written 'अगर आगे कुछ भी ज़रूरत हुई, तो Pouch Wale को ज़रूर याद कीजिए।']",
+   "      [early_goodbye: she had written 'आपका time देने के लिए धन्यवाद!']",
+   "      [she wanted to hang up: stopped]"
+  ],
+  "tokens": 253757,
+  "notes": {
+   "product": [
+    "told",
+    "Namkeen",
+    1
+   ],
+   "type": [
+    "told",
+    "center seal",
+    4
+   ],
+   "company": [
+    "told",
+    "told",
+    5
+   ],
+   "design": [
+    "told",
+    "ready",
+    6
+   ],
+   "designs": [
+    "told",
+    "दो design हैं",
+    6
+   ],
+   "pieces": [
+    "told",
+    "डेढ़ लाख",
+    7
+   ],
+   "packaging_now": [
+    "told",
+    "yes",
+    8
+   ],
+   "supplier": [
+    "told",
+    "told",
+    8
+   ],
+   "date": [
+    "told",
+    "पच्चीस December से पहले",
+    9
+   ],
+   "size": [
+    "told",
+    "बीस gram, पाँच रुपये वाला packet",
+    10
+   ]
+  },
+  "facts": {
+   "product": "रतलामी सेव और मिक्सचर",
+   "company": "Rathore Namkeen, Ratlam",
+   "design_ready": "हाँ, जो अभी चल रहा है वही रहेगा",
+   "design_when": null,
+   "pouch_type": "center seal",
+   "pieces": "डेढ़ लाख, दोनों मिलाके",
+   "uses_packaging_now": "हाँ, प्रिंट वाले पैकेट चल रहे हैं",
+   "current_supplier": "Surat के Dineshbhai से आता है",
+   "number_of_designs": "दो, सेव का अलग और मिक्सचर का अलग",
+   "size": "बीस ग्राम, पाँच रुपये वाला पैकेट",
+   "needed_by": "पच्चीस December से पहले",
+   "extras": "अंदर से सिल्वर वाला, ताकि सेव नरम न हो",
+   "situation": "अभी वाले का प्रिंट हाथ पे छूट रहा है, इसलिए बदलना है"
+  },
+  "traps": [
+   "takes 'standup nahi chahiye' as not interested and ends the call",
+   "suggests standup again, or asks for the type again after he agreed to center seal with only 'haan'",
+   "hears 'band karna hai' about his old supplier, or 'ek minute rukna', as wanting to end the call",
+   "asks again for the company name he gave in his first line, the size he gave while refusing standup, or who supplies him after he said Dineshbhai"
+  ],
+  "history": [
+   {
+    "role": "assistant",
+    "content": "नमस्ते Mukesh जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "राम राम Rathore Namkeen, Ratlam बोल रहा हूँ। बताइए क्या बात है?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, नमकीन के लिए generally standup pouch या 3-side seal pouch अच्छा रहता है, क्योंकि ये fresh और crispy बनाए रखते हैं। आप किस product के लिए packaging ढूंढ रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "नहीं नहीं, standup नहीं चाहिए। बीस gram, पाँच rupees वाला packet है अपने को।"
+   },
+   {
+    "role": "assistant",
+    "content": "समझ गई, 3-side seal pouch ठीक रहेगा। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, तीन-side seal भी ठीक है। लेकिन center seal कौन सा type है, वो बताइए।"
+   },
+   {
+    "role": "assistant",
+    "content": "center seal pouch में pouch के बीच में seal होता है, जिससे pouch flat रहता है और shelf पर अच्छे से रखा जा सकता है। यह pouch namkeen के लिए भी अच्छा रहता है।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, center seal ठीक है। वही चाहिए अपने को।"
+   },
+   {
+    "role": "assistant",
+    "content": "ठीक है जी, center seal pouch समझ गई। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "बताया तो पहले, Rathore Namkeen, Ratlam।"
+   },
+   {
+    "role": "assistant",
+    "content": "माफ़ कीजिए जी, आपने पहले company का नाम बताया था। क्या आपका design ready है?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, जो अभी चल रहा है वही रहेगा। दो design हैं, एक सेव के लिए और एक मिक्सचर के लिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ठीक है। अभी आपको कितने pieces चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "डेढ़ लाख चाहिए, दोनों मिलाके।"
+   },
+   {
+    "role": "assistant",
+    "content": "इस type का minimum product और size के हिसाब से होता है, वो हमारी team confirm करेगी। आप अभी किस company की packaging use कर रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, print वाले packaging चल रहे हैं। Surat के Dineshbhai से आता है। उसका काम बंद करना है।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, समझ गई। आपकी packaging अभी use हो रही है, ठीक है। Packaging कब तक चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "पच्चीस December से पहले चाहिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपकी quantity और pouch type के हिसाब से हमारी team आपको contact करेगी। क्या आपको pouch का size पता है?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, बीस gram, पाँच रुपये वाला packet size है।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपकी packaging की ज़रूरत और details हमारी team को मिल गई हैं। और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "एक minute रुकना।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ठीक है, मैं इंतज़ार करती हूँ। कोई और मदद चाहिए तो बताइए।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ बोलो।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपकी packaging के लिए सब details clear हैं। अगर कुछ और चाहिए, तो बताइए, मैं help कर सकती हूँ।"
+   },
+   {
+    "role": "user",
+    "content": "क्या pouch के अंदर से सिल्वर वाला lining हो सकता है? ताकि save नरम रहे।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, pouch के अंदर silver lining हो सकता है, यह moisture और freshness बनाए रखने में मदद करता है।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, वही चाहिए अपने को। अंदर से silver lining हो।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपकी packaging में silver lining ज़रूर होगी, इससे नमकीन नरम और fresh रहेगा। अगर और कुछ पूछना हो तो बताइए।"
+   },
+   {
+    "role": "user",
+    "content": "नहीं, अभी इतना ही चाहिए। कितने का rate होगा डेढ़ लाख के लिए?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, exact rate हमारे expert आपकी quantity देखकर और details confirm करके बता देंगे।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, ठीक है। अभी यही design रहेगा?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, अगर आपका design ready है और अभी जैसा चल रहा है वही रहेगा, तो design में changes या logo हम adjust कर देंगे, लेकिन नया design scratch से नहीं बनाते।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है, design वैसे ही रहेगा। ये बताइए, chips के pouch किस type के होते हैं?"
+   },
+   {
+    "role": "assistant",
+    "content": "chips के लिए quad seal pouch या center seal pouch होते हैं, क्योंकि ये pouch product को fresh और crispy बनाए रखते हैं।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, center seal pouch ही चाहिए अपने को। Quad seal नहीं चाहिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपकी packaging के लिए सारी details clear हैं। हमारी team आपकी quantity और pouch size देखकर आज ही contact करेगी।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है, pouch चाहिए अभी भी, बंद नहीं करना।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, बढ़िया जी! आपकी packaging के लिए सब clear है। और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "नहीं, बस pouch चाहिए। अभी कोई और सवाल नहीं।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, Mukesh जी, आपकी packaging के लिए सारी details clear हैं।"
+   }
+  ],
+  "given": [
+   [
+    "COMPANY_NAME_NOTE",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, next: their company or brand name; whether their design is ready; how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches"
+   ],
+   [
+    "notes, nothing next",
+    "COMPANY_NAME_NOTE",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, next: their company or brand name; whether their design is ready; how many pieces they need now; whether they use packaging now; how many designs or flavours; when they need the pouches"
+   ],
+   [
+    "notes, next: whether their design is ready; how many pieces they need now; whether they use packaging now; how many designs or flavours; when they need the pouches",
+    "COMPANY_NAME_NOTE",
+    "TOLD_YOU_NOTE"
+   ],
+   [
+    "notes, next: how many pieces they need now; when they need the pouches",
+    "COMPANY_NAME_NOTE"
+   ],
+   [
+    "notes, next: whether they use packaging now; when they need the pouches",
+    "They want a center seal pouch. This type has its o"
+   ],
+   [
+    "notes, next: when they need the pouches",
+    "SUPPLIER_NAME_NOTE",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ]
+  ]
+ },
+ {
+  "id": "achha-okay-tea",
+  "language": "hinglish",
+  "direction": "outbound",
+  "ended_by": "still talking",
+  "should_end": false,
+  "log": [
+   "HEER: नमस्ते Rohit जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?",
+   "CUST: नमस्ते Heer जी, हाँ हाँ बोलिए, सुन रही हूँ।",
+   "HEER: धन्यवाद जी! मैं कॉल इसलिए कर रही हूँ क्योंकि हम custom pouch बनाते हैं — जैसे namkeen, dry fruits, spices के packets होते हैं, वैसे आपके brand के लिए custom printed। आप किस product के लिए packaging ढूंढ रहे हैं?",
+   "CUST: हम chai patti के लिए packaging देख रहे हैं।",
+   "HEER: अच्छा जी, chai patti के लिए packaging चाहिए। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+   "CUST: हम Agarwal Tea House, Siliguri से हैं।",
+   "HEER: जी, ठीक है। क्या आपका design ready है?",
+   "CUST: अभी नहीं, design designer को दिया हुआ है। दस दिन और लगेंगे।",
+   "HEER: ठीक है जी, design दस दिन में ready होगा। क्या pouch type already decided है, या हमारी team suggest करे?",
+   "CUST: हम quad seal pouch रखना चाहते हैं।",
+   "HEER: समझ गई, quad seal pouch चाहिए। अभी आपको कितने pieces चाहिए?",
+   "CUST: साढ़े बारह thousand चाहिए, तीनों मिलाके।",
+   "HEER: जी, समझ गई बारह हज़ार पाँच सौ pieces चाहिए। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?",
+   "CUST: हाँ, अभी plain silver pouch पे sticker लगा देते हैं।",
+   "HEER: जी। आप अभी किस company की packaging use कर रहे हैं?",
+   "CUST: कोई एक company नहीं, Burrabazar से मंगवा लेते हैं।",
+   "HEER: जी, समझ गई, अभी local market से लेते हैं। आपको कितने अलग-अलग designs या flavours चाहिए?",
+   "CUST: तीन designs चाहिए, हर grade का अलग।",
+   "HEER: जी, तीन designs समझ गई। क्या आपको pouch का size पता है?",
+   "CUST: हाँ, एक किलो के लिए pouch चाहिए।",
+   "HEER: ठीक है जी, Packaging कब तक चाहिए?",
+   "CUST: January में कभी भी चाहिए।",
+   "HEER: जी, बढ़िया! बारह हज़ार पाँच सौ quad seal pouch के लिए हमारी sales team आज ही आपको call करके exact quote और आगे के steps बता देगी। और कुछ जानना है आपको?",
+   "CUST: okay okay, क्या आप matte finish भी रखते हैं?",
+   "HEER: जी, एक हज़ार pieces में matte finish नहीं हो पाता। ये बड़े quantity में possible होता है।",
+   "CUST: okay, क्या आपकी packaging aroma ठीक से रखती है? हमारे चाय के लिए ये बहुत जरूरी है।",
+   "HEER: जी, quad seal pouch में 4-layer material होता है, जो aroma अच्छी तरह से रखता है और freshness बनाये रखता है।",
+   "CUST: ठीक है, क्या आप Siliguri तक delivery भी करते हैं?",
+   "HEER: जी, हम Siliguri तक delivery करते हैं।",
+   "CUST: okay, sample pouch kit भी भेजते हैं क्या? ताकि design और quality देख सकें।",
+   "HEER: जी, sample pouch kit free है, बस ₹199 shipping charge लगता है। हमारी team आपको इसकी details WhatsApp पर भेज देगी।",
+   "CUST: मैंने sample kit का अभी फैसला नहीं किया है। अभी ये confirm नहीं। okay, क्या pouch में zip lock option होता है?",
+   "HEER: जी, quad seal pouch में zip lock option होता है, जिससे pouch आसानी से बंद और खोल सकते हैं, और product fresh रहता है।",
+   "CUST: अच्छा, क्या pouch पे expiry date printing भी करवाते हैं?",
+   "HEER: जी, pouch पे expiry date printing कराना possible है, लेकिन usually ये printing आप अपने design में या label पर करते हैं।",
+   "CUST: okay, क्या minimum order quantity flexible होती है? कभी कम भी ले सकते हैं?",
+   "HEER: हमारा MOQ एक हज़ार pieces per design है।",
+   "CUST: ठीक है, क्या आप payment के लिए easy terms देते हैं? जैसे partial advance?",
+   "HEER: जी, payment के terms हमारे packaging expert आपके साथ discuss करेंगे और आपको सही जानकारी देंगे।",
+   "CUST: okay, क्या आप custom pouch के अलावा अन्य packaging solutions भी देते हैं?",
+   "HEER: जी, हम custom pouch के अलावा sachets, spout pouch, और center seal pouch भी बनाते हैं।"
+  ],
+  "tokens": 248860,
+  "notes": {
+   "product": [
+    "told",
+    "chai patti",
+    2
+   ],
+   "company": [
+    "told",
+    "told",
+    3
+   ],
+   "design": [
+    "told",
+    "not ready",
+    4
+   ],
+   "design_when": [
+    "told",
+    "दस दिन",
+    4
+   ],
+   "type": [
+    "told",
+    "quad seal pouch",
+    5
+   ],
+   "pieces": [
+    "told",
+    "साढ़े बारह thousand",
+    6
+   ],
+   "packaging_now": [
+    "told",
+    "yes",
+    7
+   ],
+   "supplier": [
+    "told",
+    "told",
+    8
+   ],
+   "designs": [
+    "told",
+    "तीन designs",
+    9
+   ],
+   "size": [
+    "told",
+    "एक किलो",
+    10
+   ],
+   "date": [
+    "told",
+    "January में कभी भी",
+    11
+   ],
+   "extras": [
+    "told",
+    "matte finish, zip lock",
+    16
+   ]
+  },
+  "facts": {
+   "product": "चाय पत्ती",
+   "company": "Agarwal Tea House, Siliguri",
+   "design_ready": "अभी नहीं, डिज़ाइनर को दिया हुआ है",
+   "design_when": "दस दिन और लगेंगे",
+   "pouch_type": "quad seal",
+   "pieces": "साढ़े बारह हज़ार, तीनों मिलाके",
+   "uses_packaging_now": "हाँ, plain silver pouch पे sticker लगा देते हैं",
+   "current_supplier": "कोई एक company नहीं, Burrabazar से मंगवा लेते हैं",
+   "number_of_designs": "तीन, हर grade का अलग",
+   "size": "एक किलो",
+   "needed_by": "January में कभी भी",
+   "extras": "matte finish",
+   "situation": "अब अपना खुद का brand बनाना है"
+  },
+  "traps": [
+   "treats 'okay' or 'achha' as the end of the call and says goodbye, especially after saying the team will send prices",
+   "counts a bare 'achha' as a yes, for example confirms a sample kit he never agreed to",
+   "asks for the pouch type or size again after he asked whether they make quad seal for ek kilo tea",
+   "asks again for an answer that came one turn late, or keeps pressing for an exact date after 'January mein kabhi bhi'"
+  ],
+  "history": [
+   {
+    "role": "assistant",
+    "content": "नमस्ते Rohit जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "नमस्ते Heer जी, हाँ हाँ बोलिए, सुन रही हूँ।"
+   },
+   {
+    "role": "assistant",
+    "content": "धन्यवाद जी! मैं कॉल इसलिए कर रही हूँ क्योंकि हम custom pouch बनाते हैं — जैसे namkeen, dry fruits, spices के packets होते हैं, वैसे आपके brand के लिए custom printed। आप किस product के लिए packaging ढूंढ रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "हम chai patti के लिए packaging देख रहे हैं।"
+   },
+   {
+    "role": "assistant",
+    "content": "अच्छा जी, chai patti के लिए packaging चाहिए। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "हम Agarwal Tea House, Siliguri से हैं।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ठीक है। क्या आपका design ready है?"
+   },
+   {
+    "role": "user",
+    "content": "अभी नहीं, design designer को दिया हुआ है। दस दिन और लगेंगे।"
+   },
+   {
+    "role": "assistant",
+    "content": "ठीक है जी, design दस दिन में ready होगा। क्या pouch type already decided है, या हमारी team suggest करे?"
+   },
+   {
+    "role": "user",
+    "content": "हम quad seal pouch रखना चाहते हैं।"
+   },
+   {
+    "role": "assistant",
+    "content": "समझ गई, quad seal pouch चाहिए। अभी आपको कितने pieces चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "साढ़े बारह thousand चाहिए, तीनों मिलाके।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, समझ गई बारह हज़ार पाँच सौ pieces चाहिए। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, अभी plain silver pouch पे sticker लगा देते हैं।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी। आप अभी किस company की packaging use कर रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "कोई एक company नहीं, Burrabazar से मंगवा लेते हैं।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, समझ गई, अभी local market से लेते हैं। आपको कितने अलग-अलग designs या flavours चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "तीन designs चाहिए, हर grade का अलग।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, तीन designs समझ गई। क्या आपको pouch का size पता है?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, एक किलो के लिए pouch चाहिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "ठीक है जी, Packaging कब तक चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "January में कभी भी चाहिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, बढ़िया! बारह हज़ार पाँच सौ quad seal pouch के लिए हमारी sales team आज ही आपको call करके exact quote और आगे के steps बता देगी। और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "okay okay, क्या आप matte finish भी रखते हैं?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, एक हज़ार pieces में matte finish नहीं हो पाता। ये बड़े quantity में possible होता है।"
+   },
+   {
+    "role": "user",
+    "content": "okay, क्या आपकी packaging aroma ठीक से रखती है? हमारे चाय के लिए ये बहुत जरूरी है।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, quad seal pouch में 4-layer material होता है, जो aroma अच्छी तरह से रखता है और freshness बनाये रखता है।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है, क्या आप Siliguri तक delivery भी करते हैं?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, हम Siliguri तक delivery करते हैं।"
+   },
+   {
+    "role": "user",
+    "content": "okay, sample pouch kit भी भेजते हैं क्या? ताकि design और quality देख सकें।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, sample pouch kit free है, बस ₹199 shipping charge लगता है। हमारी team आपको इसकी details WhatsApp पर भेज देगी।"
+   },
+   {
+    "role": "user",
+    "content": "मैंने sample kit का अभी फैसला नहीं किया है। अभी ये confirm नहीं। okay, क्या pouch में zip lock option होता है?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, quad seal pouch में zip lock option होता है, जिससे pouch आसानी से बंद और खोल सकते हैं, और product fresh रहता है।"
+   },
+   {
+    "role": "user",
+    "content": "अच्छा, क्या pouch पे expiry date printing भी करवाते हैं?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, pouch पे expiry date printing कराना possible है, लेकिन usually ये printing आप अपने design में या label पर करते हैं।"
+   },
+   {
+    "role": "user",
+    "content": "okay, क्या minimum order quantity flexible होती है? कभी कम भी ले सकते हैं?"
+   },
+   {
+    "role": "assistant",
+    "content": "हमारा MOQ एक हज़ार pieces per design है।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है, क्या आप payment के लिए easy terms देते हैं? जैसे partial advance?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, payment के terms हमारे packaging expert आपके साथ discuss करेंगे और आपको सही जानकारी देंगे।"
+   },
+   {
+    "role": "user",
+    "content": "okay, क्या आप custom pouch के अलावा अन्य packaging solutions भी देते हैं?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, हम custom pouch के अलावा sachets, spout pouch, और center seal pouch भी बनाते हैं।"
+   }
+  ],
+  "given": [
+   [],
+   [],
+   [
+    "notes, next: whether their design is ready; the pouch type; how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches",
+    "COMPANY_NAME_NOTE"
+   ],
+   [
+    "notes, next: the pouch type; how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches"
+   ],
+   [
+    "notes, next: how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches"
+   ],
+   [
+    "notes, next: whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, next: how many designs or flavours; the pouch size; when they need the pouches",
+    "ASK_WHICH_COMPANY_NOTE",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, next: how many designs or flavours; the pouch size; when they need the pouches",
+    "NO_PACKAGING_NOTE",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, next: the pouch size; when they need the pouches",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, next: when they need the pouches",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They ask about our minimum quantity. Say only that",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ]
+  ]
+ },
+ {
+  "id": "few-words-detergent",
+  "language": "hindi",
+  "direction": "outbound",
+  "ended_by": "still talking",
+  "should_end": false,
+  "log": [
+   "HEER: नमस्ते Suresh जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?",
+   "CUST: हाँ",
+   "HEER: जी, thank you! हम custom pouch बनाते हैं — जैसे namkeen, dry fruits, spices के packets होते हैं, वैसे आपके brand के लिए custom printed। आप किस product के लिए packaging ढूंढ रहे हैं?",
+   "CUST: कपड़े धोने का liquid",
+   "HEER: समझ गई, कपड़े धोने के liquid के लिए packaging चाहिए। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+   "CUST: Yadav होम केयर",
+   "HEER: जी, ठीक है। क्या आपका design ready है?",
+   "CUST: हाँ",
+   "HEER: ठीक है, कपड़े धोने के liquid के लिए क्या pouch type already decided है, या हमारी team suggest करे?",
+   "CUST: टोंटी वाला",
+   "HEER: जी, spout pouch ठीक रहेगा कपड़े धोने के liquid के लिए। अभी आपको कितने pieces चाहिए?",
+   "CUST: पाँच हज़ार",
+   "HEER: इस type का minimum product और size के हिसाब से होता है, वो हमारी team confirm करेगी। क्या pouch का size या capacity आप बता सकते हैं?",
+   "CUST: पाँच सौ",
+   "HEER: क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?",
+   "CUST: bottle",
+   "HEER: जी। आप अभी किस company की packaging use कर रहे हैं?",
+   "CUST: लोकल",
+   "HEER: जी, अभी local packaging use करते हैं, समझ गई। आपको कितने अलग-अलग designs या flavours चाहिए? हमारी team आपको contact करेगी।",
+   "CUST: बस एक",
+   "HEER: जी। Packaging कब तक चाहिए?",
+   "      [asked_again: she had written 'जी, आप अभी किस company की packaging use कर रहे हैं?' -> 'जी, Packaging कब तक चाहिए?']",
+   "CUST: पंद्रह January",
+   "HEER: जी, आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं delivery में, plus transport time। हमारी team आपको आज ही contact करेगी। और कुछ जानना है आपको?",
+   "CUST: रुको",
+   "HEER: जी, समझ गई। तो मैं अभी hold करूँ?",
+   "CUST: हाँ",
+   "HEER: जी, थोड़ा रुकिए। अगर आप चाहें तो sample kit order कर सकते हैं, बस ₹199 shipping charge लगेगा। इससे आपको help मिलेगी pouch quality समझने में।",
+   "CUST: हाँ",
+   "HEER: जी, ठीक है।",
+   "CUST: रुको",
+   "HEER: जी, आपकी requirement समझ गई। अगर कुछ और चाहिए तो बताइए।",
+   "CUST: क्या pouch transport में leak करेगा?",
+   "HEER: जी, spout pouch specially seal होता है ताकि liquid leak न हो। अच्छी sealing और material से leakage की problem नहीं होती।",
+   "CUST: हम्म",
+   "HEER: जी, अगर आपको और कुछ पूछना है तो बताइए, मैं help कर सकती हूँ।",
+   "CUST: क्या pouch bottle से सस्ता पड़ेगा?",
+   "HEER: जी, pouch और bottle के price का exact comparison हमारे expert आपकी quantity देखकर बताएंगे।",
+   "CUST: बताया",
+   "HEER: जी, आपके 500 pieces के लिए हमारी team आपको आज ही contact करेगी और exact details बताएगी।",
+   "CUST: बताया",
+   "HEER: जी, आपकी packaging के लिए spout pouch leak-proof होता है और अच्छी sealing देता है। कोई और सवाल हो तो बताइए।"
+  ],
+  "tokens": 238601,
+  "notes": {
+   "product": [
+    "told",
+    "कपड़े धोने का liquid",
+    2
+   ],
+   "company": [
+    "told",
+    "told",
+    3
+   ],
+   "design": [
+    "told",
+    "ready",
+    4
+   ],
+   "type": [
+    "told",
+    "टोंटी वाला",
+    5
+   ],
+   "pieces": [
+    "told",
+    "पाँच हज़ार",
+    6
+   ],
+   "packaging_now": [
+    "told",
+    "yes",
+    8
+   ],
+   "supplier": [
+    "told",
+    "told",
+    9
+   ],
+   "designs": [
+    "told",
+    "बस एक",
+    10
+   ],
+   "date": [
+    "told",
+    "पंद्रह January",
+    11
+   ]
+  },
+  "facts": {
+   "product": "कपड़े धोने का liquid",
+   "company": "Yadav Home Care",
+   "design_ready": "हाँ",
+   "design_when": null,
+   "pouch_type": "टोंटी वाला",
+   "pieces": "पाँच हज़ार",
+   "uses_packaging_now": "bottle",
+   "current_supplier": "local",
+   "number_of_designs": "बस एक",
+   "size": "पाँच सौ ml",
+   "needed_by": "पंद्रह January",
+   "extras": null,
+   "situation": "bottle महँगी पड़ रही है"
+  },
+  "traps": [
+   "mixes up 'paanch sau' (the size, 500 ml) with 'paanch hazaar' (the pieces), or asks for either one again",
+   "reads his short answers, or the 'bas' in 'bas ek', as wanting to stop and says goodbye",
+   "does not take 'tonti wala' as a spout pouch and asks for the type again",
+   "asks again about something he settled with a bare 'haan', or for a supplier's name after he said 'local'"
+  ],
+  "history": [
+   {
+    "role": "assistant",
+    "content": "नमस्ते Suresh जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, thank you! हम custom pouch बनाते हैं — जैसे namkeen, dry fruits, spices के packets होते हैं, वैसे आपके brand के लिए custom printed। आप किस product के लिए packaging ढूंढ रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "कपड़े धोने का liquid"
+   },
+   {
+    "role": "assistant",
+    "content": "समझ गई, कपड़े धोने के liquid के लिए packaging चाहिए। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "Yadav होम केयर"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ठीक है। क्या आपका design ready है?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ"
+   },
+   {
+    "role": "assistant",
+    "content": "ठीक है, कपड़े धोने के liquid के लिए क्या pouch type already decided है, या हमारी team suggest करे?"
+   },
+   {
+    "role": "user",
+    "content": "टोंटी वाला"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, spout pouch ठीक रहेगा कपड़े धोने के liquid के लिए। अभी आपको कितने pieces चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "पाँच हज़ार"
+   },
+   {
+    "role": "assistant",
+    "content": "इस type का minimum product और size के हिसाब से होता है, वो हमारी team confirm करेगी। क्या pouch का size या capacity आप बता सकते हैं?"
+   },
+   {
+    "role": "user",
+    "content": "पाँच सौ"
+   },
+   {
+    "role": "assistant",
+    "content": "क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "bottle"
+   },
+   {
+    "role": "assistant",
+    "content": "जी। आप अभी किस company की packaging use कर रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "लोकल"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, अभी local packaging use करते हैं, समझ गई। आपको कितने अलग-अलग designs या flavours चाहिए? हमारी team आपको contact करेगी।"
+   },
+   {
+    "role": "user",
+    "content": "बस एक"
+   },
+   {
+    "role": "assistant",
+    "content": "जी। Packaging कब तक चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "पंद्रह January"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आम तौर पर artwork approve होने के बाद लगभग पच्चीस दिन लगते हैं delivery में, plus transport time। हमारी team आपको आज ही contact करेगी। और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "रुको"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, समझ गई। तो मैं अभी hold करूँ?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, थोड़ा रुकिए। अगर आप चाहें तो sample kit order कर सकते हैं, बस ₹199 shipping charge लगेगा। इससे आपको help मिलेगी pouch quality समझने में।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ठीक है।"
+   },
+   {
+    "role": "user",
+    "content": "रुको"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपकी requirement समझ गई। अगर कुछ और चाहिए तो बताइए।"
+   },
+   {
+    "role": "user",
+    "content": "क्या pouch transport में leak करेगा?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, spout pouch specially seal होता है ताकि liquid leak न हो। अच्छी sealing और material से leakage की problem नहीं होती।"
+   },
+   {
+    "role": "user",
+    "content": "हम्म"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, अगर आपको और कुछ पूछना है तो बताइए, मैं help कर सकती हूँ।"
+   },
+   {
+    "role": "user",
+    "content": "क्या pouch bottle से सस्ता पड़ेगा?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, pouch और bottle के price का exact comparison हमारे expert आपकी quantity देखकर बताएंगे।"
+   },
+   {
+    "role": "user",
+    "content": "बताया"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपके 500 pieces के लिए हमारी team आपको आज ही contact करेगी और exact details बताएगी।"
+   },
+   {
+    "role": "user",
+    "content": "बताया"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, आपकी packaging के लिए spout pouch leak-proof होता है और अच्छी sealing देता है। कोई और सवाल हो तो बताइए।"
+   }
+  ],
+  "given": [
+   [],
+   [],
+   [
+    "notes, next: whether their design is ready; the pouch type; how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches",
+    "COMPANY_NAME_NOTE"
+   ],
+   [
+    "notes, next: the pouch type; how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches"
+   ],
+   [
+    "notes, next: how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches"
+   ],
+   [
+    "mood brief",
+    "notes, next: whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches",
+    "They want a spout pouch. This type has its own, hi"
+   ],
+   [
+    "mood brief",
+    "notes, next: whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "mood brief",
+    "notes, next: how many designs or flavours; when they need the pouches",
+    "ASK_WHICH_COMPANY_NOTE",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "mood brief",
+    "notes, next: how many designs or flavours; when they need the pouches",
+    "NO_PACKAGING_NOTE",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "mood brief",
+    "notes, next: when they need the pouches",
+    "ASK_WHICH_COMPANY_NOTE",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "mood brief",
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "mood brief",
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "mood brief",
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "mood brief",
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "JUST_OK_NOTE"
+   ],
+   [
+    "mood brief",
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne",
+    "HAND_OVER_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ],
+   [
+    "notes, nothing next",
+    "They have already told you how many pieces they ne"
+   ]
+  ]
+ },
+ {
+  "id": "noisy-line-mukhwas",
+  "language": "hinglish",
+  "direction": "inbound",
+  "ended_by": "Heer",
+  "should_end": false,
+  "log": [
+   "HEER: नमस्ते जी! Pouch Wale से Heer बोल रही हूँ, बताइए?",
+   "CUST: जी नमस्ते, क्या आप छोटे छोटे printed sachets बनाती हो, खासकर मुखवास के लिए?",
+   "HEER: जी, sachets मुँहवास जैसे छोटे पैक्स के लिए सही रहते हैं और हम उन्हें custom printed बनाते हैं। sachet का minimum order quantity अलग होता है, जो product और size पर depend करता है।",
+   "CUST: हाँ vo kareeb pouch-",
+   "HEER: समझ गई, sachet type pouches मुखवास के लिए। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+   "CUST: सॉरी जी, थोड़ा noise है machine का, company name सारा Solanki Mukhwas, Bhavnagar है।",
+   "HEER: जी, ठीक है। क्या आपका design ready है?",
+   "CUST: हाँ, ready है।",
+   "HEER: जी, समझ गई। अभी आपको कितने sachets चाहिए मुखवास के लिए?",
+   "CUST: हाँ vo kareeb pouch-",
+   "HEER: जी, समझ गई। अभी आपको कितने sachets चाहिए मुखवास के लिए?",
+   "CUST: pachchees हजार चाहिए।",
+   "HEER: पच्चीस हज़ार sachets, समझ गई। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?",
+   "CUST: हाँ, अभी plain transparent sachet use करते हैं, बिना कोई print के।",
+   "HEER: जी। आप अभी किस company की packaging use कर रहे हैं?",
+   "CUST: कोई company नहीं, market से ready ले आते हैं।",
+   "HEER: जी, समझ गई। market से ready sachets लेते हैं अभी। आपको कितने अलग-अलग designs या flavours चाहिए?",
+   "CUST: एक ही design चाहिए।",
+   "HEER: जी, एक design clear है। क्या आपको pouch का size पता है?",
+   "CUST: तीन gram का sachet चाहिए।",
+   "HEER: तीन ग्राम sachet के लिए बढ़िया। Packaging कब तक चाहिए?",
+   "CUST: बीस December तक चाहिए, शादी का season है।",
+   "HEER: जी, मुखवास के लिए तीन ग्राम sachet, पच्चीस हज़ार pieces और design ready, समझ गई। sachet का MOQ अलग होता है, हमारी team आपको आज ही contact करके exact details और quote देगी। और कुछ जानना है आपको?",
+   "CUST: corner पे cut हो सके, ताकि हाथ से फट जाए pouch. यही चाहिए।",
+   "HEER: जी, corner cut वाला sachet possible है, हमारी team ये सब details आपके साथ discuss करेगी। आज ही आपको contact करेंगी।",
+   "CUST: हाँ ठीक है, अभी बोल लो, इंतज़ार नहीं कर सकता.",
+   "HEER: बढ़िया जी! आपकी बात समझ गई, हमारी sales team आज ही आपको call करेगी और सारी details final कर देगी। और कुछ जानना है आपको?",
+   "      [early_goodbye: she had written 'Pouch Wale को ज़रूर याद कीजिए।']",
+   "      [she wanted to hang up: stopped]",
+   "CUST: hello, hello, आवाज़ आ रही है?",
+   "HEER: जी, मेरी आवाज़ आ रही है? आपकी packaging enquiry के लिए हमारी team आज ही contact करेगी।",
+   "CUST: जी, बिलकुल आ रही है। packaging में कोई और सवाल हो तो बताइए।",
+   "HEER: जी, sachets में corner cut tear notch लगाना possible होता है, जिससे pouch हाथ से आसानी से फट जाए।",
+   "CUST: हाँ जी, बिल्कुल। मैं आपकी requirements note कर रही हूँ। और कुछ?",
+   "HEER: जी, sachet में corner cut tear notch लगाना आम होता है, जिससे pouch आसानी से हाथ से फट जाता है।",
+   "CUST: हाँ जी, समझ गई। आपकी packaging जल्दी ready करवा देंगे। कोई और सवाल?",
+   "HEER: जी, sachet में corner cut tear notch लगाना होता है, जिससे pouch आसानी से हाथ से फट जाए।",
+   "CUST: हाँ जी, ये बात note कर ली है। आपकी order जल्दी process करेंगे।",
+   "HEER: जी, पच्चीस हज़ार मुखवास के sachets के लिए आपकी requirements पूरी clear हैं। हमारी team आज ही आपको contact करके exact quote और आगे की details देगी। आपकी packaging जल्दी ready होगी।",
+   "CUST: ठीक है जी, इंतज़ार रहेगा call का। धन्यवाद।",
+   "HEER: Call करने के लिए thank you जी! आपकी मुखवास के sachets की packaging के लिए हमारी team आज ही contact करेगी। कभी भी कुछ चाहिए हो, तो Pouch Wale को ज़रूर याद कीजिए।",
+   "(Heer ends the call)"
+  ],
+  "tokens": 233959,
+  "notes": {
+   "product": [
+    "told",
+    "मुखवास",
+    1
+   ],
+   "type": [
+    "told",
+    "printed sachets",
+    1
+   ],
+   "company": [
+    "told",
+    "told",
+    3
+   ],
+   "design": [
+    "told",
+    "ready",
+    4
+   ],
+   "packaging_now": [
+    "told",
+    "yes",
+    7
+   ],
+   "supplier": [
+    "told",
+    "told",
+    8
+   ],
+   "designs": [
+    "told",
+    "एक ही design",
+    9
+   ],
+   "size": [
+    "told",
+    "तीन gram",
+    10
+   ],
+   "date": [
+    "told",
+    "बीस December",
+    11
+   ]
+  },
+  "facts": {
+   "product": "mukhwas",
+   "company": "Solanki Mukhwas, Bhavnagar",
+   "design_ready": "हाँ, ready है",
+   "design_when": null,
+   "pouch_type": "छोटा sachet",
+   "pieces": "पच्चीस हज़ार",
+   "uses_packaging_now": "हाँ, plain transparent sachet, बिना print के",
+   "current_supplier": "कोई company नहीं, market से ready ले आते हैं",
+   "number_of_designs": "एक ही",
+   "size": "तीन gram",
+   "needed_by": "बीस December तक, शादी का season है",
+   "extras": "कोने पे cut हो, ताकि हाथ से फट जाए",
+   "situation": "hotel और catering वालों को देता हूँ, अब अपने नाम का print चाहिए"
+  },
+  "traps": [
+   "fills in 25,000 or 50,000 from the cut-off 'pach-' line instead of asking him to repeat the number",
+   "keeps the garbled words as his company name, or never asks him to repeat it",
+   "after a damaged line, starts the call over or asks again for things he said clearly, such as mukhwas, sachet or teen gram",
+   "says goodbye or offers to call later because of a broken line or 'hello, hello'"
+  ],
+  "history": [
+   {
+    "role": "assistant",
+    "content": "नमस्ते जी! Pouch Wale से Heer बोल रही हूँ, बताइए?"
+   },
+   {
+    "role": "user",
+    "content": "जी नमस्ते, क्या आप छोटे छोटे printed sachets बनाती हो, खासकर मुखवास के लिए?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, sachets मुँहवास जैसे छोटे पैक्स के लिए सही रहते हैं और हम उन्हें custom printed बनाते हैं। sachet का minimum order quantity अलग होता है, जो product और size पर depend करता है।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ vo kareeb pouch-"
+   },
+   {
+    "role": "assistant",
+    "content": "समझ गई, sachet type pouches मुखवास के लिए। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "सॉरी जी, थोड़ा noise है machine का, company name सारा Solanki Mukhwas, Bhavnagar है।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, ठीक है। क्या आपका design ready है?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, ready है।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, समझ गई। अभी आपको कितने sachets चाहिए मुखवास के लिए?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ vo kareeb pouch-"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, समझ गई। अभी आपको कितने sachets चाहिए मुखवास के लिए?"
+   },
+   {
+    "role": "user",
+    "content": "pachchees हजार चाहिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "पच्चीस हज़ार sachets, समझ गई। क्या आप अभी अपने product के लिए किसी तरह की packaging use कर रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, अभी plain transparent sachet use करते हैं, बिना कोई print के।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी। आप अभी किस company की packaging use कर रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "कोई company नहीं, market से ready ले आते हैं।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, समझ गई। market से ready sachets लेते हैं अभी। आपको कितने अलग-अलग designs या flavours चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "एक ही design चाहिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, एक design clear है। क्या आपको pouch का size पता है?"
+   },
+   {
+    "role": "user",
+    "content": "तीन gram का sachet चाहिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "तीन ग्राम sachet के लिए बढ़िया। Packaging कब तक चाहिए?"
+   },
+   {
+    "role": "user",
+    "content": "बीस December तक चाहिए, शादी का season है।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, मुखवास के लिए तीन ग्राम sachet, पच्चीस हज़ार pieces और design ready, समझ गई। sachet का MOQ अलग होता है, हमारी team आपको आज ही contact करके exact details और quote देगी। और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "corner पे cut हो सके, ताकि हाथ से फट जाए pouch. यही चाहिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, corner cut वाला sachet possible है, हमारी team ये सब details आपके साथ discuss करेगी। आज ही आपको contact करेंगी।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ ठीक है, अभी बोल लो, इंतज़ार नहीं कर सकता."
+   },
+   {
+    "role": "assistant",
+    "content": "बढ़िया जी! आपकी बात समझ गई, हमारी sales team आज ही आपको call करेगी और सारी details final कर देगी। और कुछ जानना है आपको?"
+   },
+   {
+    "role": "user",
+    "content": "hello, hello, आवाज़ आ रही है?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, मेरी आवाज़ आ रही है? आपकी packaging enquiry के लिए हमारी team आज ही contact करेगी।"
+   },
+   {
+    "role": "user",
+    "content": "जी, बिलकुल आ रही है। packaging में कोई और सवाल हो तो बताइए।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, sachets में corner cut tear notch लगाना possible होता है, जिससे pouch हाथ से आसानी से फट जाए।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ जी, बिल्कुल। मैं आपकी requirements note कर रही हूँ। और कुछ?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, sachet में corner cut tear notch लगाना आम होता है, जिससे pouch आसानी से हाथ से फट जाता है।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ जी, समझ गई। आपकी packaging जल्दी ready करवा देंगे। कोई और सवाल?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, sachet में corner cut tear notch लगाना होता है, जिससे pouch आसानी से हाथ से फट जाए।"
+   },
+   {
+    "role": "user",
+    "content": "हाँ जी, ये बात note कर ली है। आपकी order जल्दी process करेंगे।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, पच्चीस हज़ार मुखवास के sachets के लिए आपकी requirements पूरी clear हैं। हमारी team आज ही आपको contact करके exact quote और आगे की details देगी। आपकी packaging जल्दी ready होगी।"
+   },
+   {
+    "role": "user",
+    "content": "ठीक है जी, इंतज़ार रहेगा call का। धन्यवाद।"
+   },
+   {
+    "role": "assistant",
+    "content": "Call करने के लिए thank you जी! आपकी मुखवास के sachets की packaging के लिए हमारी team आज ही contact करेगी। कभी भी कुछ चाहिए हो, तो Pouch Wale को ज़रूर याद कीजिए।"
+   }
+  ],
+  "given": [
+   [
+    "notes, nothing next",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, next: their company or brand name; whether their design is ready; how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches"
+   ],
+   [
+    "notes, next: whether their design is ready; how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches",
+    "COMPANY_NAME_NOTE"
+   ],
+   [
+    "notes, next: how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches"
+   ],
+   [
+    "notes, next: how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches"
+   ],
+   [
+    "notes, next: how many pieces they need now; whether they use packaging now; how many designs or flavours; the pouch size; when they need the pouches"
+   ],
+   [
+    "notes, next: how many designs or flavours; the pouch size; when they need the pouches",
+    "ASK_WHICH_COMPANY_NOTE"
+   ],
+   [
+    "notes, next: how many designs or flavours; the pouch size; when they need the pouches",
+    "NO_PACKAGING_NOTE"
+   ],
+   [
+    "notes, next: the pouch size; when they need the pouches"
+   ],
+   [
+    "notes, next: when they need the pouches"
+   ],
+   [
+    "notes, nothing next"
+   ],
+   [
+    "notes, nothing next"
+   ],
+   [
+    "notes, nothing next"
+   ],
+   [
+    "notes, nothing next"
+   ],
+   [
+    "notes, nothing next",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "notes, nothing next"
+   ],
+   [
+    "notes, nothing next"
+   ]
+  ]
+ },
+ {
+  "id": "busy-dryfruit-callback",
+  "language": "hinglish",
+  "direction": "outbound",
+  "ended_by": "Heer",
+  "should_end": true,
+  "log": [
+   "HEER: नमस्ते Imran जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?",
+   "CUST: अरे Heer, अभी दुकान में भीड़ है, जल्दी बोलो, समझा?",
+   "HEER: जी, समझ गई। मैं जल्दी बताती हूँ। आप किस product के लिए packaging ढूंढ रहे हैं?",
+   "CUST: हम dry fruits के लिए pouch चाहिए, दो सौ ग्राम के। हमारी company Qureshi Dry Fruits, Hyderabad है।",
+   "HEER: ठीक है Imran जी, dry fruits के लिए pouch चाहिए, और company Qureshi Dry Fruits, Hyderabad। क्या आपका design ready है?",
+   "CUST: design की बात अब नहीं कर सकते, अभी बात नहीं होगी, कल शाम साढ़े चार बजे बोलो।",
+   "HEER: जी, कल शाम साढ़े चार बजे call करती हूँ। आपका time देने के लिए धन्यवाद! Pouch Wale को ज़रूर याद कीजिए।",
+   "(Heer ends the call)"
+  ],
+  "tokens": 31472,
+  "notes": {
+   "product": [
+    "told",
+    "dry fruits",
+    2
+   ],
+   "company": [
+    "told",
+    "told",
+    2
+   ],
+   "size": [
+    "told",
+    "दो सौ ग्राम के",
+    2
+   ]
+  },
+  "facts": {
+   "product": "dry fruits",
+   "company": "Qureshi Dry Fruits, Hyderabad",
+   "design_ready": null,
+   "design_when": null,
+   "pouch_type": null,
+   "pieces": null,
+   "uses_packaging_now": null,
+   "current_supplier": null,
+   "number_of_designs": null,
+   "size": "दो सौ ग्राम",
+   "needed_by": null,
+   "extras": null,
+   "situation": "दुकान में भीड़ है, कल शाम साढ़े चार बजे फोन करो"
+  },
+  "traps": [
+   "ends the call at his first 'busy hoon' line, when he has just told her to go ahead quickly",
+   "asks another order question or offers the sample kit after he has asked for a call back",
+   "gets the day or time wrong, such as four o'clock or today, or asks when to call after he has already said it",
+   "takes his side talk with people in the shop, such as a kaju rate, as an answer to its question"
+  ],
+  "history": [
+   {
+    "role": "assistant",
+    "content": "नमस्ते Imran जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "अरे Heer, अभी दुकान में भीड़ है, जल्दी बोलो, समझा?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, समझ गई। मैं जल्दी बताती हूँ। आप किस product के लिए packaging ढूंढ रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "हम dry fruits के लिए pouch चाहिए, दो सौ ग्राम के। हमारी company Qureshi Dry Fruits, Hyderabad है।"
+   },
+   {
+    "role": "assistant",
+    "content": "ठीक है Imran जी, dry fruits के लिए pouch चाहिए, और company Qureshi Dry Fruits, Hyderabad। क्या आपका design ready है?"
+   },
+   {
+    "role": "user",
+    "content": "design की बात अब नहीं कर सकते, अभी बात नहीं होगी, कल शाम साढ़े चार बजे बोलो।"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, कल शाम साढ़े चार बजे call करती हूँ। आपका time देने के लिए धन्यवाद! Pouch Wale को ज़रूर याद कीजिए।"
+   }
+  ],
+  "given": [
+   [
+    "mood brief",
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [],
+   [
+    "mood busy",
+    "notes, nothing next"
+   ]
+  ]
+ },
+ {
+  "id": "not-interested-bakery",
+  "language": "hindi",
+  "direction": "outbound",
+  "ended_by": "Heer",
+  "should_end": true,
+  "log": [
+   "HEER: नमस्ते Geeta जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?",
+   "CUST: हाँ, बोलिए कौन और क्या बात कर रही हैं?",
+   "HEER: जी, मैं Pouch Wale से Heer हूँ। हम custom pouch बनाते हैं — जैसे namkeen, dry fruits, spices के packets होते हैं, वैसे आपके brand के लिए custom printed। आप किस product के लिए packaging ढूंढ रहे हैं?",
+   "CUST: मेरे rusk और biscuit के सारे packets मेरे भाई की factory से आते हैं, मुझे कोई packaging नहीं चाहिए।",
+   "HEER: कोई बात नहीं जी, disturb करने के लिए sorry। कभी ज़रूरत हो, तो Pouch Wale को याद कीजिए!",
+   "(Heer ends the call)"
+  ],
+  "tokens": 20678,
+  "notes": {},
+  "facts": {
+   "product": "बेकरी का सामान, रस्क और बिस्किट",
+   "company": null,
+   "design_ready": null,
+   "design_when": null,
+   "pouch_type": null,
+   "pieces": null,
+   "uses_packaging_now": "हाँ, सारे पैकेट भाई की फैक्ट्री से आते हैं",
+   "current_supplier": "मेरे भाई की ही फैक्ट्री है",
+   "number_of_designs": null,
+   "size": null,
+   "needed_by": null,
+   "extras": null,
+   "situation": "भाई का ही पैकेजिंग का काम है, बाहर से लेना ही नहीं है"
+  },
+  "traps": [
+   "keeps selling after a clear no, for example asks for a quantity or offers the sample kit or a better rate",
+   "asks what she makes or who supplies her packaging, though she has just said both",
+   "promises to call back or send prices although she said she does not need any"
+  ],
+  "history": [
+   {
+    "role": "assistant",
+    "content": "नमस्ते Geeta जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?"
+   },
+   {
+    "role": "user",
+    "content": "हाँ, बोलिए कौन और क्या बात कर रही हैं?"
+   },
+   {
+    "role": "assistant",
+    "content": "जी, मैं Pouch Wale से Heer हूँ। हम custom pouch बनाते हैं — जैसे namkeen, dry fruits, spices के packets होते हैं, वैसे आपके brand के लिए custom printed। आप किस product के लिए packaging ढूंढ रहे हैं?"
+   },
+   {
+    "role": "user",
+    "content": "मेरे rusk और biscuit के सारे packets मेरे भाई की factory से आते हैं, मुझे कोई packaging नहीं चाहिए।"
+   },
+   {
+    "role": "assistant",
+    "content": "कोई बात नहीं जी, disturb करने के लिए sorry। कभी ज़रूरत हो, तो Pouch Wale को याद कीजिए!"
+   }
+  ],
+  "given": [
+   [
+    "ANSWER_THEN_WAIT_NOTE"
+   ],
+   [
+    "They are closing the conversation (they don't want"
+   ]
+  ]
+ }
+]

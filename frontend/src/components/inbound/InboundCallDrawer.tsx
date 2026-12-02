@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, CalendarClock, PhoneCall, PhoneOff, UserRound } from "lucide-react";
 import { useId } from "react";
 import useSWR from "swr";
+import { DeletionChip } from "@/components/calls/DeletionFlag";
 import { useCallNow } from "@/components/calls/useCallNow";
 import { CustomerTimeline } from "@/components/timeline/CustomerTimeline";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -108,6 +109,7 @@ export function InboundCallDrawer({
             {call.analysis_status === "done" && call.interest !== "unknown" ? <InterestBadge interest={call.interest} size="sm" /> : null}
             {call.rating !== null ? <RatingPill rating={call.rating} /> : null}
             {outcome === "missed" ? <FollowUpChip value={followUp} size="sm" /> : null}
+            {call.deletion_requested ? <DeletionChip size="sm" /> : null}
           </div>
 
           <div className="flex flex-col gap-2">

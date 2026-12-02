@@ -98,6 +98,7 @@ def test_full_conversation_end_call_recording_and_scoring(monkeypatch):
         llm = ScriptedLLM([
             "अच्छा जी, आप किस product के लिए pouch चाहते हैं?",
             "बहुत बढ़िया! हमारे packaging expert आज ही आपको quote भेजेंगे। धन्यवाद! [END_CALL]",
+            "जी, आपका time देने के लिए thank you! Pouch Wale को ज़रूर याद कीजिए। [END_CALL]",
         ])
         s, t = await _new_session(lead_id, _cfg(), llm, monkeypatch)
         run = asyncio.create_task(s.run())
@@ -111,6 +112,9 @@ def test_full_conversation_end_call_recording_and_scoring(monkeypatch):
         await stt.say("हाँ जी बताइए, हमें pouch चाहिए")
         await _wait(lambda: len(t.audio) > greeting_audio and s.state == "listening", timeout=6)
         await stt.say("rice के लिए, पाँच हज़ार pieces, दो हफ़्ते में")
+        await _wait(lambda: len(llm.calls) == 2 and s.state == "listening", timeout=6)
+        assert not s.ending  # an order is no reason to hang up, whatever the model wrote
+        await stt.say("ठीक है, thank you")
         await asyncio.wait_for(run, timeout=8)
         # post-call analysis runs as a background task in this loop
         await _wait(lambda: _call(s.uuid).analysis_status == "done", timeout=5)
@@ -121,11 +125,11 @@ def test_full_conversation_end_call_recording_and_scoring(monkeypatch):
     assert t.closed_reason == "agent_ended"
     # the LLM saw the greeting + the customer's words in order
     roles = [m["role"] for m in llm.calls[1]]
-    assert roles[0] == "system" and roles[-1] == "user"
+    assert roles[0] == "system" and [r for r in roles if r != "system"][-1] == "user"
     assert "[END_CALL]" not in " ".join(FakeTTSStream.sentences)  # marker never spoken
 
     turns = _turns(s.uuid)
-    assert [r for r, _, _ in turns] == ["agent", "user", "agent", "user", "agent"]
+    assert [r for r, _, _ in turns] == ["agent", "user", "agent", "user", "agent", "user", "agent"]
     assert turns[0][1].startswith("नमस्ते Rahul जी")
     assert "[END_CALL]" not in turns[-1][1]
 
@@ -135,7 +139,7 @@ def test_full_conversation_end_call_recording_and_scoring(monkeypatch):
     assert call.status == "completed" and call.end_reason == "agent_ended"
     assert call.duration_sec and call.duration_sec > 0
     assert call.recording_path and session_mod.recording_abs_path(call.recording_path) is not None
-    assert call.metrics["turns"] == 2 and call.metrics["user_words"] > 0
+    assert call.metrics["turns"] == 3 and call.metrics["user_words"] > 0
     assert "avg_latency_ms" in call.metrics
     with SessionLocal() as db:
         lead = db.get(Lead, call.lead_id)
@@ -157,7 +161,9 @@ def test_silence_prompt_then_goodbye_then_hangup(monkeypatch):
     cfg = _cfg()
     texts = [txt for role, txt, _ in _turns(s.uuid) if role == "agent"]
     assert texts[1] == cfg["silence_prompt_text"]
-    assert texts[2] == cfg["silence_goodbye_text"]
+    # placeholders are filled, never spoken literally: "{company_name} की तरफ़ से" -> "PouchWale की तरफ़ से"
+    assert texts[2] == cfg["silence_goodbye_text"].replace("{company_name}", cfg["company_name"])
+    assert "{" not in texts[2] and cfg["company_name"] in texts[2]
     # greeting(~0.9s wait + 0.2s audio) + 1s silence + prompt 0.2s + 0.5s + goodbye 0.2s
     assert 2.5 < elapsed < 6, elapsed
 
@@ -217,7 +223,12 @@ def test_barge_in_stops_agent_but_backchannel_does_not(monkeypatch):
     turns = _turns(s.uuid)
     interrupted = [txt for role, txt, intr in turns if role == "agent" and intr]
     assert interrupted and "stand-up pouch" in interrupted[0]
-    assert llm.calls[1][-1] == {"role": "user", "content": "रुकिए रुकिए एक minute"}
+    asked = llm.calls[1]
+    assert [m for m in asked if m["role"] == "user"][-1] == {"role": "user", "content": "रुकिए रुकिए एक minute"}
+    # they asked for something, so she answers that (the cut answer is finished only after a mere reaction)
+    assert not any("Your last answer was cut off" in m["content"] for m in asked)
+    # cut as it began: what they never heard is not in her memory as said (call 77: a cut answer counted as given)
+    assert not any("Zipper pouch" in m["content"] for m in asked if m["role"] == "assistant")
     assert _call(s.uuid).end_reason == "manual_hangup"
 
 
@@ -238,6 +249,41 @@ def test_filler_plays_when_reply_is_slow(monkeypatch):
     assert asyncio.run(scenario()) is True
     # the reply's own leading "हम्म" is dropped after a filler already played
     assert not FakeTTSStream.sentences[0].startswith("हम्म")
+
+
+def test_filler_delay_counts_from_when_the_line_went_quiet(monkeypatch):
+    """The caller hears the whole silence, so the filler delay starts when their voice stopped, not when the final
+    transcript arrived (~0.7 s later on Sarvam). Call 54 (2026-11-19) had 2.1 s of silence before every answer."""
+    async def scenario(phone: str, voice_stopped_ago: float | None) -> float:
+        llm = ScriptedLLM(["हम custom design भी करते हैं और printing भी करते हैं।"], delay=0.25)  # a slow reply
+        s, t = await _new_session(_lead(phone), _cfg(filler_delay_ms=1000, silence_timeout_sec=30), llm, monkeypatch)
+        run = asyncio.create_task(s.run())
+        await _wait(lambda: s.greeted and s.state == "listening" and any(k.startswith("filler_") for k in s.clips))
+        s.play_until = time.monotonic() - 5  # the greeting ended long ago
+        s._last_voiced_at = time.monotonic() - voice_stopped_ago if voice_stopped_ago else 0.0
+        said = time.monotonic()
+        await FakeSTT.instances[-1].say("आप design भी करते हो?")
+        await _wait(lambda: s._filler_played, timeout=4)
+        after = time.monotonic() - said
+        await s.end("manual_hangup")
+        await asyncio.wait_for(run, timeout=5)
+        return after
+
+    # their voice stopped 0.8 s before the transcript came: the filler follows ~0.2 s later, not a whole second
+    assert asyncio.run(scenario("+919800000006", 0.8)) < 0.6
+    # our audio never heard the voice: counted from speech recognition's end of speech, the whole second
+    assert 0.8 < asyncio.run(scenario("+919800000007", None)) < 2.0
+    # the silence is long over already: still 0.2 s for a reply that is on its way to get the first word
+    assert 0.15 < asyncio.run(scenario("+919800000008", 3.0)) < 0.6
+
+
+def test_silence_starts_when_both_sides_are_quiet():
+    now = 1000.0
+    assert session_mod.silence_started(now, now - 0.7, now - 0.3, now - 9) == now - 0.7  # their voice, as we heard it
+    assert session_mod.silence_started(now, now - 0.7, now - 0.3, now - 0.2) == now - 0.2  # the agent talked longer
+    assert session_mod.silence_started(now, now - 0.7, now - 0.3, now + 2) == now  # the agent is still talking
+    assert session_mod.silence_started(now, 0.0, now - 0.3, now - 9) == now - 0.3  # our audio missed the voice
+    assert session_mod.silence_started(now, now - 30, now - 30, 0.0) == now  # nothing from this turn: from now
 
 
 def test_backchannel_rules():
@@ -270,6 +316,6 @@ def test_asked_for_english_stays_english_to_the_goodbye(monkeypatch):
         return s, llm
 
     s, llm = asyncio.run(scenario())
-    notes = [m[-1]["content"] if m[-1]["role"] == "system" else None for m in llm.calls]
-    assert notes == [ENGLISH_PREFERRED_NOTE, ENGLISH_PREFERRED_NOTE, None, None]
+    notes = [[m["content"] for m in call if m["role"] == "system"] for call in llm.calls]
+    assert [ENGLISH_PREFERRED_NOTE in n for n in notes] == [True, True, False, False]
     assert s.language_pref == "hindi"

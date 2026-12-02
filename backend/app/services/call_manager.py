@@ -28,9 +28,9 @@ from ..db import SessionLocal, UTCDateTime, utcnow
 from ..defaults import DEFAULT_AGENT_SETTINGS
 from ..models import ACTIVE_CALL_STATUSES, Call, CampaignLead, Lead, TranscriptTurn
 from ..schemas import call_list_out, lead_out
-from . import inbound_audio, telephony
+from . import inbound_audio, preflight, steady_voice, telephony
 from .agent_config import load_agent_settings
-from .analysis import analyze_call
+from .analysis import RETRY_AFTER_SEC, analyze_call
 from .events import bus, spawn
 from .memory import caller_memory
 from .phone import caller_e164
@@ -49,6 +49,8 @@ RINGING_STATUSES = ("queued", "initiated", "ringing")  # an outbound call nobody
 INBOUND_RATE_LIMIT = 5                       # more inbound calls than this from one number ...
 INBOUND_RATE_WINDOW = timedelta(minutes=10)  # ... within this window are rejected as busy (robocalls, spam)
 EARLY_HANGUP_TTL = 120.0                     # s a hangup that arrived before its answer request is remembered
+ASK_PROVIDER_AFTER_SEC = 20                  # s without a session or hangup webhook: ask the provider if it ended
+HANGUP_MESSAGE_WAIT_SEC = 5.0                # the provider's hang-up message comes 1.0-1.4 s after a customer hangs up
 INBOUND_GREETING_WAIT = 1.0                  # s the personalised greeting may still take once the stream is up
 OUTBOUND_GREETING_WAIT = 4.0                 # outbound greetings were synthesised while the phone rang
 MEMORY_WAIT = 1.5
@@ -118,8 +120,9 @@ def caller_id_name(raw: Any, cfg: dict) -> str | None:
     name = " ".join(str(raw or "").split())
     if not _NAME.match(name) or name.lower() in _NOT_A_NAME:
         return None
-    ours = {str(cfg.get(k) or "").strip().lower() for k in ("company_name", "agent_name")} - {""}
-    return None if name.lower() in ours else name
+    # compared without spaces or hyphens: our name is "Pouch Wale", written "PouchWale" too (2026-11-25)
+    ours = {re.sub(r"[\s_-]+", "", str(cfg.get(k) or "").lower()) for k in ("company_name", "agent_name")} - {""}
+    return None if re.sub(r"[\s_-]+", "", name.lower()) in ours else name
 
 
 def inbound_caller(raw_from: Any, raw_to: Any, raw_name: Any, cfg: dict) -> dict:
@@ -173,7 +176,8 @@ def resolve_inbound_lead(db, caller: dict, when) -> tuple[Lead | None, str]:
 def inbound_greeting(cfg: dict, lead: dict | None, caller_type: str | None) -> str:
     """'Nice to talk again' only for callers who really spoke with us before; everyone else gets the
     first-caller greeting (with their name when the number is a lead with a usable name)."""
-    key = "inbound_greeting_known" if caller_type == "returning" else "inbound_greeting"
+    returning = caller_type == "returning" and cfg.get("caller_memory", True)  # Settings: remember earlier calls
+    key = "inbound_greeting_known" if returning else "inbound_greeting"
     return fill_template(cfg.get(key) or DEFAULT_AGENT_SETTINGS[key], cfg, lead).strip()
 
 
@@ -234,6 +238,7 @@ class CallManager:
         self._finished: set[str] = set()
         self._analyzed: set[str] = set()
         self.hangup_received: set[str] = set()
+        self.hangup_codes: dict[str, str] = {}  # call -> the code in the provider's hang-up message
         self._watchdog_task: asyncio.Task | None = None
         # Provider CallUUID -> [lock, users]: one answer / hangup handler at a time per inbound call
         self._inbound_locks: dict[str, list] = {}
@@ -272,16 +277,21 @@ class CallManager:
                 q = q.where(Call.campaign_id == campaign_id)
             return len(db.scalars(q).all())
 
-    def _tts_task(self, text: str, cfg: dict) -> asyncio.Task | None:
-        """8 kHz greeting synthesis in the background (None result on failure: the session retries)."""
+    def _tts_task(self, text: str, cfg: dict, *, calm: bool = False) -> asyncio.Task | None:
+        """8 kHz greeting synthesis in the background (None result on failure: the session retries). calm: there is time
+        for a second take (the phone rings), once her normal pitch is known (steady_voice)."""
         if not text:
             return None
 
         async def synth() -> bytes | None:
             try:
+                normal = steady_voice.known_pitch(cfg) if calm else None
+                if normal is not None:
+                    return await steady_voice.calm_take(text, cfg, normal)
                 return await tts_rest(text, cfg, 8000)
             except Exception as e:  # noqa: BLE001
                 log.warning("greeting TTS failed: %s", e)
+                preflight.note_voice_error(e)  # refused for lack of credit: the next call asks before it dials
                 return None
 
         return asyncio.create_task(synth())
@@ -318,6 +328,13 @@ class CallManager:
         problems = self.provider_problems(phone=True)
         if problems:
             raise CallError("Cannot place call: " + "; ".join(problems))
+        # Proven right now that the customer would pick up a silent line (the voice provider has no credit, or
+        # the tunnel the phone provider reaches us through is not running): say so on the dashboard instead of
+        # ringing them. Nothing is stored and the lead is untouched; a campaign pauses without using up its
+        # list (the dialer's rule for a 400). A check that cannot tell lets the call go ahead.
+        blockers = await preflight.call_blockers()
+        if blockers:
+            raise CallError(" ".join([preflight.REFUSED, *blockers]))
         call_uuid = call_uuid or uuidlib.uuid4().hex
 
         def create() -> tuple[dict, dict, bool]:
@@ -333,7 +350,7 @@ class CallManager:
                                                        Call.status.in_(ACTIVE_CALL_STATUSES)).limit(1))
                 if busy:
                     raise CallError("This lead already has a call in progress", 409, reason="lead_busy")
-                callback = callback_due(db, lead)
+                callback = bool(cfg.get("caller_memory", True)) and callback_due(db, lead)
                 call = Call(uuid=call_uuid, lead_id=lead.id, campaign_id=campaign_id, channel="phone",
                             direction="outbound", status="queued", from_number=caller_e164(settings.caller_number) or settings.caller_number,
                             to_number=lead.phone, started_at=utcnow())
@@ -359,7 +376,7 @@ class CallManager:
             greeting_text = fill_template(cfg.get("opening_line", ""), cfg, lead).strip()
         self.prepared[call_uuid] = {
             "cfg": cfg, "lead": lead, "direction": "outbound", "purpose": "callback" if callback else "outbound",
-            "greeting_text": greeting_text, "greeting": self._tts_task(greeting_text, cfg),
+            "greeting_text": greeting_text, "greeting": self._tts_task(greeting_text, cfg, calm=True),
             "memory": self._memory_task(lead["id"], call_uuid, None, "outbound"),
         }
         try:
@@ -461,7 +478,8 @@ class CallManager:
                     lead = db.scalar(select(Lead).where(Lead.phone == call.from_number))
                 return {"direction": call.direction or "outbound", "caller_type": call.caller_type,
                         "from_number": call.from_number, "lead": lead_out(lead) if lead else None,
-                        "callback": bool(call.direction != "inbound" and lead is not None and callback_due(db, lead))}
+                        "callback": bool(cfg.get("caller_memory", True) and call.direction != "inbound"
+                                         and lead is not None and callback_due(db, lead))}
 
         info = await run_db(load)
         if info is None:
@@ -588,7 +606,7 @@ class CallManager:
         early = self._take_early_hangup(pid)
         if early is not None:  # the caller hung up before this answer request reached us
             status, end_reason, summary = _missed_by_hangup(early)
-            self.mark_hangup_received(call_uuid)
+            self.mark_hangup_received(call_uuid, early)
             await self.finish_unanswered(call_uuid, status, end_reason, summary=summary)
             return telephony.hangup_xml()
         self._prepare_inbound(call_uuid, cfg, res, caller)
@@ -827,11 +845,11 @@ class CallManager:
                     self._prune_early_hangups()
                     self._early_hangups[pid] = (time.monotonic(), dict(data))
                     return
-                self.mark_hangup_received(row["uuid"])  # the line is down: no REST hang-up needed later
+                code = self.mark_hangup_received(row["uuid"], data)  # the line is down: no REST hang-up needed later
                 session = self.sessions.get(row["uuid"])
                 if session is not None:
                     if not session.ending:
-                        await session.end("user_hangup")
+                        await session.end(session.stream_end_reason(code not in _OUR_SIDE_HANGUP))
                     return
                 if row["status"] not in ACTIVE_CALL_STATUSES:
                     return
@@ -875,7 +893,33 @@ class CallManager:
                 db.commit()
 
         await run_db(lead_update)
+        if session.end_reason == "error":
+            # a voice provider without credit ends calls exactly like this: the next phone call asks it first
+            preflight.suspect_voice(f"call {session.uuid} ended with an error")
+            spawn(self._explain_error_end(session.uuid))
         spawn(self._analyze_then_hooks(session.uuid, outcome))
+
+    async def _explain_error_end(self, call_uuid: str) -> None:
+        """A call that ended with an error gets its reason written on it when the reason can be proven at
+        that moment: the voice provider has no credit. The call's page then says so instead of nothing."""
+        try:
+            if await preflight.voice_has_no_credit():
+                out = await run_db(self._note_error, call_uuid, preflight.NO_CREDIT_ON_CALL)
+                if out:
+                    bus.publish({"type": "call.update", "call": out})
+        except Exception:  # noqa: BLE001
+            log.exception("could not note why %s ended with an error", call_uuid)
+
+    @staticmethod
+    def _note_error(call_uuid: str, note: str) -> dict | None:
+        with SessionLocal() as db:
+            call = db.scalar(select(Call).options(selectinload(Call.lead)).where(Call.uuid == call_uuid))
+            if call is None or call.error:
+                return None  # a reason is already written on it
+            call.error = note
+            db.commit()
+            db.refresh(call)
+            return call_list_out(call)
 
     async def _analyze_then_hooks(self, call_uuid: str, outcome: str) -> None:
         await self._run_hooks(call_uuid, outcome)
@@ -885,9 +929,15 @@ class CallManager:
         if len(self._analyzed) > 5000:
             self._analyzed.clear()
         try:
-            await analyze_call(call_uuid)
+            await self._check_who_hung_up(call_uuid)
+        except Exception:  # noqa: BLE001
+            log.exception("could not check who ended %s", call_uuid)
+        try:
+            await analyze_call(call_uuid, RETRY_AFTER_SEC)
         except Exception:  # noqa: BLE001
             log.exception("analysis crashed")
+        from .review import agent as review_agent  # (late import: review imports the settings store)
+        await review_agent.maybe_auto_run()  # every N new calls: an automatic call review
 
     async def _run_hooks(self, call_uuid: str, outcome: str) -> None:
         if call_uuid in self._finished:
@@ -988,11 +1038,98 @@ class CallManager:
             db.commit()
             return len(stale), to_analyze
 
-    def mark_hangup_received(self, call_uuid: str) -> None:
-        """The provider told us the line is down (no REST hang-up needed afterwards)."""
-        self.hangup_received.add(call_uuid)
-        if len(self.hangup_received) > 5000:
+    async def provider_hangup(self, call_uuid: str, data: dict) -> None:
+        """The provider says the line is down (its hangup webhook, or its call record when that webhook never
+        came): end the conversation, or settle a call that never got one as no answer / busy / failed."""
+        ended_by = self.mark_hangup_received(call_uuid, data)  # the line is down: no REST hang-up needed later
+        session = self.sessions.get(call_uuid)
+        if session is not None:
+            if not session.ending:
+                await session.end(session.stream_end_reason(ended_by not in _OUR_SIDE_HANGUP))
+            return
+
+        def row() -> dict | None:
+            with SessionLocal() as db:
+                c = db.scalar(select(Call).where(Call.uuid == call_uuid))
+                return None if c is None else {"status": c.status, "answered": c.answered_at is not None}
+
+        r = await run_db(row)
+        if not r or r["status"] not in ACTIVE_CALL_STATUSES:
+            return
+        code = str(data.get("HangupCauseCode") or "")
+        cause = str(data.get("HangupCause") or data.get("HangupCauseName") or "").upper()
+        call_status = str(data.get("CallStatus") or "").lower()
+        if r["answered"] or (data.get("Answered") and call_status == "failed"):
+            # picked up, but our audio never reached them (e.g. the provider could not reach our server)
+            await self.finish_unanswered(call_uuid, "failed", "error",
+                                         error=f"Answered but no media stream ({cause or code}).")
+            return
+        status, reason = telephony.HANGUP_CODE_MAP.get(code, (None, None))
+        if status is None:
+            if "BUSY" in cause or call_status == "busy" or "REJECT" in cause:
+                status, reason = "busy", "busy"
+            elif call_status in ("failed",) or "INVALID" in cause:
+                status, reason = "failed", "error"
+            else:
+                status, reason = "no_answer", "no_answer"
+        await self.finish_unanswered(call_uuid, status, reason, error=(cause or None) if status == "failed" else None)
+
+    def mark_hangup_received(self, call_uuid: str, data: dict) -> str:
+        """The provider told us the line is down (no REST hang-up needed afterwards). The code in its message."""
+        if len(self.hangup_received) >= 5000:
             self.hangup_received.clear()
+            self.hangup_codes.clear()
+        self.hangup_received.add(call_uuid)
+        code = str(data.get("HangupCauseCode") or "").strip()
+        self.hangup_codes[call_uuid] = code
+        return code
+
+    async def _check_who_hung_up(self, call_uuid: str) -> None:
+        """"Customer hung up" is also what an audio stream that broke on our side looks like to us, and it decides how a
+        customer who said nothing is scored. The provider knows which one it was: the code in its hang-up message, or
+        in its record of the call when that message doesn't come (call 100, 2026-12-01). When it can't be reached at all,
+        our own connection is down, which is the answer too."""
+        code_of = getattr(telephony.active(), "end_code", None)
+        pid = await run_db(self._hung_up_call, call_uuid) if code_of else None
+        if not pid:
+            return
+        deadline = time.monotonic() + HANGUP_MESSAGE_WAIT_SEC
+        while call_uuid not in self.hangup_received and time.monotonic() < deadline:
+            await asyncio.sleep(0.1)
+        code = self.hangup_codes.get(call_uuid, "")
+        ours = code in _OUR_SIDE_HANGUP
+        if not code:
+            try:
+                code = await code_of(pid)
+                ours = code in _OUR_SIDE_HANGUP
+            except telephony.ProviderError as e:
+                ours = e.status is None  # it can't be reached (with a status it answered, and just has no record)
+                code = "not reachable"
+        if not ours:
+            return
+        log.warning("call %s: our audio stream broke, the customer didn't hang up (%s)", call_uuid, code)
+        out = await run_db(self._set_connection_lost, call_uuid)
+        if out:
+            bus.publish({"type": "call.update", "call": out})
+
+    @staticmethod
+    def _hung_up_call(call_uuid: str) -> str | None:
+        """The provider's id of a phone call saved as "customer hung up" (None for every other call)."""
+        with SessionLocal() as db:
+            return db.scalar(select(Call.provider_call_id).where(
+                Call.uuid == call_uuid, Call.channel == "phone", Call.status == "completed",
+                Call.end_reason == "user_hangup"))
+
+    @staticmethod
+    def _set_connection_lost(call_uuid: str) -> dict | None:
+        with SessionLocal() as db:
+            call = db.scalar(select(Call).options(selectinload(Call.lead)).where(Call.uuid == call_uuid))
+            if call is None or call.end_reason != "user_hangup":
+                return None
+            call.end_reason = "connection_lost"
+            db.commit()
+            db.refresh(call)
+            return call_list_out(call)
 
     async def watchdog(self) -> None:
         while True:
@@ -1006,7 +1143,7 @@ class CallManager:
         now = utcnow()
         self._prune_early_hangups()
 
-        def stale() -> list[tuple[str, str]]:
+        def stale() -> list[tuple[str, str, str]]:
             out = []
             with SessionLocal() as db:
                 for c in db.scalars(select(Call).where(Call.status.in_(ACTIVE_CALL_STATUSES),
@@ -1015,12 +1152,24 @@ class CallManager:
                         continue
                     started = c.started_at or c.created_at
                     if c.status in ("queued", "initiated", "ringing") and now - started > timedelta(seconds=150):
-                        out.append((c.uuid, "no_answer"))
+                        out.append((c.uuid, "no_answer", ""))
                     elif c.status == "in_progress" and now - (c.answered_at or started) > timedelta(seconds=45):
-                        out.append((c.uuid, "stream_failed"))
+                        out.append((c.uuid, "stream_failed", ""))
+                    elif c.provider_call_id and now - started > timedelta(seconds=ASK_PROVIDER_AFTER_SEC):
+                        out.append((c.uuid, "ask_provider", c.provider_call_id))
             return out
 
-        for call_uuid, kind in await run_db(stale):
+        ended_call = getattr(telephony.active(), "ended_call", None)
+        for call_uuid, kind, provider_call_id in await run_db(stale):
+            if kind == "ask_provider":
+                # no session and no hangup webhook yet: has the provider ended it already? (a lost webhook kept
+                # campaign calls 'ringing' for minutes after Plivo had ended them, holding the campaign's slots)
+                data = await ended_call(provider_call_id) if ended_call else None
+                if data:
+                    log.info("call %s: ended at the provider (%s) but its hangup webhook never came",
+                             call_uuid, data.get("HangupCause") or data.get("HangupCauseCode"))
+                    await self.provider_hangup(call_uuid, data)
+                continue
             if kind == "no_answer":
                 await self.finish_unanswered(call_uuid, "no_answer", "no_answer")
             else:

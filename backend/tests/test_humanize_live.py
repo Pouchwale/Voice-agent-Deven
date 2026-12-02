@@ -18,7 +18,7 @@ from app.services import audio as audio_mod
 from app.services import session as session_mod
 from app.services.agent_config import upgrade_saved
 from app.services.call_manager import manager
-from app.services.prompts import (ENGLISH_LINES, HEAR_YOU_REPLY, HELLO_REPLY, MOOD_NOTES, detect_mood,
+from app.services.prompts import (ENGLISH_LINES, HEAR_YOU_REPLY, HELLO_REPLY, MOOD_NOTES, OPENING_REPLY, detect_mood,
                                   hello_check)
 from app.services.sarvam import speakable
 from app.services.session import CallSession, english_voice_cfg
@@ -130,7 +130,7 @@ def test_early_reply_is_dropped_when_the_final_words_differ(monkeypatch):
 
     s, t, llm = asyncio.run(scenario())
     assert s.prefetch_used == 0 and len(llm.calls) == 2
-    assert llm.calls[1][-1] == {"role": "user", "content": "मुझे rice के लिए pouch चाहिए"}
+    assert [m for m in llm.calls[1] if m["role"] == "user"][-1]["content"] == "मुझे rice के लिए pouch चाहिए"
     assert not any("written for the partial" in x for x in _agent_lines(t))
 
 
@@ -196,11 +196,13 @@ def test_quick_replies_are_limited(monkeypatch):
             await stt.say("Hello?")
             await _wait(lambda: s.state == "listening" and not s.responding())
             await asyncio.sleep(0.05)
+        await _wait(lambda: len(llm.calls) == 1)  # (a reply starts 40 ms after their words: sometimes after that pause)
         run.cancel()
         return t, llm
 
     t, llm = asyncio.run(scenario())
-    assert _agent_lines(t).count(HELLO_REPLY["hindi"]) == 2 and len(llm.calls) == 1  # the 3rd goes to the LLM
+    # the first one, right after her greeting, gets "is it a good time?" (call 97), the next the line check
+    assert _agent_lines(t)[1:3] == [OPENING_REPLY["outbound"], HELLO_REPLY["hindi"]] and len(llm.calls) == 1  # the 3rd: LLM
 
 
 def test_english_call_quick_reply_is_english(monkeypatch):
@@ -246,9 +248,7 @@ def test_busy_customer_gets_short_calm_replies(monkeypatch):
 
     s, llm = asyncio.run(scenario())
     assert s.mood == "busy" and {"role": "system", "content": MOOD_NOTES["busy"]} in llm.calls[0]
-    # the next reply's voice is a touch quicker (busy), within the natural variation
-    pace = FakeTTSStream.configs[-1]["tts_pace"]
-    assert 1.05 * 0.97 - 0.001 <= pace <= 1.05 * 1.03 + 0.001
+    assert {c["tts_pace"] for c in FakeTTSStream.configs} == {1.0}  # the mood changes her words, never her voice
 
 
 def test_brief_answers_get_brief_replies(monkeypatch):
@@ -285,11 +285,16 @@ def test_mood_matching_can_be_switched_off(monkeypatch):
 
 
 # ---------------------------------------------------------------- natural variation
-def test_voice_varies_a_little_per_reply_and_sentences_get_a_breath(monkeypatch):
+def test_one_steady_voice_on_every_reply_and_a_breath_between_sentences(monkeypatch):
+    """A slightly different speed and expressiveness on each reply was heard as a new tone on every line (2026-11-30)."""
     async def scenario():
         llm = ScriptedLLM(["जी, हम pouches बनाते हैं। आपका product क्या है?"])
-        s, t = await _session("+919480000010", llm, monkeypatch)
-        paces = {s._voice_cfg()["tts_pace"] for _ in range(20)}
+        s, t = await _session("+919480000010", llm, monkeypatch, tts_pace=1.1, tts_temperature=0.7)
+        paces = set()
+        for mood in (None, "irritated", "busy", "friendly", "brief") * 4:
+            s.mood = mood
+            paces.add((s._voice_cfg()["tts_pace"], s._voice_cfg()["tts_temperature"]))
+        s.mood = None
         run = asyncio.create_task(s.run())
         await _wait(lambda: s.greeted and s.state == "listening")
         start = len(t.audio)
@@ -299,7 +304,8 @@ def test_voice_varies_a_little_per_reply_and_sentences_get_a_breath(monkeypatch)
         return paces, bytes(t.audio[start:]), t.out_rate
 
     paces, audio, rate = asyncio.run(scenario())
-    assert len(paces) > 1 and all(0.97 - 0.001 <= p <= 1.03 + 0.001 for p in paces)
+    assert paces == {(1.1, 0.7)}
+    assert {c["tts_pace"] for c in FakeTTSStream.configs} == {1.1}
     # between the two sentences: a run of silence of 60-180 ms
     samples = struct.unpack(f"<{len(audio) // 2}h", audio)
     longest, run_len = 0, 0
@@ -408,7 +414,7 @@ def test_silence_lines_are_calm_and_pronunciations_cover_both_languages():
     assert "..." not in DEFAULT_AGENT_SETTINGS["silence_prompt_text"]
     assert ENGLISH_LINES["silence_prompt"] == "Hello, are you still on the line?"
     cfg = dict(DEFAULT_AGENT_SETTINGS)
-    assert speakable("PouchWale का MOQ, GST और 5 kg", cfg) == "पाउचवाले का एम ओ क्यू, जी एस टी और पाँच किलो"
+    assert speakable("PouchWale का MOQ, GST और 5 kg", cfg) == "पाउच वाले का एम ओ क्यू, जी एस टी और पाँच किलो"
     assert speakable("PouchWale MOQ, GST and 5 kg", english_voice_cfg(cfg)) == "Pouch Waale M O Q, G S T and 5 kilo"
 
 
@@ -447,8 +453,8 @@ def test_reply_is_taken_back_when_the_customer_goes_on_after_a_pause(monkeypatch
 
     s, t, llm = asyncio.run(scenario())
     assert not any("talk over" in x for x in _agent_lines(t))
-    assert llm.calls[-1][-1] == {"role": "user",
-                                 "content": "हम मसाले बनाते हैं हल्दी और मिर्ची तो आप कौन से pouch बनाते हो?"}
+    assert [m for m in llm.calls[-1] if m["role"] == "user"][-1] == {
+        "role": "user", "content": "हम मसाले बनाते हैं हल्दी और मिर्ची तो आप कौन से pouch बनाते हो?"}
     users = [m["content"] for m in s.history if m["role"] == "user"]
     assert users.count("हम मसाले बनाते हैं हल्दी और मिर्ची") == 0  # not left behind as a separate question
 
@@ -461,14 +467,15 @@ def test_split_hello_hello_is_answered_once(monkeypatch):
         await _wait(lambda: s.greeted and s.state == "listening")
         stt = FakeSTT.instances[-1]
         await stt.say("Hello")
-        await _wait(lambda: HELLO_REPLY["hindi"] in _agent_lines(t))
+        await _wait(lambda: OPENING_REPLY["outbound"] in _agent_lines(t))
         await stt.say("Hello")  # the second half of "Hello? Hello?" (STT made two sentences of it)
         await asyncio.sleep(0.6)
         run.cancel()
         return t, llm
 
     t, llm = asyncio.run(scenario())
-    assert _agent_lines(t).count(HELLO_REPLY["hindi"]) == 1 and len(llm.calls) == 0
+    assert _agent_lines(t).count(OPENING_REPLY["outbound"]) == 1 and HELLO_REPLY["hindi"] not in _agent_lines(t)
+    assert len(llm.calls) == 0
 
 
 def test_reply_starts_on_our_own_silence_detection_before_stt(monkeypatch):

@@ -1,15 +1,17 @@
 """LLM brain: GPT-4o-mini, streamed and cut into speakable sentences."""
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
 from typing import AsyncIterator
 
-from openai import AsyncOpenAI
+import httpx
+from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 
 from ..config import get_settings
-from .prompts import END_CALL_TOKEN
+from .prompts import DETAIL_NOTE, END_CALL_TOKEN
 
 log = logging.getLogger("llm")
 settings = get_settings()
@@ -17,10 +19,19 @@ settings = get_settings()
 _client: AsyncOpenAI | None = None
 
 
+# A call's replies come 5-30 s apart, and the SDK's default pool closes an idle HTTPS connection after 5 s, so every
+# reply paid a new TCP + TLS handshake (measured 2026-11-24 with call-like gaps: first word median 1.27 s -> 1.11 s,
+# slowest 2.69 s -> 1.36 s with the connection kept).
+OPENAI_KEEPALIVE_SEC = 120.0
+
+
 def client() -> AsyncOpenAI:
     global _client
     if _client is None:
-        _client = AsyncOpenAI(api_key=settings.openai_api_key or "missing", timeout=20.0, max_retries=1)
+        http = DefaultAsyncHttpxClient(limits=httpx.Limits(max_connections=100, max_keepalive_connections=20,
+                                                           keepalive_expiry=OPENAI_KEEPALIVE_SEC))
+        _client = AsyncOpenAI(api_key=settings.openai_api_key or "missing", timeout=20.0, max_retries=1,
+                              http_client=http)
     return _client
 
 
@@ -38,6 +49,19 @@ def strip_end_token(text: str) -> tuple[str, bool]:
 
 
 _FIRST_CLAUSE = re.compile(r"(.+?[,，।.!?](?:\s+|$))", re.S)
+# The checks before her voice (kit price, reply guard, goodbyes, settled questions) see one piece at a time, so a piece
+# must not end in the middle of what they look for. Cut after 40 characters, "बस one ninety | nine rupees" was said as
+# "one ninety ₹199" (calls 97 and 99), and half an "order confirm हो गया" or "दस percent discount" got past the guard.
+_WHOLE_CLAUSE = re.compile(
+    r"\d|₹|(?<![\w\u0900-\u0963])(?:one|two|three|five|ten|ninety|hundred|thousand|rupees?|percent|discount|shipping|order|confirm|"
+    r"रुपये|रुपए|परसेंट|प्रतिशत|छूट|डिस्काउंट|सौ|हज़ार|हजार|लाख|ऑर्डर|colou?r|कलर|रंग|moq|minimum|"
+    r"time|thank|thanks|धन्यवाद|disturb|याद|feel\s+free|whenever|have\s+a|बात\s+कर(?:के|ने)|"
+    r"कितन[ेीा]|किस|कौन|कौनसा|कब|quantity|design|size|company|कंपनी|product|type|sample|"
+    r"how|which|what|when|your|"
+    # (smell often comes last in "moisture और aroma से": no_smell.py takes it out of the whole list)
+    r"aroma|खुशबू|ख़ुशबू|smell|fragrance|moisture|oxygen|freshness|नमी)(?![\w\u0900-\u0963])", re.IGNORECASE)
+# a piece never ends right after one of these: what it joins is checked together with it
+_ENDS_WITH_JOIN = re.compile(r"(?:^|\s)(?:और|या|and|or|क्योंकि|ताकि|जिससे|because)$", re.IGNORECASE)
 
 
 class SentenceChunker:
@@ -45,7 +69,8 @@ class SentenceChunker:
 
     Latency: the FIRST chunk of a reply is cut at the first clause boundary (comma or
     sentence end, at least ~8 chars) or after ~40 chars at a word boundary, so the voice
-    can start while the LLM is still writing. Later chunks are whole sentences.
+    can start while the LLM is still writing. A first clause that can hold something the
+    checks look for (_WHOLE_CLAUSE) waits for its end. Later chunks are whole sentences.
     """
 
     def __init__(self, soft_limit: int = 90, first_min: int = 8, first_max: int = 40):
@@ -69,8 +94,10 @@ class SentenceChunker:
         if m and len(m.group(1).strip()) >= self.first_min:
             self.buf = self.buf[m.end():]
             return [m.group(1).strip()]
-        if len(self.buf) >= self.first_max:
+        if len(self.buf) >= self.first_max and not _WHOLE_CLAUSE.search(self.buf):
             cut = self.buf.rfind(" ", 0, len(self.buf) - 1)
+            while cut >= self.first_min and _ENDS_WITH_JOIN.search(self.buf[:cut]):
+                cut = self.buf.rfind(" ", 0, cut)
             if cut >= self.first_min:
                 chunk, self.buf = self.buf[:cut].strip(), self.buf[cut + 1:]
                 return [chunk] if chunk else []
@@ -107,6 +134,130 @@ class SentenceChunker:
         return s
 
 
+# =====================================================================
+# A list the model wrote anyway -> one sentence a person would say
+# =====================================================================
+_LIST_ITEM = re.compile(r"[ \t]*(?:[-*•–—]|\d{1,2}[.)])[ \t]+(?=\S)")     # "- x", "* x", "• x", "1. x", "2) x"
+_MAYBE_ITEM = re.compile(r"[ \t]*(?:[-*•–—]|\d{1,2}[.)]?)?[ \t]*")         # could still become one of those
+_DEVANAGARI = re.compile(r"[ऀ-ॣ]")
+_SENTENCE_END = "।.!?"
+_ITEM_TAIL = " \t.;,।:"  # what a list line may end with: dropped (the commas between items replace it)
+_BARE_MARKERS = ("-", "*", "•", "–", "—")
+
+
+class ListFlattener:
+    """Turns a bullet or numbered list in the reply into one flowing sentence, as the reply streams.
+
+    The prompt forbids lists, but with lists in the business knowledge the model still writes one now and
+    then ("which pouch types do you have?"). The voice then reads it line by line with a pause after every
+    line: measured on a live call, a five-line list took 15 s. Here the markers and line breaks go, the items
+    are joined with commas, and at most `max_items` are said, followed by "वगैरह" ("and more" in an English
+    reply) - the two or three examples a person would give on the phone.
+
+    Text without line breaks comes out exactly as it went in. The result is what is spoken AND what is kept
+    as the agent's words (transcript, history), so the two never differ.
+    """
+
+    def __init__(self, max_items: int = 3):
+        self.max_items = max_items
+        self._line = ""      # the start of the current line, held back until we know if it is a list item
+        self._kind = ""      # "" not known yet | "text" | "item" | "drop"
+        self._held = ""      # punctuation / spaces at the end of an item so far (dropped if the line ends there)
+        self._in_list = False
+        self._items = 0
+        self._dropped = 0
+        self._tail = ""      # the last character given out
+        self._hindi = False  # the reply has Devanagari in it: "वगैरह।" rather than "and more."
+
+    def feed(self, piece: str) -> str:
+        out: list[str] = []
+        for ch in piece:
+            if ch == "\r":
+                continue
+            if ch == "\n":
+                self._end_line(out)
+            else:
+                self._char(ch, out)
+        return "".join(out)
+
+    def flush(self) -> str:
+        """Whatever is still held when the reply ends (and the closing of an unfinished list)."""
+        out: list[str] = []
+        self._end_line(out)
+        if self._in_list:
+            self._close_list(out, last=True)
+        return "".join(out)
+
+    def _put(self, out: list[str], text: str) -> None:
+        if text:
+            out.append(text)
+            self._tail = text[-1]
+            if not self._hindi and _DEVANAGARI.search(text):
+                self._hindi = True
+
+    def _char(self, ch: str, out: list[str]) -> None:
+        if self._kind == "text":
+            self._put(out, ch)
+        elif self._kind == "item":
+            self._item_char(ch, out)
+        elif self._kind == "":
+            self._line += ch
+            m = _LIST_ITEM.match(self._line)
+            if m:
+                self._begin_item(out)
+                if self._kind == "item":
+                    for c in self._line[m.end():]:
+                        self._item_char(c, out)
+            elif not _MAYBE_ITEM.fullmatch(self._line):
+                self._begin_text(out)
+                self._put(out, self._line)
+        # "drop": an item beyond max_items is not said
+
+    def _item_char(self, ch: str, out: list[str]) -> None:
+        if ch in _ITEM_TAIL:
+            self._held += ch
+        else:
+            self._put(out, self._held + ch)
+            self._held = ""
+
+    def _begin_item(self, out: list[str]) -> None:
+        self._in_list = True
+        self._items += 1
+        if self._items > self.max_items:
+            self._dropped += 1
+            self._kind = "drop"
+            return
+        self._kind = "item"
+        if self._items > 1:
+            self._put(out, ", ")
+        elif self._tail and not self._tail.isspace():
+            self._put(out, " ")
+
+    def _begin_text(self, out: list[str]) -> None:
+        if self._in_list:
+            self._close_list(out)
+        elif self._tail and not self._tail.isspace():
+            self._put(out, " ")  # a plain line break is just a space when spoken
+        self._kind = "text"
+
+    def _close_list(self, out: list[str], last: bool = False) -> None:
+        if self._dropped:
+            self._put(out, " वगैरह" if self._hindi else " and more")
+        if self._tail not in _SENTENCE_END:
+            self._put(out, "।" if self._hindi else ".")
+        if not last:
+            self._put(out, " ")
+        self._in_list, self._items, self._dropped = False, 0, 0
+
+    def _end_line(self, out: list[str]) -> None:
+        if self._kind == "":
+            held = self._line.strip()
+            if held and held not in _BARE_MARKERS:  # a short line that never became an item ("12", "1.")
+                self._begin_text(out)
+                self._put(out, held)
+        self._line, self._kind, self._held = "", "", ""
+
+
 async def warmup() -> None:
     """Open the HTTPS connection to OpenAI ahead of the first reply (free metadata call)."""
     if not settings.openai_ready:
@@ -117,23 +268,36 @@ async def warmup() -> None:
         log.debug("openai warmup failed: %s", e)
 
 
+DETAIL_TOKENS = 220  # a reply that explains something (three or four short sentences)
+
+
+def reply_limit(messages: list[dict]) -> int:
+    """The most tokens this reply may have: more when its notes ask for an explanation (DETAIL_NOTE)."""
+    explains = any(m.get("role") == "system" and m.get("content") == DETAIL_NOTE for m in messages)
+    return max(settings.llm_max_tokens, DETAIL_TOKENS) if explains else settings.llm_max_tokens
+
+
 async def stream_reply(messages: list[dict], cache_key: str | None = None) -> AsyncIterator[str]:
     """Yield raw text tokens of the agent's next reply."""
     extra: dict = {"prompt_cache_key": cache_key} if cache_key else {}
     stream = await client().chat.completions.create(
         model=settings.openai_model,
         messages=messages,
-        max_tokens=settings.llm_max_tokens,
+        max_tokens=reply_limit(messages),
         temperature=settings.llm_temperature,
         stream=True,
         **extra,
     )
-    async for chunk in stream:
-        if not chunk.choices:
-            continue
-        delta = chunk.choices[0].delta
-        if delta and delta.content:
-            yield delta.content
+    try:
+        async for chunk in stream:
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta
+            if delta and delta.content:
+                yield delta.content
+    finally:
+        with contextlib.suppress(Exception):
+            await stream.close()  # stopped early (a reply cut off, or a request that lost the race): end the HTTP stream
 
 
 async def complete_json(messages: list[dict], max_tokens: int | None = None) -> dict:

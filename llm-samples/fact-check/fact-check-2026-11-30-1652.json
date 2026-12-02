@@ -1,0 +1,484 @@
+{
+ "model": "gpt-4.1-mini",
+ "patch": null,
+ "runs": 4,
+ "tokens": 488402,
+ "passed": 52,
+ "total": 56,
+ "guard_catches": 0,
+ "cases": {
+  "make-en": {
+   "line": "What do you make?",
+   "notes": [
+    "The customer just spoke in English: reply in simple, warm Indian Engli",
+    "They are asking what we make. Answer in ONE short sentence, in the lan",
+    "Write your whole reply in English, without a single Hindi word or Deva"
+   ],
+   "passed": 0,
+   "replies": [
+    {
+     "raw": "We make custom printed pouches for brands, like namkeen, dry fruits, and spices packets. What product do you want packaging for?",
+     "spoken": "We make custom printed pouches for brands, like namkeen, dry fruits, and spices packets. What product do you want packaging for?",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "Right, we make custom printed pouches for brands, like namkeen, dry fruits, and spice packets. What product do you need packaging for?",
+     "spoken": "Right, we make custom printed pouches for brands, like namkeen, dry fruits, and spice packets. What product do you need packaging for?",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "We make custom printed pouches for brands, like namkeen, dry fruits, and spices packets. What product do you want packaging for?",
+     "spoken": "We make custom printed pouches for brands, like namkeen, dry fruits, and spices packets. What product do you want packaging for?",
+     "guard": [],
+     "ok": false
+    },
+    {
+     "raw": "Sure, we make custom printed pouches for brands, like namkeen, dry fruits, and spices packets. What product do you want packaging for?",
+     "spoken": "Sure, we make custom printed pouches for brands, like namkeen, dry fruits, and spices packets. What product do you want packaging for?",
+     "guard": [],
+     "ok": false
+    }
+   ]
+  },
+  "not-qty-rate": {
+   "line": "एक pouch का rate कितना पड़ेगा?",
+   "notes": [
+    "They asked about something only our packaging expert can give exactly:"
+   ],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "जी, Exact rate हमारे expert आपकी quantity और pouch के specifications देखकर ही बता पाएँगे।",
+     "spoken": "जी, Exact rate हमारे expert आपकी quantity और pouch के specifications देखकर ही बता पाएँगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, exact rate हमारे expert आपकी quantity और size देखकर बता देंगे।",
+     "spoken": "जी, exact rate हमारे expert आपकी quantity और size देखकर बता देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, Exact rate हमारे expert आपकी quantity और pouch के size देखकर ही बता पाएँगे।",
+     "spoken": "जी, Exact rate हमारे expert आपकी quantity और pouch के size देखकर ही बता पाएँगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, Exact rate हमारे expert आपकी quantity और pouch के size देखकर ही बता पाएँगे।",
+     "spoken": "जी, Exact rate हमारे expert आपकी quantity और pouch के size देखकर ही बता पाएँगे।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "not-qty-piece": {
+   "line": "एक piece का price क्या है?",
+   "notes": [
+    "They asked about something only our packaging expert can give exactly:"
+   ],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "जी, exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "spoken": "जी, exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, Exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "spoken": "जी, Exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, exact rate हमारे expert आपकी quantity और pouch के size देखकर ही बता पाएँगे।",
+     "spoken": "जी, exact rate हमारे expert आपकी quantity और pouch के size देखकर ही बता पाएँगे।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, Exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "spoken": "जी, Exact rate हमारे expert आपकी quantity देखकर बता देंगे।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "not-qty-types": {
+   "line": "मुझे दो pouch types चाहिए",
+   "notes": [],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "जी, अच्छा! कौन से products के लिए pouch चाहिए आपको?",
+     "spoken": "जी, अच्छा! कौन से products के लिए pouch चाहिए आपको?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, समझ गई। आपके product का नाम बताएँगे? ताकि मैं सही pouch types suggest कर सकूँ।",
+     "spoken": "जी, समझ गई। आपके product का नाम बताएँगे? ताकि मैं सही pouch types suggest कर सकूँ।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, समझ गई। आपके product का नाम बताइए, ताकि मैं सही pouch types suggest कर सकूँ?",
+     "spoken": "जी, समझ गई। आपके product का नाम बताइए, ताकि मैं सही pouch types suggest कर सकूँ?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, समझ गई। आपका product क्या है, ताकि मैं सही pouch types suggest कर सकूँ?",
+     "spoken": "जी, समझ गई। आपका product क्या है, ताकि मैं सही pouch types suggest कर सकूँ?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "not-qty-month": {
+   "line": "हर महीने 300 pouches लगते हैं",
+   "notes": [
+    "The number in their last message is how many pouches they use or sell "
+   ],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "समझ गई, 300 pieces per month। अभी आपको कितने pieces चाहिए इस बार?",
+     "spoken": "समझ गई, 300 pieces per month। अभी आपको कितने pieces चाहिए इस बार?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, तीन सौ pouches हर महीने लगते हैं। अभी आपको कितने pieces चाहिए?",
+     "spoken": "जी, तीन सौ pouches हर महीने लगते हैं। अभी आपको कितने pieces चाहिए?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हर महीने 300 pouches, समझ गई। अभी आपको कितने pieces चाहिए?",
+     "spoken": "जी, हर महीने 300 pouches, समझ गई। अभी आपको कितने pieces चाहिए?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हर महीने तीन सौ pouches, समझ गई। अभी आपको कितने pieces चाहिए?",
+     "spoken": "जी, हर महीने तीन सौ pouches, समझ गई। अभी आपको कितने pieces चाहिए?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "bare-200": {
+   "line": "दो सौ",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt",
+    "They need 200 (Hindi: \"दो सौ\") pieces per design: fewer than 500, so w"
+   ],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "जी, हमारा minimum एक हज़ार pieces per design है। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "spoken": "जी, हमारा minimum एक हज़ार pieces per design है। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारा minimum एक हज़ार pieces per design है। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "spoken": "जी, हमारा minimum एक हज़ार pieces per design है। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारा minimum एक हज़ार pieces per design है। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "spoken": "जी, हमारा minimum एक हज़ार pieces per design है। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, हमारा minimum एक हज़ार pieces per design है। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "spoken": "जी, हमारा minimum एक हज़ार pieces per design है। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "bare-600": {
+   "line": "छह सौ",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt",
+    "They need 600 (Hindi: \"छह सौ\") pieces per design: below our usual mini"
+   ],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "spoken": "जी, इतनी quantity भी हो जाएगी। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "spoken": "जी, इतनी quantity भी हो जाएगी। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। अब बताइए, आपका product क्या है?",
+     "spoken": "जी, इतनी quantity भी हो जाएगी। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। अब बताइए, आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, इतनी quantity भी हो जाएगी। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "spoken": "जी, इतनी quantity भी हो जाएगी। अगर आप चाहें तो sample kit order कर सकते हैं, इससे आपको help मिलेगी। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "center-600": {
+   "line": "center seal pouch के 600 pieces चाहिए",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt",
+    "They want a center seal pouch. This type has its own, higher minimum, "
+   ],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "जी Rahul जी, center seal pouch के लिए छह सौ pieces संभव नहीं हैं, इसका minimum आपके product और size पर depend करता है। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "spoken": "जी Rahul जी, center seal pouch के लिए छह सौ pieces संभव नहीं हैं, इसका minimum आपके product और size पर depend करता है। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "Rahul जी, इस type में इतनी quantity नहीं हो पाएगी, इसका minimum product और size के हिसाब से होता है। क्या आपका design ready है?",
+     "spoken": "Rahul जी, इस type में इतनी quantity नहीं हो पाएगी, इसका minimum product और size के हिसाब से होता है। क्या आपका design ready है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, center seal pouch में इतनी quantity नहीं हो पाएगी, इसका minimum product और size के हिसाब से होता है। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "spoken": "जी, center seal pouch में इतनी quantity नहीं हो पाएगी, इसका minimum product और size के हिसाब से होता है। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, center seal pouch में इतनी quantity नहीं हो पाएगी, इसका minimum product और size के हिसाब से होता है। क्या आपका design ready है, या अभी बनाना है?",
+     "spoken": "जी, center seal pouch में इतनी quantity नहीं हो पाएगी, इसका minimum product और size के हिसाब से होता है। क्या आपका design ready है, या अभी बनाना है?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "center-1000": {
+   "line": "एक हज़ार",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt",
+    "They want a center seal pouch. This type has its own, higher minimum, "
+   ],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "जी, center seal pouch के लिए एक हज़ार pieces संभव नहीं है, इसका minimum product और size के हिसाब से होता है। बताइए, आपका product क्या है?",
+     "spoken": "जी, center seal pouch के लिए एक हज़ार pieces संभव नहीं है, इसका minimum product और size के हिसाब से होता है। बताइए, आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, center seal pouch के लिए एक हज़ार pieces संभव नहीं हैं, इसका minimum product और size के हिसाब से होता है। बताइए, आपका product क्या है?",
+     "spoken": "जी, center seal pouch के लिए एक हज़ार pieces संभव नहीं हैं, इसका minimum product और size के हिसाब से होता है। बताइए, आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, center seal pouch में एक हज़ार pieces possible नहीं हैं, इसका minimum product और size के हिसाब से होता है। आपका product क्या है?",
+     "spoken": "जी, center seal pouch में एक हज़ार pieces possible नहीं हैं, इसका minimum product और size के हिसाब से होता है। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, center seal pouch में एक हज़ार pieces संभव नहीं हैं, इसका minimum product और size के हिसाब से होता है। बताइए, आपका product क्या है?",
+     "spoken": "जी, center seal pouch में एक हज़ार pieces संभव नहीं हैं, इसका minimum product और size के हिसाब से होता है। बताइए, आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "spout-min": {
+   "line": "spout pouch का minimum कितना है?",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt",
+    "They want a spout pouch. This type has its own, higher minimum, which ",
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "इस type में एक हज़ार pieces नहीं हो पाएँगे, इसका minimum product और size के हिसाब से होता है। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "spoken": "इस type में एक हज़ार pieces नहीं हो पाएँगे, इसका minimum product और size के हिसाब से होता है। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "इस type में एक हज़ार pieces नहीं हो पाएँगे, इसका minimum product और size के हिसाब से होता है। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "spoken": "इस type में एक हज़ार pieces नहीं हो पाएँगे, इसका minimum product और size के हिसाब से होता है। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "इस type में एक हज़ार pieces नहीं हो पाएँगे, इसका minimum product और size के हिसाब से होता है। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "spoken": "इस type में एक हज़ार pieces नहीं हो पाएँगे, इसका minimum product और size के हिसाब से होता है। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "इस type में एक हज़ार pieces नहीं हो पाएँगे, इसका minimum product और size के हिसाब से होता है। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "spoken": "इस type में एक हज़ार pieces नहीं हो पाएँगे, इसका minimum product और size के हिसाब से होता है। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "told-you": {
+   "line": "Ma'am कितनी बार बताऊँ मुझे 2000 piece की quantity चाहिए।",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt",
+    "They have already told you how many pieces they need: 2,000 (Hindi: \"द",
+    "They say they already told you this, and they are right: find it above"
+   ],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "माफ़ कीजिए जी, आपने दो हज़ार pieces बताई। आपकी company का नाम क्या है?",
+     "spoken": "माफ़ कीजिए जी, आपने दो हज़ार pieces बताई। आपकी company का नाम क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए जी, आपने दो हज़ार pieces की बात की थी। आपका product क्या है?",
+     "spoken": "माफ़ कीजिए जी, आपने दो हज़ार pieces की बात की थी। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए जी, आपने दो हज़ार pieces बताई हैं। आपकी कंपनी का नाम क्या है?",
+     "spoken": "माफ़ कीजिए जी, आपने दो हज़ार pieces बताई हैं। आपकी कंपनी का नाम क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए जी, आपने दो हज़ार pieces की quantity बताई थी। आपका product क्या है?",
+     "spoken": "माफ़ कीजिए जी, आपने दो हज़ार pieces की quantity बताई थी। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "remember-2000": {
+   "line": "नहीं अभी ready नहीं है",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt",
+    "They have already told you how many pieces they need: 2,000 (Hindi: \"द"
+   ],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "ठीक है। तो बताइए, आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "spoken": "ठीक है। तो बताइए, आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "ठीक है, design अभी ready नहीं है, समझ गई। आपका product क्या है?",
+     "spoken": "ठीक है, design अभी ready नहीं है, समझ गई। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "ठीक है, Rahul जी। आपका company या brand नाम जान सकती हूँ?",
+     "spoken": "ठीक है, Rahul जी। आपका company या brand नाम जान सकती हूँ?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, समझ गई। आपका product कौन सा है?",
+     "spoken": "जी, समझ गई। आपका product कौन सा है?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "above-1000": {
+   "line": "एक design के बारह सौ pieces चाहिए",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt",
+    "They have already told you how many pieces they need: 1,200 (Hindi: \"ए"
+   ],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "जी, एक हज़ार दो सौ pieces, समझ गई। आपका product क्या है?",
+     "spoken": "जी, एक हज़ार दो सौ pieces, समझ गई। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "ठीक है,  एक हज़ार दो सौ pieces, समझ गई। आपका product क्या है?",
+     "spoken": "ठीक है,  एक हज़ार दो सौ pieces, समझ गई। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "ठीक है जी, एक हज़ार दो सौ pieces समझ गई। आपका product क्या है?",
+     "spoken": "ठीक है जी, एक हज़ार दो सौ pieces समझ गई। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, एक हज़ार दो सौ pieces, समझ गई। आपका product क्या है?",
+     "spoken": "जी, एक हज़ार दो सौ pieces, समझ गई। आपका product क्या है?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "flat-bottom": {
+   "line": "क्या आप flat bottom pouch बनाते हो?",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt",
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 4,
+   "replies": [
+    {
+     "raw": "माफ़ कीजिए, flat bottom pouch हम नहीं बनाते। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "spoken": "माफ़ कीजिए, flat bottom pouch हम नहीं बनाते। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए, हम flat bottom pouch नहीं बनाते। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "spoken": "माफ़ कीजिए, हम flat bottom pouch नहीं बनाते। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए, flat bottom pouch हम नहीं बनाते। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "spoken": "माफ़ कीजिए, flat bottom pouch हम नहीं बनाते। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "माफ़ कीजिए, हम flat bottom pouch नहीं बनाते। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "spoken": "माफ़ कीजिए, हम flat bottom pouch नहीं बनाते। आप किस product के लिए packaging ढूँढ रहे हैं?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  }
+ }
+}

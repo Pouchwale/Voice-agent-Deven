@@ -145,7 +145,7 @@ export function IdentityVoiceSection({ form, set, errors }: SectionProps) {
           hint={
             errors.tts_temperature ??
             (isV4
-              ? "Not used by v4 voices (their style is built in). Applies when you pick a v3 voice."
+              ? "Not used by v4 voices: they always speak with one low, steady setting. Applies when you pick a v3 voice."
               : "0.70–0.80 sounds warm and conversational. Lower is steadier but flatter.")
           }
         />
