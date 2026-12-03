@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import hashlib
 import json
 import logging
 import re
@@ -31,10 +32,10 @@ from sqlalchemy import exists, func, select, update
 from ...config import get_settings
 from ...db import SessionLocal, utcnow
 from ...defaults import DEFAULT_AGENT_SETTINGS, SETTING_LABELS
-from ...models import (AgentSettings, Call, Lead, ReviewCallReport, ReviewRun, ReviewSuggestion, SettingsChange,
-                       TranscriptTurn)
+from ...models import (AgentSettings, Call, Lead, ReviewCallReport, ReviewRejection, ReviewRun, ReviewSuggestion,
+                       SettingsChange, TranscriptTurn)
 from ...schemas import iso
-from .. import agent_config
+from .. import agent_config, audit
 from ..events import bus, spawn
 from ..ai_params import thinks
 from ..knowledge import KB_KEYS, heer_text, render_business_knowledge, sample_kit_text
@@ -44,7 +45,8 @@ from ..repo import run_db
 from ..settings_rules import SettingsError, validate_patch
 from ..reply_guard import guard_sentence
 from ..shipping_price import kit_shipping_amount
-from .evidence import build_evidence, norm_text, quote_in_turn
+from .evidence import build_evidence, norm_text, quote_in_turn, short_quote
+from .fact_change import fact_change, product_terms
 from .prompts import (CORE_RULES_CAP, CUSTOMER_TURN_CATEGORIES, DEAL_STAGES, FIELD_RULES, INTERESTS, ISSUE_CATEGORIES,
                       KNOWLEDGE_CAP, LOSS_CAUSES, NEXT_STEP_FIT, OUTCOMES, RULE_CATEGORIES, TECHNICAL_CATEGORIES,
                       TECHNICAL_HINT, TOO_LONG_MIN_WORDS, batch_messages, call_review_messages)
@@ -54,6 +56,9 @@ settings = get_settings()
 
 MAX_CALLS_PER_RUN = 15
 MAX_SUGGESTIONS = 4
+# A suggestion needs the same problem proven in at least this many calls, whatever Settings or the batch size say
+# (roadmap G1: the old minimum was capped at the number of calls reviewed, so a review of one call could propose one)
+MIN_PROOF_CALLS = 2
 CALL_CONCURRENCY = 3
 SINCE_KEY = "_review_since"      # automatic reviews only look at calls made after the agent was installed
 AUTO_RETRY_AFTER = timedelta(minutes=30)  # after a failed review, automatic reviews wait this long
@@ -226,6 +231,8 @@ def _locate_quote(quote: str, turn_id: str, pack: dict[str, Any]) -> str | None:
         return None
     if turn_id in agents and quote_in_turn(quote, agents[turn_id]["text"]):
         return turn_id
+    if short_quote(quote):
+        return None  # a short quote proves only the turn it names, as the whole of it (roadmap G1)
     for tid, t in agents.items():
         if quote_in_turn(quote, t["text"]):
             return tid
@@ -588,13 +595,74 @@ def _finding_at(c: dict[str, Any], turn: str, category: str) -> str | None:
     return None
 
 
+def proof_calls_needed(cfg: dict[str, Any]) -> int:
+    """How many calls must show the same problem before it can become a suggestion: the setting, never below
+    MIN_PROOF_CALLS and never lowered to the size of the batch (roadmap G1)."""
+    try:
+        wanted = int(cfg.get("review_min_evidence") or MIN_PROOF_CALLS)
+    except (TypeError, ValueError):
+        wanted = MIN_PROOF_CALLS
+    return max(MIN_PROOF_CALLS, wanted)
+
+
+def change_fingerprint(field: str, base: Any, proposed: Any) -> str:
+    """What a change adds and removes, line by line, whatever else the setting holds (roadmap G1): the same rule
+    appended to a different text has the same fingerprint, and spacing, case and bullets don't count."""
+    def lines(value: Any) -> set[str]:
+        items = value if isinstance(value, list) else str(value or "").splitlines()
+        out = set()
+        for item in items:
+            line = re.sub(r"\s+", " ", re.sub(r"^[\s\-•*]+", "", str(item))).strip().casefold()
+            if line:
+                out.add(line)
+        return out
+
+    before, after = lines(base), lines(proposed)
+    blob = json.dumps({"field": field, "added": sorted(after - before), "removed": sorted(before - after)},
+                      ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def rejected_fingerprints() -> set[tuple[str, str]]:
+    """Every change the team ever rejected (roadmap G1: the batch review used to see only the last 20 decisions of 60
+    days, so an older rejected change could come back): the kept fingerprints, and every rejected suggestion still
+    stored."""
+    with SessionLocal() as db:
+        kept = {(r.field, r.fingerprint) for r in db.scalars(select(ReviewRejection))}
+        for s in db.scalars(select(ReviewSuggestion).where(ReviewSuggestion.status == "rejected")):
+            kept.add((s.field, change_fingerprint(s.field, s.base_value, s.proposed_value)))
+    return kept
+
+
+def _merge_learned_rule(same: dict[str, Any], s: dict[str, Any], op: str, pattern: dict[str, Any],
+                        title: str) -> str | None:
+    """Add a second learned rule to the batch's first suggestion for the learned rules (roadmap G1: one change per
+    setting used to drop valid rules, "don't re-ask what they told us" among them). Returns why it can't, or None."""
+    try:
+        value = validate_patch({"learned_rules": _apply_operation("learned_rules", op, s, same["proposed_value"])})
+    except (ValueError, SettingsError) as e:
+        return str(e)
+    same["proposed_value"] = value["learned_rules"]
+    same["title"] = _clip(f"{same['title']}; {title}", 200)
+    same["rationale"] = _clip("\n".join(x for x in (same["rationale"], _clip(s.get("why"), 1200)) if x), 2400)
+    same["expected_effect"] = _clip("\n".join(x for x in (same["expected_effect"], _clip(s.get("expected_effect"), 600))
+                                              if x), 1200)
+    seen = {(e["call"], e["turn"]) for e in same["evidence"]}
+    same["evidence"] = (same["evidence"] + [e for e in pattern["evidence"] if (e["call"], e["turn"]) not in seen])[:12]
+    return None
+
+
 def validate_batch(raw: dict[str, Any], calls: dict[str, dict[str, Any]], cfg: dict[str, Any],
-                   min_evidence: int, rejected: list[dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+                   min_evidence: int, rejected: list[dict[str, Any]],
+                   rejected_prints: set[tuple[str, str]] | None = None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Check the patterns' proof again across calls, then turn the suggestions into complete, validated new
     values. Returns (report, suggestions ready to store).
 
     A piece of evidence counts only if its quote really is in that call AND something was proven wrong at that
-    turn (a verified finding of the call's own review, or a measured fact): a real but harmless line is no proof."""
+    turn (a verified finding of the call's own review, or a measured fact): a real but harmless line is no proof.
+    `rejected_prints`: every change the team ever rejected (rejected_fingerprints)."""
+    min_evidence = max(min_evidence, MIN_PROOF_CALLS)  # (roadmap G1: never fewer, whoever calls)
+    products = product_terms(cfg)
     removed: list[str] = []
     patterns, watch = [], []
     for p in raw.get("patterns") or []:
@@ -639,6 +707,7 @@ def validate_batch(raw: dict[str, Any], calls: dict[str, dict[str, Any]], cfg: d
     by_id = {p["id"]: p for p in patterns}
     rejected_values = {(r["field"], json.dumps(r.get("proposed"), ensure_ascii=False, sort_keys=True))
                        for r in rejected}
+    prints = set(rejected_prints or ())
     suggestions: list[dict[str, Any]] = []
     for s in raw.get("suggestions") or []:
         if not isinstance(s, dict) or len(suggestions) >= MAX_SUGGESTIONS:
@@ -656,8 +725,9 @@ def validate_batch(raw: dict[str, Any], calls: dict[str, dict[str, Any]], cfg: d
             removed.append(f"suggestion \"{title}\" (the review agent may not change {field})")
             continue
         current = cfg.get(field)
+        op = str(s.get("operation") or "")
         try:
-            new_value = _apply_operation(field, str(s.get("operation") or ""), s, current)
+            new_value = _apply_operation(field, op, s, current)
             clean = validate_patch({field: new_value})[field]
         except (ValueError, SettingsError) as e:
             removed.append(f"suggestion \"{title}\" ({e})")
@@ -665,11 +735,22 @@ def validate_batch(raw: dict[str, Any], calls: dict[str, dict[str, Any]], cfg: d
         if clean == current:
             removed.append(f"suggestion \"{title}\" (it wouldn't change anything)")
             continue
-        if (field, json.dumps(clean, ensure_ascii=False, sort_keys=True)) in rejected_values:
-            removed.append(f"suggestion \"{title}\" (the team rejected this exact change before)")
+        if field in KB_KEYS:  # rewording only (roadmap G1: "1,000" -> "300" used to pass, only length was checked)
+            why = fact_change(str(current or ""), str(clean or ""), products)
+            if why:
+                removed.append(f"suggestion \"{title}\" (it changes a fact of the knowledge base: {why}. Facts are "
+                               "changed by a person on the Knowledge base page)")
+                continue
+        if (field, json.dumps(clean, ensure_ascii=False, sort_keys=True)) in rejected_values or \
+                (field, change_fingerprint(field, current, clean)) in prints:
+            removed.append(f"suggestion \"{title}\" (the team rejected this change before)")
             continue
-        if any(x["field"] == field for x in suggestions):
-            removed.append(f"suggestion \"{title}\" (another suggestion already changes {field})")
+        same = next((x for x in suggestions if x["field"] == field), None)
+        if same is not None:
+            why_not = (_merge_learned_rule(same, s, op, pattern, title) if field == "learned_rules" and op != "replace"
+                       else f"another suggestion already changes {field}")
+            if why_not:
+                removed.append(f"suggestion \"{title}\" ({why_not})")
             continue
         suggestions.append({"field": field, "title": title, "rationale": _clip(s.get("why"), 1200),
                             "expected_effect": _clip(s.get("expected_effect"), 600), "evidence": pattern["evidence"],
@@ -805,14 +886,25 @@ def _finish(run_id: int, report: dict[str, Any] | None, suggestions: list[dict[s
         if error:
             run.status, run.stage, run.error = "failed", "Failed", error[:1000]
         else:
-            run.status, run.stage, run.report = "done", "Done", report
-            # a newer suggestion for the same setting replaces an older one still waiting
+            # a newer suggestion for the same setting replaces an older one still waiting; nobody decided on it, so the
+            # review's report and the activity log say so (roadmap G1: 10 of 16 suggestions expired unseen)
             fields = {s["field"] for s in suggestions}
+            replaced = []
             if fields:
-                db.execute(update(ReviewSuggestion).where(ReviewSuggestion.status == "pending",
-                                                          ReviewSuggestion.field.in_(fields))
-                           .values(status="superseded", decided_at=utcnow(),
-                                   decision_note=f"Replaced by a newer suggestion (review #{run_id})"))
+                for old in db.scalars(select(ReviewSuggestion).where(ReviewSuggestion.status == "pending",
+                                                                     ReviewSuggestion.field.in_(fields))).all():
+                    old.status, old.decided_at = "superseded", utcnow()
+                    old.decision_note = f"Replaced by a newer suggestion (review #{run_id})"
+                    replaced.append({"id": old.id, "run_id": old.run_id, "title": old.title, "field": old.field,
+                                     "field_label": SETTING_LABELS.get(old.field, old.field)})
+            if replaced:
+                report = {**(report or {}), "replaced": replaced}
+                titles = "; ".join(f"#{r['id']} {r['title']}" for r in replaced)
+                audit.record(db, area="review", action="suggestion.replaced", actor="",
+                             summary=_clip(f"Review #{run_id} replaced {len(replaced)} waiting suggestion"
+                                           f"{'s' if len(replaced) != 1 else ''} nobody had decided on: {titles}", 400),
+                             target_type="review_run", target_id=run_id, details={"replaced": replaced})
+            run.status, run.stage, run.report = "done", "Done", report
             for s in suggestions:
                 db.add(ReviewSuggestion(run_id=run_id, field=s["field"], title=s["title"], rationale=s["rationale"],
                                         expected_effect=s["expected_effect"], evidence=s["evidence"],
@@ -883,14 +975,17 @@ async def _execute(run_id: int, call_ids: list[int], cfg: dict[str, Any], model:
                                                       "next_step_fit", "verdict", "issues", "strengths",
                                                       "score_check")}})
         stats = batch_stats(reviewed)
-        min_evidence = max(1, min(len(reviewed), int(cfg.get("review_min_evidence") or 2)))
+        # never lowered to the batch size (roadmap G1): a batch smaller than this can still find patterns, which go to
+        # the watch list, but it can't make a suggestion
+        min_evidence = proof_calls_needed(cfg)
         decisions, recent = await run_db(_context, cfg)
         fields = editable_fields(cfg)
         raw, used = await _ask_json(model, batch_messages(rubric, company, min_evidence, compact, stats, fields,
                                                           decisions, recent, _core_rules(cfg)), 4000)
         tokens += used
         report, suggestions = validate_batch(raw, calls, cfg, min_evidence,
-                                             [d for d in decisions if d["status"] == "rejected"])
+                                             [d for d in decisions if d["status"] == "rejected"],
+                                             await run_db(rejected_fingerprints))
         report["stats"] = stats
         report["min_evidence"] = min_evidence
         report["calls"] = [{"id": cid, "call_uuid": it["uuid"], "lead": it["lead"], "call_at": it["created_at"],
@@ -1029,6 +1124,11 @@ def approve(suggestion_id: int, value: Any = None, force: bool = False) -> dict[
         raise ReviewError(str(e), 422) from None
     if field not in clean:
         raise ReviewError("Nothing to save.", 422)
+    if field in KB_KEYS:  # the suggestion as made or as edited here: rewording only (roadmap G1)
+        why = fact_change(str(current or ""), str(clean[field] or ""), product_terms(agent_config.load_agent_settings()))
+        if why:
+            raise ReviewError(f"Not applied: this changes a fact of the knowledge base ({why}). A review suggestion may "
+                              "only reword it. To change the fact, edit the section on the Knowledge base page.", 422)
     edited = clean[field] != proposed
     _, change_id = agent_config.apply_settings_change(
         clean, source="review", label=f"Review suggestion #{suggestion_id}{' (edited)' if edited else ''}: {title}",
@@ -1050,6 +1150,9 @@ def reject(suggestion_id: int, note: str | None = None) -> dict[str, Any]:
         if s.status != "pending":
             raise ReviewError(f"This suggestion was already {s.status}.", 409)
         s.status, s.decided_at, s.decision_note = "rejected", utcnow(), (note or "").strip()[:500] or None
+        # kept for good, apart from the suggestion: the same change is never suggested again (roadmap G1)
+        db.add(ReviewRejection(field=s.field, fingerprint=change_fingerprint(s.field, s.base_value, s.proposed_value),
+                               suggestion_id=s.id, title=(s.title or "")[:200]))
         db.commit()
         return _suggestion_out(s)
 

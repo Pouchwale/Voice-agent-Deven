@@ -397,7 +397,17 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
     return pack
 
 
+MIN_QUOTE_WORDS = 3  # roadmap G1: "जी हाँ" or "rate" is in almost every call, so a shorter quote proves nothing
+
+
+def short_quote(quote: str) -> bool:
+    return len(norm_text(quote).split()) < MIN_QUOTE_WORDS
+
+
 def quote_in_turn(quote: str, turn_text: str) -> bool:
-    """Whether a quote the reviewer copied really is in that turn (case, punctuation, nukta-insensitive)."""
-    q = norm_text(quote)
-    return len(q) >= 3 and q in norm_text(turn_text)
+    """Whether a quote the reviewer copied really is in that turn (case, punctuation, nukta-insensitive). It needs at
+    least MIN_QUOTE_WORDS words, unless it is the whole turn: a two-word reply quoted in full is exact proof."""
+    q, t = norm_text(quote), norm_text(turn_text)
+    if len(q) < 3:
+        return False
+    return q == t if short_quote(quote) else q in t

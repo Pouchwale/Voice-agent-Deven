@@ -144,6 +144,19 @@ function RunBody({ run }: { run: ReviewRunDetail }) {
         </Block>
       ) : null}
 
+      {report.replaced?.length ? (
+        <Block title={`Waiting suggestions this review replaced (${report.replaced.length})`}>
+          <p className="text-[13px] text-muted">Nobody had decided on these. A newer suggestion for the same setting took their place.</p>
+          <ul className="text-mixed mt-2 list-disc space-y-1 pl-5 text-[13px]">
+            {report.replaced.map((r) => (
+              <li key={r.id}>
+                #{r.id} {r.title} <span className="text-muted">({r.field_label}, from review #{r.run_id})</span>
+              </li>
+            ))}
+          </ul>
+        </Block>
+      ) : null}
+
       {report.score_mismatches?.length ? (
         <Block title="Lead score vs our lead-scoring rules">
           <ul className="space-y-2 text-[13px]">

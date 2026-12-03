@@ -441,10 +441,10 @@ def test_team_days_and_hours_are_validated():
 
 
 def test_version_10_upgrades_only_untouched_version_9_texts():
-    assert SETTINGS_VERSION == 10
+    assert SETTINGS_VERSION >= 10  # (11 since roadmap G1: the rubric's address line)
     row = {**copy.deepcopy(DEFAULT_AGENT_SETTINGS), **copy.deepcopy(V9_TEXTS), "_version": 9}
     row["inbound_purpose"] = "Our own inbound flow."  # customised by the team: kept
-    assert upgrade_saved(row) and row["_version"] == 10
+    assert upgrade_saved(row) and row["_version"] == SETTINGS_VERSION
     for key in ("review_rubric", "call_purpose", "qualification_questions"):
         assert row[key] == DEFAULT_AGENT_SETTINGS[key] != V9_TEXTS[key]
     assert row["inbound_purpose"] == "Our own inbound flow."
@@ -467,7 +467,7 @@ def test_a_version_update_is_recorded_so_old_calls_are_judged_by_old_texts():
     assert cfg["call_purpose"] == DEFAULT_AGENT_SETTINGS["call_purpose"]
     with SessionLocal() as db:
         entry = db.scalars(select(SettingsChange).order_by(SettingsChange.id.desc()).limit(1)).first()
-        assert entry.source == "upgrade" and "Version update 10" in entry.label
+        assert entry.source == "upgrade" and f"Version update {SETTINGS_VERSION}" in entry.label
         assert {"call_purpose", "inbound_purpose", "review_rubric", "qualification_questions"} <= set(entry.changes)
         log = db.scalars(select(ActivityLog).where(ActivityLog.action == "settings.upgrade")).all()
         assert log and log[-1].summary == entry.label

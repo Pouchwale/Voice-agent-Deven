@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { useEntrance } from "@/hooks/useEntrance";
+import { useNow } from "@/hooks/useNow";
 import { api, errorMessage, keys } from "@/lib/api";
 import { formatShortDateTime, formatTime, pluralize } from "@/lib/format";
 import type { ReviewMethod, ReviewRunSummary, ReviewStatus, ReviewSuggestion } from "@/lib/types";
@@ -27,7 +28,13 @@ export function ReviewView() {
   const refresh = useRefreshReview();
   const status = useSWR<ReviewStatus>(keys.reviewStatus);
   const pending = useSWR<ReviewSuggestion[]>(keys.reviewSuggestions("pending"));
+  const all = useSWR<ReviewSuggestion[]>(keys.reviewSuggestions()); // (shared with the decided list below)
   const runs = useSWR<ReviewRunSummary[]>(keys.reviewRuns);
+  // roadmap G1: a waiting suggestion that a newer review replaced expired without a decision; say so for a week
+  const weekAgo = useNow(60_000) - 7 * 24 * 3600 * 1000;
+  const expired = (all.data ?? []).filter(
+    (s) => s.status === "superseded" && s.decided_at && new Date(s.decided_at).getTime() >= weekAgo,
+  );
   const [limit, setLimit] = useState<(typeof LIMITS)[number]>("10");
   const [starting, setStarting] = useState(false);
   const [openRun, setOpenRun] = useState<number | null>(null);
@@ -86,6 +93,14 @@ export function ReviewView() {
         <h2 id="pending-heading" className="font-heading text-base font-semibold">
           Waiting for your decision{pending.data?.length ? ` (${pending.data.length})` : ""}
         </h2>
+        {expired.length ? (
+          <p className="text-mixed rounded-lg border border-line bg-subtle px-3 py-2 text-[13px] text-subtle-fg" role="note">
+            {pluralize(expired.length, "suggestion")} expired in the last 7 days before anyone decided: a newer suggestion
+            for the same setting replaced {expired.length === 1 ? "it" : "them"} (
+            {expired.slice(0, 3).map((s) => `“${s.title}”`).join(", ")}
+            {expired.length > 3 ? ", …" : ""}). They are listed under Decided suggestions below.
+          </p>
+        ) : null}
         {pending.error && !pending.data ? (
           <ErrorState error={pending.error} onRetry={() => void pending.mutate()} title="Couldn't load the suggestions" compact />
         ) : !pending.data ? (

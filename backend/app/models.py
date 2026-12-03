@@ -281,6 +281,20 @@ class ReviewSuggestion(Base):
     change_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the settings history entry
 
 
+class ReviewRejection(Base):
+    """A change the team rejected, kept for good (roadmap G1): the same change is never suggested again. No foreign
+    key: deleting a review run (which takes its suggestions with it) can't take this away."""
+
+    __tablename__ = "review_rejections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    field: Mapped[str] = mapped_column(String(60), index=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))  # review.agent.change_fingerprint: what it added / removed
+    suggestion_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    title: Mapped[str] = mapped_column(String(300), default="")
+
+
 class Alert(Base):
     """A message sent to the team about something that needs a person (services/alerts.py), kept for the record:
     what, when, through which channels, and whether it arrived."""

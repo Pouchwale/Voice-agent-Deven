@@ -735,9 +735,9 @@ WHAT_WE_MAKE_NOTE = ('They are asking what we make. Answer in ONE short sentence
 OUR_NAME_NOTE = ('They asked our company or brand name. Reply with ONLY the name in a few words, in the language of their '
                  'last message (e.g. "जी, हमारा brand [our name] है।", in English "We are [our name]."). Nothing about what we '
                  'make or about our team, and your reply must NOT contain a question mark.')
-# Where we are (the team's rule, 2026-11-30): the first time a caller asks, only the general area ("Where we are" in
-# the Company section); the exact address only when they ask again (session._turn_notes counts the asks; the address
-# line is kept out of her prompt until then: knowledge.exact_address).
+# Where we are: the exact place from the "Exact address:" line as soon as they ask (the user, 2026-12-02; until then the
+# general area first and the address only on a second ask). LOCATION_NOTE is for a Knowledge base without that line
+# (session.location_note); the line itself stays out of her prompt (knowledge.exact_address).
 LOCATION_NOTE = ('They asked where we are. In ONE short sentence, in the language of their last message, say only what '
                  '"Where we are" in the business knowledge says (e.g. "हम गुजरात में अहमदाबाद के पास हैं।"). Do NOT give '
                  'an exact address, a town or any other place. Then STOP: your reply must NOT contain a question mark.')

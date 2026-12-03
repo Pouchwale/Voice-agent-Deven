@@ -23,8 +23,8 @@ from sqlalchemy import update
 from app.db import SessionLocal, utcnow
 from app.defaults import DEFAULT_AGENT_SETTINGS
 from app.main import app
-from app.models import (AgentSettings, Call, Lead, ReviewCallReport, ReviewRun, ReviewSuggestion, SettingsChange,
-                        TranscriptTurn)
+from app.models import (AgentSettings, Call, Lead, ReviewCallReport, ReviewRejection, ReviewRun, ReviewSuggestion,
+                        SettingsChange, TranscriptTurn)
 from app.routers import review as review_router
 from app.schemas import iso
 from app.services import agent_config
@@ -178,9 +178,10 @@ async def _auto() -> dict | None:
 
 @pytest.fixture()
 def fresh():
-    """No reviews or suggestions from other tests, default settings."""
+    """No reviews, suggestions or kept rejections from other tests, default settings."""
     def clean() -> None:
         with SessionLocal() as db:
+            db.query(ReviewRejection).delete()  # (roadmap G1: kept apart from the suggestions, for good)
             db.query(ReviewSuggestion).delete()
             db.query(ReviewCallReport).delete()
             db.query(ReviewRun).delete()
@@ -331,9 +332,9 @@ def test_measured_mistakes_need_their_measurement():
         {"category": "many_questions", "turn": "T3", "quote": PITCH_QUOTE, "severity": 2},
         {"category": "ignored_question", "turn": "T3", "quote": PITCH_QUOTE, "earlier": "T2", "severity": 2},
         {"category": "ignored_question", "turn": "T3", "quote": "center seal pouch", "earlier": "T1", "severity": 2},
-        {"category": "repeated_question", "turn": "T3", "quote": "spout pouch", "severity": 1},
+        {"category": "repeated_question", "turn": "T3", "quote": "three side seal pouch", "severity": 1},
         {"category": "too_long", "turn": "T3", "quote": PITCH_QUOTE, "severity": 3},
-        {"category": "too_long", "turn": "T3", "quote": "vacuum pouch", "severity": 3},  # the same finding twice
+        {"category": "too_long", "turn": "T3", "quote": "vacuum pouch और बहुत", "severity": 3},  # the same finding twice
     ]}, pack)
     assert {(i["category"], i["turn"]) for i in out["issues"]} == {
         ("many_questions", "T3"), ("ignored_question", "T3"), ("too_long", "T3")}
@@ -410,13 +411,16 @@ def test_bad_suggestions_never_reach_the_team():
     assert {w["title"] for w in report["watch_list"]} >= {"One call", "Made up", "Harmless line", "Pushy pitch"}
     assert report["team_notes"][0].startswith("Technical, not the script: Slow answers (proven in 2 calls)")
     assert [s["field"] for s in suggestions] == ["learned_rules"]
-    assert suggestions[0]["proposed_value"] == "- One sentence pitch." and suggestions[0]["base_value"] == ""
+    # a second learned rule joins the first (roadmap G1: one change per setting used to drop it)
+    assert suggestions[0]["proposed_value"] == "- One sentence pitch.\n- Second change, same field."
+    assert suggestions[0]["base_value"] == ""
     proof = suggestions[0]["evidence"][0]
     assert proof["quote"] == PITCH_QUOTE and proof["turn"] == "T3" and proof["finding"]  # what was wrong there
     removed = " ".join(report["proof"]["removed"])
     for reason in ("unknown placeholder", "may not change voice", "rejected", "wouldn't change anything",
-                   "already changes learned_rules", "proven in enough calls", "technical, not the script"):
+                   "proven in enough calls", "technical, not the script"):
         assert reason in removed, reason
+    assert "already changes learned_rules" not in removed
     assert proof["finding"] == "A list of every pouch instead of one line."  # the same problem, from that call
 
 

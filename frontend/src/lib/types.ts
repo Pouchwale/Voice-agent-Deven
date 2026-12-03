@@ -1108,6 +1108,8 @@ export interface ReviewReport {
   score_mismatches?: { call: string; call_uuid: string; lead: string; scored: string; expected: string; rule: string; why: string }[];
   /** Facts customers asked for that the Knowledge base doesn't have (gathered by code). */
   knowledge_gaps?: { call: string; call_uuid: string; lead: string; topic: string; quote: string; at?: string | null }[];
+  /** Waiting suggestions this review replaced before anyone decided on them (roadmap G1). */
+  replaced?: { id: number; run_id: number; title: string; field: string; field_label: string }[];
 }
 
 export interface ReviewSuggestion {

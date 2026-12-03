@@ -255,6 +255,19 @@ model ReviewSuggestion {
   @@map("review_suggestions")
 }
 
+// A change the team rejected, kept for good (roadmap G1): never suggested again. No relation, so nothing cascades into it.
+model ReviewRejection {
+  id           Int      @id @default(autoincrement())
+  createdAt    DateTime @default(now()) @map("created_at")
+  field        String
+  fingerprint  String   // what the change added and removed, line by line (review.agent.change_fingerprint)
+  suggestionId Int?     @map("suggestion_id")
+  title        String   @default("")
+
+  @@index([field], map: "ix_review_rejections_field")
+  @@map("review_rejections")
+}
+
 // An alert sent to the team about something that needs a person (backend services/alerts.py), kept for the record.
 model Alert {
   id        Int      @id @default(autoincrement())

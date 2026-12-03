@@ -4,13 +4,14 @@ Facts about PouchWale come from the PouchWale team (MOQ, per-piece pricing, samp
 which product) and the brand kit. Anything not written in the knowledge base (exact rates, delivery dates,
 unusual sizes or finishes) is never quoted: the agent says the team will cover it.
 """
-from .defaults_legacy import V4_TEXTS, V6_TEXTS, V9_TEXTS
+from .defaults_legacy import V4_TEXTS, V6_TEXTS, V9_TEXTS, V10_TEXTS
 from .services.knowledge import KB_SECTIONS
 
 # How the call-review agent judges a call (Settings -> Review agent, editable). The review code adds the
 # evidence (numbered transcript turns T#, timing facts F# from the recording), everything the agent was told on
 # that call (Knowledge base, call flow, questions, lead-scoring rules) and the answer format.
 # Version 10 (2026-11-30): judged like a sales head, toward an order, not only where interest was lost.
+# Version 11 (2026-12-03, roadmap G1): the exact place on the first ask is right (the 2 Dec rule), not a broken rule.
 REVIEW_RUBRIC = """\
 Goal: judge each call the way our best sales head would. Did the agent move this lead toward an order the right
 way: right facts from the knowledge base, our qualification questions, objections answered our way, and the ONE
@@ -34,7 +35,7 @@ Agent mistakes (category: what it looks like):
 - wrong_info: said something the knowledge base doesn't say, contradicted it, promised what we don't offer,
   or claimed an order / booking was confirmed.
 - rule_break: broke a rule the agent was given: the Boundaries, a promise it may never make, what it may say
-  about recording, the exact address before the customer asked a second time.
+  about recording. (Giving our exact place as soon as a customer asks where we are is right, even on the first ask.)
 - missed_question: an engaged customer was let go without one of our qualification questions that mattered for
   this lead.
 - wrong_next_step: offered a next step our rules don't give for this lead, or several at once.
@@ -412,7 +413,8 @@ INBOUND_OFF_ACTIONS = ("message", "reject")
 # agent_config.upgrade_saved splits a saved row's old box once (services/knowledge.py).
 # Version 10 (2026-11-30): the head's answers: ONE next step in both call flows, the team's questions, the review
 # rubric judged toward an order (untouched version 9 texts get these; see V9_TEXTS).
-SETTINGS_VERSION = 10
+# Version 11 (2026-12-03, roadmap G1): the review rubric's address line follows the 2 Dec rule (V10_TEXTS).
+SETTINGS_VERSION = 11
 LEGACY_DEFAULTS: dict[str, list] = {
     # version 4 texts, before the PouchWale team's facts (MOQ, per-piece pricing, sample kit, product -> pouch);
     # version 6-7 texts, before "our team sends the details" and the exact ₹199 wording
@@ -431,6 +433,9 @@ LEGACY_DEFAULTS: dict[str, list] = {
 }
 # version 9 texts, before the head's answers (2026-11-30): added to each key's earlier shipped texts
 for _key, _text in V9_TEXTS.items():
+    LEGACY_DEFAULTS.setdefault(_key, []).append(_text)
+# version 10 texts, before the rubric's address line was fixed (2026-12-03, roadmap G1)
+for _key, _text in V10_TEXTS.items():
     LEGACY_DEFAULTS.setdefault(_key, []).append(_text)
 # Fillers the team asked to remove: they sound foreign / robotic on an Indian business call.
 # "समझ गई" too: a filler plays before the reply exists, so it claimed to understand words it never caught.

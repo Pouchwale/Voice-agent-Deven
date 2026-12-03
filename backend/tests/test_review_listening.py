@@ -131,7 +131,7 @@ def _issue(category: str, turn: str, quote: str, **more) -> dict:
 
 
 def test_something_she_missed_needs_the_customers_words():
-    missed = _issue("missed_meaning", "T3", "अच्छा जी", earlier="T2", earlier_quote="chilli and turmeric items",
+    missed = _issue("missed_meaning", "T3", "अच्छा जी। क्या मैं", earlier="T2", earlier_quote="chilli and turmeric items",
                     better="अच्छा जी, यानी दोनों के लिए अलग-अलग pouch?")
     out = _check(missed)
     item = out["issues"][0]
@@ -141,7 +141,7 @@ def test_something_she_missed_needs_the_customers_words():
         out = _check({**missed, **bad})
         assert not out["issues"] and "words she missed aren't quoted" in " ".join(out["proof"]["removed"]), bad
     # at most two of her replies later
-    late = {**missed, "turn": "T7", "quote": "Exact rate"}
+    late = {**missed, "turn": "T7", "quote": "Exact rate हमारे"}
     assert not _check(late)["issues"] and _check({**late, "turn": "T5"})["issues"]
     assert "missed_meaning" in CUSTOMER_TURN_CATEGORIES
 
@@ -153,7 +153,7 @@ def test_asking_again_is_proved_by_the_fact_or_the_earlier_turn():
     assert quoted["issues"][0]["earlier_text"] == "a spices brand called Chiltur"
     other = _check(_issue("repeated_question", "T3", "आपकी कंपनी का नाम", earlier="T2", earlier_quote="not their words"))
     assert other["issues"][0]["earlier_text"] == CHILTUR[:200]  # the turn itself, never words that aren't in it
-    assert not _check(_issue("repeated_question", "T5", "Exact rate"))["issues"]
+    assert not _check(_issue("repeated_question", "T5", "Exact rate हमारे"))["issues"]
 
 
 def test_a_repeated_hand_over_needs_the_measurement():
@@ -167,7 +167,7 @@ def test_a_repeated_hand_over_needs_the_measurement():
     ("एक pouch का rate पाँच रुपये पड़ेगा।", False), ("जी। आपको दस percent discount मिल जाएगा।", False),
     ("आपका order confirm हो गया है।", False), ("बिल्कुल exact वही colour आएगा।", False)])
 def test_the_better_line_is_checked_like_her_own(line, kept):
-    out = _check(_issue("missed_meaning", "T3", "अच्छा जी", earlier="T2", earlier_quote="chilli and turmeric", better=line))
+    out = _check(_issue("missed_meaning", "T3", "अच्छा जी। क्या मैं", earlier="T2", earlier_quote="chilli and turmeric", better=line))
     assert (out["issues"][0]["better"] is not None) is kept
     assert any("reply guard" in r for r in out["proof"]["removed"]) == (not kept and bool(line) and line != "null")
 
@@ -184,7 +184,7 @@ def test_these_facts_alone_prove_no_pattern():
     assert {f["type"] for f in pack["facts"] if f.get("turn") == "T3"} >= {"asked_known"}
     assert review._finding_at(call, "T3", "repeated_question") is None
     assert review._finding_at(call, "T9", "repeated_handover") is None
-    call["evaluation"] = review.validate_call_review({"issues": [_issue("repeated_handover", "T9", "Exact rate")]}, pack)
+    call["evaluation"] = review.validate_call_review({"issues": [_issue("repeated_handover", "T9", "Exact rate हमारे")]}, pack)
     assert review._finding_at(call, "T9", "repeated_handover") == "x"
     twice = _pack("आपका product क्या है?", "namkeen", "अच्छा, आपका product क्या है?")  # (nearly the same words: measured)
     assert review._finding_at({"pack": twice, "evaluation": {}}, "T3", "repeated_question")

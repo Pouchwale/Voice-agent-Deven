@@ -616,7 +616,7 @@ def asks_colour_match(text: str) -> bool:
 _ASKS_WHEN = re.compile(r"कब|\bwhen\b|how soon|कितनी देर|कितने (?:दिन|घंटे|घंटों|मिनट)|कितना (?:time|टाइम|समय)", re.IGNORECASE)
 
 
-# Where we are (the exact address is given only on a second ask: _turn_notes). Not an ask about us: "पता नहीं" (don't
+# Where we are (the exact place at once, since 2 Dec: location_note). Not an ask about us: "पता नहीं" (don't
 # know), their own or an email address ("मेरा address", "email address"), "मेरा order कहाँ है" (order status) or a line
 # check ("आप कहाँ हो?").
 _NOT_OURS = (r"(?<!मेरा )(?<!मेरी )(?<!मेरे )(?<!हमारा )(?<!हमारी )(?<!हमारे )(?<!अपना )(?<!अपनी )(?<!अपने )(?<!my )(?<!our )"
