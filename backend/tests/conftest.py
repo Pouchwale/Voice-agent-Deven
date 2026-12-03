@@ -27,6 +27,10 @@ os.environ["PLIVO_FROM_NUMBER"] = "+918000000001"
 os.environ["OPENAI_MODEL"] = "gpt-4o-mini"
 os.environ["SARVAM_STT_MODEL"] = "saaras:v3-realtime"
 os.environ["SARVAM_STT_KEYTERMS"] = ""
+# Alerts reach real people: a test never sends through the channels set in backend/.env (tests/test_alerts.py uses fakes).
+os.environ["ALERT_EMAIL_TO"] = ""
+os.environ["SMTP_HOST"] = ""
+os.environ["ALERT_WEBHOOK_URL"] = ""
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

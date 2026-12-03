@@ -263,3 +263,19 @@ class ReviewSuggestion(Base):
     decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     applied_value: Mapped[Any] = mapped_column(JSONText, nullable=True)  # what was saved (may be edited)
     change_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the settings history entry
+
+
+class Alert(Base):
+    """A message sent to the team about something that needs a person (services/alerts.py), kept for the record:
+    what, when, through which channels, and whether it arrived."""
+
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    kind: Mapped[str] = mapped_column(String(40))               # openai_down, sarvam_down, campaign_paused, ...
+    severity: Mapped[str] = mapped_column(String(10), default="error")  # error | warning | info
+    text: Mapped[str] = mapped_column(Text)
+    channels: Mapped[str] = mapped_column(String(60), default="")  # the channels tried, e.g. "email,webhook"
+    delivered: Mapped[bool] = mapped_column(Boolean, default=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)  # why a channel failed, or no channel set

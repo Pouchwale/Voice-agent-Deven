@@ -40,7 +40,8 @@ NAMES_MAX = 200          # names listed for a bulk delete
 MUTATING = ("POST", "PUT", "PATCH", "DELETE")
 # Requests that change nothing (or must never be recorded: the sign-in form carries the password).
 SKIP_PREFIXES = ("/api/auth/",)
-SKIP_PATHS = frozenset({"/api/settings/preview-voice", "/api/settings/test-providers", "/api/campaigns/csv/preview"})
+SKIP_PATHS = frozenset({"/api/settings/preview-voice", "/api/settings/test-providers", "/api/campaigns/csv/preview",
+                        "/api/alerts/test"})
 IST = timezone(timedelta(hours=5, minutes=30))
 _ACTIVE_CALL = ("queued", "initiated", "ringing", "in_progress")
 

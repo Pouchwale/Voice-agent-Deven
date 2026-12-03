@@ -247,3 +247,17 @@ model ReviewSuggestion {
   @@index([status, id], map: "ix_review_suggestions_status")
   @@map("review_suggestions")
 }
+
+// An alert sent to the team about something that needs a person (backend services/alerts.py), kept for the record.
+model Alert {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now()) @map("created_at")
+  kind      String // openai_down | sarvam_down | provider_errors | campaign_paused | tunnel_offline | unclean_restart | test
+  severity  String   @default("error") // error | warning | info
+  text      String
+  channels  String   @default("") // the channels tried, e.g. "email,webhook"
+  delivered Boolean  @default(false)
+  error     String?  // why a channel failed, or "no alert channel is set"
+
+  @@map("alerts")
+}

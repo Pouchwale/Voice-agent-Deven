@@ -15,6 +15,7 @@ import logging
 import re
 import time
 import uuid as uuidlib
+from collections import deque
 from datetime import timedelta
 from typing import Any, AsyncIterator, Awaitable, Callable
 
@@ -28,7 +29,7 @@ from ..db import SessionLocal, UTCDateTime, utcnow
 from ..defaults import DEFAULT_AGENT_SETTINGS
 from ..models import ACTIVE_CALL_STATUSES, Call, CampaignLead, Lead, TranscriptTurn
 from ..schemas import call_list_out, lead_out
-from . import inbound_audio, preflight, steady_voice, telephony
+from . import alerts, inbound_audio, preflight, steady_voice, telephony
 from .agent_config import load_agent_settings
 from .analysis import RETRY_AFTER_SEC, analyze_call
 from .events import bus, spawn
@@ -56,6 +57,8 @@ OUTBOUND_GREETING_WAIT = 4.0                 # outbound greetings were synthesis
 MEMORY_WAIT = 1.5
 CALLBACK_WINDOW = timedelta(days=7)          # our call returns a missed inbound call this recent
 _OUR_SIDE_HANGUP = {"4010", "7011", "8011"}  # stream ended / answer URL unreachable / invalid XML
+ERROR_ALERT_COUNT = 3                        # calls ending in a provider error, on any line (campaign, manual, inbound),
+ERROR_ALERT_WINDOW_SEC = 600.0               # within this window: the team gets an alert (audit P-4)
 
 FAILED_SUMMARY = "Call failed on our side — call back"
 HUNG_UP_SUMMARY = "Caller hung up before the agent answered"
@@ -249,6 +252,7 @@ class CallManager:
         self.done_hooks: list[DoneHook] = []
         self._finished: set[str] = set()
         self._analyzed: set[str] = set()
+        self._error_times: deque[float] = deque()  # (monotonic) calls that ended in a provider error, for the alert
         self.hangup_received: set[str] = set()
         self.hangup_codes: dict[str, str] = {}  # call -> the code in the provider's hang-up message
         self._watchdog_task: asyncio.Task | None = None
@@ -911,6 +915,10 @@ class CallManager:
                 # the AI or our own code failed, not the voice: asking the voice provider proves nothing (audit N-8);
                 # the call's page says what failed (written before the scoring starts, which may fail for the same reason)
                 await self._note_failure(session.uuid, failure.message)
+            if failure is not None and failure.stops_the_provider:  # no credit or a rejected key: a person must act
+                provider = "openai" if failure.provider == "openai" else "sarvam"
+                alerts.alert(f"{provider}_down", f"{failure.message} A call has just ended because of it.",
+                             key=f"{provider}_down")
         spawn(self._analyze_then_hooks(session.uuid, outcome))
 
     async def _note_failure(self, call_uuid: str, note: str) -> None:
@@ -967,11 +975,28 @@ class CallManager:
         self._finished.add(call_uuid)
         if len(self._finished) > 5000:
             self._finished = set(list(self._finished)[-1000:])
+        if outcome == "provider_error":
+            self._count_provider_error()
         for hook in self.done_hooks:
             try:
                 await hook(call_uuid, outcome)
             except Exception:  # noqa: BLE001
                 log.exception("done hook failed")
+
+    def _count_provider_error(self) -> None:
+        """ERROR_ALERT_COUNT calls ending in a provider error within ERROR_ALERT_WINDOW_SEC tell the team (audit P-4). The
+        dialer's breaker pauses campaigns on a similar count, but nothing else watches manual and inbound calls."""
+        now = time.monotonic()
+        self._error_times.append(now)
+        while self._error_times and now - self._error_times[0] > ERROR_ALERT_WINDOW_SEC:
+            self._error_times.popleft()
+        if len(self._error_times) >= ERROR_ALERT_COUNT:
+            count = len(self._error_times)
+            self._error_times.clear()
+            alerts.alert("provider_errors",
+                         f"{count} calls ended in a provider error within {ERROR_ALERT_WINDOW_SEC / 60:.0f} minutes. "
+                         "Settings > Test providers shows which service fails; each call's page says what failed.",
+                         key="provider_errors")
 
     async def finish_unanswered(self, call_uuid: str, status: str, end_reason: str, error: str | None = None,
                                 duration: float | None = None, outcome: str | None = None,

@@ -90,6 +90,19 @@ class Settings(BaseSettings):
     # Back-fill inbound calls that rang while this backend/tunnel was offline (from the provider's call records).
     inbound_cdr_sync: bool = True
 
+    # --- Alerts (services/alerts.py): a provider out of credit, a paused campaign, a restart after a crash ---
+    # Email (SMTP) and/or a team chat's incoming webhook; with neither, alerts only go to the log and the alerts table.
+    alerts_enabled: bool = True     # false = nothing is sent (alerts are only logged): the rollback switch
+    alert_email_to: str = ""        # comma-separated addresses
+    alert_email_from: str = ""      # default: smtp_user
+    smtp_host: str = ""             # e.g. smtp.gmail.com (a Google Workspace account needs an app password)
+    smtp_port: int = 587            # 587 = STARTTLS, 465 = TLS from the start
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = True
+    alert_webhook_url: str = ""     # Google Chat or Slack incoming webhook: POST {"text": ...}
+    alert_repeat_min: int = 30      # the same alert is not sent again within this many minutes
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

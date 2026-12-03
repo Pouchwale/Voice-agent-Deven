@@ -530,8 +530,29 @@ type ActivityEntry = {
 - `GET /api/activity/export.csv` → the whole log, oldest first (`id, time_ist, person, area, action, what, details`).
 - Entries are written by the backend when a POST / PUT / PATCH / DELETE under `/api/` succeeds (2xx) and changed
   something. Failed requests, requests that change nothing, `/api/auth/*`, `/api/settings/preview-voice`,
-  `/api/settings/test-providers` and `/api/campaigns/csv/preview` leave no entry. There is no endpoint that edits or
-  deletes an entry.
+  `/api/settings/test-providers`, `/api/campaigns/csv/preview` and `/api/alerts/test` leave no entry. There is no
+  endpoint that edits or deletes an entry.
+
+### Alerts (messages to the team when something needs a person; read-only record)
+```ts
+type AlertEntry = {
+  id: number; created_at: string;
+  kind: "openai_down" | "sarvam_down" | "provider_errors" | "campaign_paused" | "tunnel_offline" | "unclean_restart" | "test";
+  severity: "error" | "warning" | "info";
+  text: string;                      // what happened and what to do; never customer names, numbers or words
+  channels: string;                  // the channels tried, e.g. "email,webhook" ("" = none set)
+  delivered: boolean;                // at least one channel took it
+  error: string | null;              // why a channel failed, or "no alert channel is set"
+};
+```
+- `GET /api/alerts?limit=50` (limit 1..200) → `{ channels: ("email" | "webhook")[]; items: AlertEntry[] }`, newest first.
+- `POST /api/alerts/test` → `{ channels: string[]; results: { email?: string; webhook?: string } }` (each `"sent"` or
+  `"failed: <reason>"`), or `{ channels: []; results: {}; detail: string }` when no channel is set or alerts are off.
+- The backend sends alerts by itself, each subject at most once per `ALERT_REPEAT_MIN` (30 minutes): OpenAI or Sarvam
+  out of credit or a key rejected; 3 calls ending in a provider error within 10 minutes (any line: campaign, manual,
+  inbound); a campaign paused by its breaker, an outage or a pre-dial refusal; the ngrok tunnel offline when a call was
+  about to be dialed; the backend starting after it stopped without a clean shutdown. Delivery runs in the background
+  (10 s per channel) and never delays or ends a call.
 
 ### Call review (the review agent)
 Reviews finished phone calls in which the customer spoke (outbound, plus inbound when `review_include_inbound`),
@@ -719,3 +740,10 @@ called in)", offline "Missed (agent offline)", none "Unknown".
 - `ALLOW_INTERNATIONAL` (default false): foreign callers are logged (`caller_type "international"`) but get no lead.
 - `PUBLIC_BASE_URL` must be https for inbound calls to be answered by the AI; the agent answers only while this
   computer, the backend and the tunnel are running.
+
+## Configuration (backend `.env`) for alerts
+- `ALERTS_ENABLED` (default true): false = nothing is sent; alerts are only logged.
+- Email: `ALERT_EMAIL_TO` (comma-separated), `ALERT_EMAIL_FROM` (default `SMTP_USER`), `SMTP_HOST`, `SMTP_PORT`
+  (587 = STARTTLS, 465 = TLS from the start), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS` (default true).
+- Team chat: `ALERT_WEBHOOK_URL` (a Google Chat or Slack incoming webhook; posts `{"text": ...}`).
+- `ALERT_REPEAT_MIN` (default 30): the same alert is not sent again within this many minutes.

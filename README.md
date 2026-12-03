@@ -110,6 +110,9 @@ Two lines are always kept free for inbound callers while campaigns run. Both **I
 - **Data safety.** CSV exports are protected against spreadsheet formula injection; recording downloads send provider credentials only to that provider's own hosts; uploads and audio frames are size-capped.
 - Keep real keys only in `backend/.env` (never in `.env.example`).
 
+### Alerts (who is told when something breaks)
+The backend emails the team and/or posts to a team chat when OpenAI or Sarvam runs out of credit or rejects its key, when 3 calls fail on the provider side within 10 minutes, when a campaign is paused, when the ngrok tunnel is offline at dial time, and when the backend starts again after it stopped without a clean shutdown (a closed terminal, a crash, the PC switched off). Each alert goes at most once every 30 minutes, never carries customer details, and never delays a call. Set it up in `backend/.env` (`ALERT_EMAIL_TO` with `SMTP_*`, and/or `ALERT_WEBHOOK_URL`; see `.env.example`), restart the backend, then send a test with `POST /api/alerts/test` (or from `http://localhost:8100/docs`). Every alert is kept in the `alerts` table (`GET /api/alerts`). A PC that is off or asleep can't alert by itself: that needs an outside uptime check.
+
 ---
 
 ## 3. How a call behaves

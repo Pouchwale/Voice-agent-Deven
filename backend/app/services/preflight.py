@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from ..config import get_settings
-from . import sarvam
+from . import alerts, sarvam
 
 log = logging.getLogger("preflight")
 settings = get_settings()
@@ -71,6 +71,7 @@ def ai_down(why: str) -> None:
     global _ai_down
     if _ai_down is None:
         log.error("phone calls are on hold: %s", why)
+        alerts.alert("openai_down", f"{why} Phone calls are on hold until then.", key="openai_down")
     _ai_down = why
 
 
@@ -141,6 +142,7 @@ async def voice_has_no_credit() -> bool | None:
         return None
     if status == NO_CREDIT_STATUS:
         suspect_voice("it answered that the account has no credit")  # whoever asked: the next call asks again
+        alerts.alert("sarvam_down", f"{NO_CREDIT} Phone calls are refused until then.", key="sarvam_down")
         return True
     if status < 300:
         if _voice_suspect is not None:
@@ -198,6 +200,8 @@ async def _link_blocker() -> str | None:
         return None
     if code.upper() == TUNNEL_OFFLINE:
         log.error("phone call refused: the tunnel for %s is not running (%s)", base, code)
+        alerts.alert("tunnel_offline", f"{NO_TUNNEL} Phone calls can't connect, inbound callers can't reach Heer.",
+                     key="tunnel_offline")
         return NO_TUNNEL  # never remembered: the next attempt asks again
     if status != 200:
         log.warning("public link check answered HTTP %s %s: calls are not held back for that", status, code)

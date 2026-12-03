@@ -29,6 +29,7 @@ from ..config import get_settings
 from ..db import SessionLocal, utcnow
 from ..models import ACTIVE_CALL_STATUSES, Call, Campaign, CampaignLead, Lead
 from ..schemas import campaign_out
+from . import alerts
 from .agent_config import load_agent_settings
 from .call_manager import CallError, manager
 from .campaign_stats import calls_placed, outcome_counts
@@ -264,7 +265,9 @@ class Dialer:
                 elif e.status_code == 400:  # configuration problem: don't burn the list
                     await run_db(self._set_item, item_id, {"status": "pending", "attempts_delta": -1,
                                                            "last_call_uuid": previous}, call_uuid)
-                    await run_db(self._pause, campaign_id, f"paused: {e}")
+                    name = await run_db(self._pause, campaign_id, f"paused: {e}")
+                    if name is not None:
+                        self._alert_paused(campaign_id, name, f"was paused: {e}")
                 elif e.status_code in (404, 409):  # lead deleted / Do-Not-Call
                     await run_db(self._set_item, item_id, {"status": "skipped"}, call_uuid)
                 # 502 (provider/dial failure): the call row exists and the done-hook already
@@ -317,26 +320,36 @@ class Dialer:
             db.commit()
 
     @staticmethod
-    def _pause(campaign_id: int, why: str = "") -> None:
+    def _pause(campaign_id: int, why: str = "") -> str | None:
+        """Pause a running campaign; returns its name when this paused it (None: it was not running)."""
         with SessionLocal() as db:
             c = db.get(Campaign, campaign_id)
             if c and c.status == "running":
                 c.status = "paused"
+                name = c.name
                 db.commit()
                 log.warning("campaign %s %s", campaign_id, why)
+                return name
+        return None
 
     @staticmethod
-    def _pause_running(why: str) -> list[int]:
-        """Pause every running campaign; returns their ids."""
+    def _pause_running(why: str) -> list[tuple[int, str]]:
+        """Pause every running campaign; returns their ids and names."""
         with SessionLocal() as db:
             running = db.scalars(select(Campaign).where(Campaign.status == "running")).all()
+            paused = [(c.id, c.name) for c in running]
             for c in running:
                 c.status = "paused"
             db.commit()
-            ids = [c.id for c in running]
-        if ids:
-            log.warning("campaigns %s %s", ids, why)
-        return ids
+        if paused:
+            log.warning("campaigns %s %s", [cid for cid, _ in paused], why)
+        return paused
+
+    @staticmethod
+    def _alert_paused(campaign_id: int, name: str, what: str) -> None:
+        """A paused campaign waits for a person (audit P-4): tell the team, once per campaign per repeat window."""
+        alerts.alert("campaign_paused", f'Campaign "{name}" {what.rstrip(". ")}. Its remaining leads wait until '
+                                        "someone resumes it on the Campaigns page.", key=f"campaign_paused:{campaign_id}")
 
     def _outage(self) -> bool:
         """A provider error was just counted: True when OUTAGE_ERRORS of them fell within OUTAGE_WINDOW_SEC."""
@@ -404,16 +417,26 @@ class Dialer:
                 self._provider_errors[cid] += 1
                 if self._outage():
                     self._provider_errors.clear()
-                    for paused in await run_db(self._pause_running,
-                                               f"paused after {OUTAGE_ERRORS} provider errors within "
-                                               f"{OUTAGE_WINDOW_SEC / 60:.0f} minutes (check Settings > Test providers)"):
-                        if paused != cid:
-                            await run_db(publish_campaign, paused)
+                    why = (f"paused after {OUTAGE_ERRORS} provider errors within {OUTAGE_WINDOW_SEC / 60:.0f} minutes "
+                           "(check Settings > Test providers)")
+                    paused = await run_db(self._pause_running, why)
+                    for paused_id, _ in paused:
+                        if paused_id != cid:
+                            await run_db(publish_campaign, paused_id)
+                    if paused:  # one alert for all of them: the same outage stopped every list
+                        names = ", ".join(f'"{name}"' for _, name in paused)
+                        one = len(paused) == 1
+                        alerts.alert("campaign_paused",
+                                     f"{'Campaign' if one else 'Campaigns'} {names} {'was' if one else 'were'} {why}. "
+                                     f"{'Its' if one else 'Their'} remaining leads wait until someone resumes "
+                                     f"{'it' if one else 'them'} on the Campaigns page.",
+                                     key="campaigns_paused_outage")
                 elif self._provider_errors[cid] >= PROVIDER_ERROR_PAUSE:
                     self._provider_errors[cid] = 0
-                    await run_db(self._pause, cid,
-                                 f"paused after {PROVIDER_ERROR_PAUSE} provider errors in a row "
-                                 "(check Settings > Test providers)")
+                    why = f"paused after {PROVIDER_ERROR_PAUSE} provider errors in a row (check Settings > Test providers)"
+                    name = await run_db(self._pause, cid, why)
+                    if name is not None:
+                        self._alert_paused(cid, name, f"was {why}")
             elif outcome == "connected":
                 self._provider_errors[cid] = 0
             await run_db(publish_campaign, cid)
