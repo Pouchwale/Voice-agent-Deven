@@ -32,6 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import get_settings  # noqa: E402
 from app.services import llm  # noqa: E402
+from app.services.ai_params import request_settings  # noqa: E402
 from app.services.prompts import (MOOD_NOTES, NO_CALLS_NOTE, asked_no_calls, detect_mood, fill_template,  # noqa: E402
                                   lead_context, misheard_note, static_system_prompt)
 
@@ -65,12 +66,11 @@ def notes_for(text: str) -> list[str]:
 
 
 def request_params(model: str, effort: str | None, settings) -> dict:
-    if model.startswith("gpt-5"):  # reasoning family: no temperature, completion budget, least thinking
-        p = {"max_completion_tokens": settings.llm_max_tokens}
-        if effort:
-            p["reasoning_effort"] = effort
-        return p
-    return {"max_tokens": settings.llm_max_tokens, "temperature": settings.llm_temperature}
+    """What the live calls would send to this model (services/ai_params.py; effort None = LLM_REASONING_EFFORT), without
+    the model itself, which ask() passes on its own."""
+    p = request_settings(settings.llm_max_tokens, settings.llm_temperature, model=model, effort=effort)
+    p.pop("model")
+    return p
 
 
 async def ask(model: str, messages: list[dict], params: dict, key: str) -> dict:

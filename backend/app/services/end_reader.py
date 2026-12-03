@@ -13,7 +13,7 @@ import json
 import logging
 from typing import Any
 
-from ..config import get_settings
+from .ai_params import request_settings
 
 log = logging.getLogger("end_reader")
 
@@ -33,7 +33,7 @@ def build_request(history: list[dict[str, Any]], text: str) -> dict[str, Any]:
                      for m in history[-MAX_MESSAGES:])
     schema = {"type": "object", "additionalProperties": False, "required": ["wants_to_end"],
               "properties": {"wants_to_end": {"type": "string", "enum": ["yes", "no"]}}}
-    return {"model": get_settings().openai_model, "temperature": 0, "max_tokens": 15,
+    return {**request_settings(15, 0),
             "response_format": {"type": "json_schema", "json_schema": {"name": "ending", "strict": True, "schema": schema}},
             "messages": [{"role": "system", "content": PROMPT},
                          {"role": "user", "content": f"{talk}\nCustomer (the LAST line): {text}"}]}

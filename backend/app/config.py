@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-4o-mini"
     llm_max_tokens: int = 120
     llm_temperature: float = 0.6
+    # How much a model that thinks before it answers (gpt-5 and later: services/ai_params.py) thinks first. "none": a
+    # reply on a call never waits for it; empty: not sent (the model's own default). The gpt-4 models ignore it.
+    llm_reasoning_effort: str = "none"
     # Post-call summary/scoring needs a bigger budget than a spoken reply (JSON output).
     analysis_max_tokens: int = 900
 

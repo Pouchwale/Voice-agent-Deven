@@ -39,6 +39,7 @@ from app.defaults import DEFAULT_AGENT_SETTINGS  # noqa: E402
 from app.services import session as S  # noqa: E402
 from app.services import ask_reader, line_reader, order_reader, pressing  # noqa: E402
 from app.services.agent_config import upgrade_saved  # noqa: E402
+from app.services.ai_params import request_settings  # noqa: E402
 from app.services import call_memory, end_reader, steady_voice  # noqa: E402
 from app.services.endings import maybe_no  # noqa: E402
 from app.services.llm import ListFlattener, SentenceChunker, strip_end_token  # noqa: E402
@@ -508,8 +509,8 @@ def main() -> None:
             if ours is not None:
                 raw = ours
             else:
-                r = client.chat.completions.create(model=model, messages=messages, temperature=temperature,
-                                                   max_tokens=max_tokens)
+                r = client.chat.completions.create(**request_settings(max_tokens, temperature, model=model),
+                                                   messages=messages)  # what the live calls send to this model (A4)
                 tokens += r.usage.total_tokens if r.usage else 0
                 raw = (r.choices[0].message.content or "").strip()
             spoken, caught, ended = heard(raw, stub, notes, client)

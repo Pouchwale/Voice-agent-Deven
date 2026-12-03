@@ -28,7 +28,7 @@ import unicodedata
 from functools import lru_cache
 from typing import Any, Callable, NamedTuple
 
-from ..config import get_settings
+from .ai_params import request_settings
 from .endings import asks_anything_else
 from .line_talk import checks_line, only_the_line
 from .numbers import SPOKEN_NUMBER
@@ -390,7 +390,7 @@ def build_request(history: list[dict[str, Any]], cfg: dict[str, Any]) -> dict[st
     schema = {"type": "object", "additionalProperties": False, "required": list(meanings),
               "properties": {k: one for k in meanings}}
     topics = "\n".join(f"- {key}: {what}" for key, what in meanings.items())
-    return {"model": get_settings().openai_model, "temperature": 0, "max_tokens": 800,
+    return {**request_settings(800, 0),
             "response_format": {"type": "json_schema", "json_schema": {"name": "notes", "strict": True, "schema": schema}},
             "messages": [{"role": "system", "content": f"{PROMPT}\n\nTopics:\n{topics}"},
                          {"role": "user", "content": "\n".join(lines)}]}

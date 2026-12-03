@@ -13,7 +13,7 @@ import json
 import logging
 from typing import Any, Sequence
 
-from ..config import get_settings
+from .ai_params import request_settings
 from .pressing import DATE, RATE, SEND, may_ask
 
 log = logging.getLogger("ask_reader")
@@ -43,7 +43,7 @@ def build_request(history: Sequence[dict[str, Any]], text: str, lines: Sequence[
     asks = {"type": "array", "items": {"type": "string", "enum": [RATE, DATE, SEND]}}
     schema = {"type": "object", "additionalProperties": False, "required": list(tags.values()),
               "properties": {tag: asks for tag in tags.values()}}
-    return {"model": get_settings().openai_model, "temperature": 0, "max_tokens": 20 + 15 * len(tags),
+    return {**request_settings(20 + 15 * len(tags), 0),
             "response_format": {"type": "json_schema", "json_schema": {"name": "asks", "strict": True, "schema": schema}},
             "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": "\n".join(reversed(talk))}]}
 

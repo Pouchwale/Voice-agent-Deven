@@ -1,4 +1,5 @@
-"""LLM brain: GPT-4o-mini, streamed and cut into speakable sentences."""
+"""LLM brain: the model named in OPENAI_MODEL (settings in services/ai_params.py), streamed and cut into speakable
+sentences."""
 from __future__ import annotations
 
 import contextlib
@@ -11,6 +12,7 @@ import httpx
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 
 from ..config import get_settings
+from .ai_params import request_settings
 from .prompts import DETAIL_NOTE, END_CALL_TOKEN
 
 log = logging.getLogger("llm")
@@ -281,10 +283,8 @@ async def stream_reply(messages: list[dict], cache_key: str | None = None) -> As
     """Yield raw text tokens of the agent's next reply."""
     extra: dict = {"prompt_cache_key": cache_key} if cache_key else {}
     stream = await client().chat.completions.create(
-        model=settings.openai_model,
+        **request_settings(reply_limit(messages), settings.llm_temperature),  # in the names the model takes (A4)
         messages=messages,
-        max_tokens=reply_limit(messages),
-        temperature=settings.llm_temperature,
         stream=True,
         **extra,
     )
@@ -302,10 +302,8 @@ async def stream_reply(messages: list[dict], cache_key: str | None = None) -> As
 
 async def complete_json(messages: list[dict], max_tokens: int | None = None) -> dict:
     resp = await client().chat.completions.create(
-        model=settings.openai_model,
+        **request_settings(max_tokens or settings.analysis_max_tokens, 0.2),
         messages=messages,
-        max_tokens=max_tokens or settings.analysis_max_tokens,
-        temperature=0.2,
         response_format={"type": "json_object"},
     )
     content = resp.choices[0].message.content or "{}"

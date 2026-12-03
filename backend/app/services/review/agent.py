@@ -36,6 +36,7 @@ from ...models import (AgentSettings, Call, Lead, ReviewCallReport, ReviewRun, R
 from ...schemas import iso
 from .. import agent_config
 from ..events import bus, spawn
+from ..ai_params import thinks
 from ..knowledge import KB_KEYS, heer_text, render_business_knowledge, sample_kit_text
 from ..llm import client
 from ..prompts import static_system_prompt
@@ -153,7 +154,7 @@ def _pick_calls(cfg: dict[str, Any], trigger: str, limit: int) -> list[int]:
 
 # ---------------------------------------------------------------------- the model
 def _is_reasoning(model: str) -> bool:
-    return model.startswith(("gpt-5", "o1", "o3", "o4"))
+    return thinks(model)  # (one rule for every request: services/ai_params.py; the gpt-6 models were missed here)
 
 
 async def _ask_json(model: str, messages: list[dict], max_out: int) -> tuple[dict, int]:

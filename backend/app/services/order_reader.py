@@ -18,7 +18,7 @@ import json
 import logging
 from typing import Any, NamedTuple
 
-from ..config import get_settings
+from .ai_params import request_settings
 from .order_size import NumberSaid
 
 log = logging.getLogger("order_reader")
@@ -67,7 +67,7 @@ def build_request(history: list[dict[str, Any]], text: str, numbers: list[Number
     schema = {"type": "object", "additionalProperties": False, "required": ["order", "type"],
               "properties": {"order": {"type": "string", "enum": [*letters, "none"]},
                              "type": {"type": "string", "enum": list(TYPES)}}}
-    return {"model": get_settings().openai_model, "temperature": 0, "max_tokens": 30,
+    return {**request_settings(30, 0),
             "response_format": {"type": "json_schema", "json_schema": {"name": "order", "strict": True, "schema": schema}},
             "messages": [{"role": "system", "content": PROMPT},
                          {"role": "user", "content": f"{talk}\nCustomer (the new line): {text}\n\n"

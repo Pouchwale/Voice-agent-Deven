@@ -32,7 +32,7 @@ import logging
 import re
 from typing import Any, Sequence
 
-from ..config import get_settings
+from .ai_params import request_settings
 from . import call_memory as memory
 from .call_memory import Known, Memory
 from .refused import goods_listed, names_drug
@@ -90,7 +90,7 @@ def build_request(history: Sequence[dict[str, Any]], text: str, cfg: dict[str, A
                              "products": {"type": "array", "items": {"type": "string"}},
                              "wants": {"type": "string", "enum": list(WANTS)}, "wants_words": {"type": "string"}}}
     topics = "\n".join(f"- {key}: {what}" for key, what in meanings.items())
-    return {"model": get_settings().openai_model, "temperature": 0, "max_tokens": 300,
+    return {**request_settings(300, 0),
             "response_format": {"type": "json_schema", "json_schema": {"name": "message", "strict": True, "schema": schema}},
             "messages": [{"role": "system", "content": f"{PROMPT}\n\nTopics:\n{topics}"},
                          {"role": "user", "content": f"{talk}\nCustomer (the NEWEST message): {text}"}]}
