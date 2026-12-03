@@ -32,6 +32,7 @@ from websockets.exceptions import ConnectionClosed
 from ..config import get_settings
 from .audio import (STREAM_VOICE_LEVEL, V4_VOICE_LEVEL, SilenceLimiter, match_loudness, parse_wav_header_any,
                     resample_once, trim_clip)
+from . import metering
 from .hindi_words import english_in_devanagari, has_hindi
 from .numbers import LONG_DIGITS, speak_numbers_hindi
 
@@ -262,6 +263,7 @@ async def _synthesize(text: str, cfg: dict, sample_rate: int) -> bytes:
     resp = await http().post("/text-to-speech", json=body, headers=_headers())
     if resp.status_code >= 300:
         raise RuntimeError(f"Sarvam TTS {resp.status_code}: {resp.text[:200]}")
+    metering.add_voice(len(body["text"]))  # what the voice charges for, on the call this is for (roadmap F1)
     audios = resp.json().get("audios") or []
     pcm = bytearray()
     rate = body["speech_sample_rate"]
@@ -363,6 +365,7 @@ class TTSStream:
         self._chars += len(text)
         self.sent.append(original)  # REST fallback re-applies speakable() itself
         await self.ws.send(json.dumps({"type": "text", "data": {"text": text}}))
+        metering.add_voice(len(text))  # (roadmap F1)
         await self.ws.send(json.dumps({"type": "flush"}))
         self._flushes += 1
         self._last_flush = time.monotonic()
@@ -549,8 +552,14 @@ class RealtimeSTT:
         self.failed = False
         self._last_partial = ""
         self._heard_at = 0.0  # when the server last sent anything
+        self.sent_bytes = 0  # the sound sent to Sarvam (roadmap F1: audio_sec)
         # True while nothing comes from the phone either: our own network is the problem, and giving up ends the call
         self.keep_trying: Callable[[], bool] = lambda: False
+
+    @property
+    def audio_sec(self) -> float:
+        """Seconds of sound sent to speech recognition (what Sarvam charges for)."""
+        return self.sent_bytes / (self.rate * (1 if self.encoding == "mulaw" else 2)) if self.rate else 0.0
 
     def _url(self) -> str:
         q = {
@@ -654,6 +663,7 @@ class RealtimeSTT:
                 buf.extend(nxt)
             if len(buf) >= target or self._queue.empty():
                 await ws.send(json.dumps({"event": "audio_input", "audio": base64.b64encode(bytes(buf)).decode()}))
+                self.sent_bytes += len(buf)
                 buf.clear()
 
     async def _pinger(self, ws: ClientConnection) -> None:

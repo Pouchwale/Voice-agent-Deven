@@ -535,10 +535,10 @@ def without_name(sentence: str, names: frozenset[str] | set[str]) -> str:
 
 async def read(history: list[dict[str, Any]], cfg: dict[str, Any], *, kind: Kind) -> Memory | None:
     """The notes of this call so far; None on any failure (the plan below then goes by the code's own reading)."""
-    from .llm import client
+    from .metering import metered
 
     try:
-        reply = await asyncio.wait_for(client().chat.completions.create(**build_request(history, cfg)), TIMEOUT_SEC)
+        reply = await metered("call_notes", build_request(history, cfg), TIMEOUT_SEC)
         notes = parse(reply.choices[0].message.content or "", history, cfg, kind=kind)
     except asyncio.TimeoutError:
         log.warning("call notes: no answer within %.0f s, the earlier notes stay", TIMEOUT_SEC)

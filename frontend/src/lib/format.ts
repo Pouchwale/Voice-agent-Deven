@@ -10,6 +10,7 @@ import type {
   Interest,
   LeadStatus,
   Stage,
+  Usage,
 } from "./types";
 
 const TZ = "Asia/Kolkata";
@@ -122,6 +123,34 @@ export function formatNumber(n: number | null | undefined, fallback = "—"): st
 export function formatPercent(ratio: number | null | undefined, digits = 0, fallback = "—"): string {
   if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return fallback;
   return `${(ratio * 100).toFixed(digits)}%`;
+}
+
+/** US$, with the digits a fraction of a cent needs: "$0.0042", "$0.271", "$1.27". */
+export function formatUsd(usd: number | null | undefined, fallback = "—"): string {
+  if (usd === null || usd === undefined || !Number.isFinite(usd)) return fallback;
+  if (usd === 0) return "$0";
+  return `$${usd.toFixed(usd < 0.01 ? 4 : usd < 1 ? 3 : 2)}`;
+}
+
+/** The AI cost of a call or a review run: "price not set" when its model has no price. */
+export function formatAiCost(usage: Usage): string {
+  if (usage.ai_unpriced > 0 && !usage.ai_usd) return "price not set";
+  return formatUsd(usage.ai_usd) + (usage.ai_unpriced > 0 ? " + unpriced" : "");
+}
+
+/** What the AI requests were, for a tooltip: "14 requests (reply 6, line_reader 5, analysis 1) · 2 stopped early". */
+export function usageDetail(usage: Usage): string {
+  const kinds = Object.entries(usage.by_kind)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => `${k} ${n}`)
+    .join(", ");
+  const parts = [`${pluralize(usage.ai_requests, "request")}${kinds ? ` (${kinds})` : ""}`];
+  if (usage.cached_tokens) parts.push(`${formatNumber(usage.cached_tokens)} cached`);
+  if (usage.reasoning_tokens) parts.push(`${formatNumber(usage.reasoning_tokens)} thinking`);
+  if (usage.ai_stopped) parts.push(`${usage.ai_stopped} stopped early (tokens unknown)`);
+  if (usage.ai_failed) parts.push(`${usage.ai_failed} failed`);
+  if (usage.models.length) parts.push(usage.models.join(", "));
+  return parts.join(" · ");
 }
 
 export function formatLatency(ms: number | null | undefined, fallback = "—"): string {

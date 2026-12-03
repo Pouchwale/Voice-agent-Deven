@@ -67,10 +67,10 @@ def parse(content: str, lines: Sequence[str]) -> dict[str, frozenset[str]] | Non
 
 async def ask(history: Sequence[dict[str, Any]], text: str, lines: Sequence[str]) -> dict[str, frozenset[str]] | None:
     """What the customer's `lines` ask for (`text` is their newest line, `history` everything before it), or None."""
-    from .llm import client
+    from .metering import metered
 
     try:
-        reply = await asyncio.wait_for(client().chat.completions.create(**build_request(history, text, lines)), TIMEOUT_SEC)
+        reply = await metered("ask_reader", build_request(history, text, lines), TIMEOUT_SEC)
         got = parse(reply.choices[0].message.content or "", lines)
     except asyncio.TimeoutError:
         log.warning("reading their asks: no answer within %.1f s, the patterns decide", TIMEOUT_SEC)

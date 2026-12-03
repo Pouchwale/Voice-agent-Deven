@@ -198,6 +198,28 @@ export interface CallMetrics {
   kept_going?: number;
 }
 
+/** What a call or a review run used (roadmap F1). The AI cost leaves out answered requests whose model has no price
+ *  (ai_unpriced) and stopped ones, whose tokens OpenAI never tells. */
+export interface Usage {
+  ai_requests: number;
+  ai_failed: number;
+  /** Stopped before the end (a time limit, a reply cut off, the losing request of a race): OpenAI may still charge. */
+  ai_stopped: number;
+  input_tokens: number;
+  cached_tokens: number;
+  output_tokens: number;
+  reasoning_tokens: number;
+  ai_usd: number;
+  ai_unpriced: number;
+  /** Requests by what they were for: reply, line_reader, analysis, review, ... */
+  by_kind: Record<string, number>;
+  models: string[];
+  /** Characters sent to the voice (Sarvam). Calls only. */
+  voice_chars?: number | null;
+  /** Seconds of sound sent to speech recognition (Sarvam). Calls only. */
+  stt_sec?: number | null;
+}
+
 export interface CallDetail extends CallListItem {
   sentiment: Sentiment | null;
   qualification: QualificationItem[] | null;
@@ -210,6 +232,9 @@ export interface CallDetail extends CallListItem {
   lead: Lead | null;
   /** The call-review agent's latest verdict on this call (null: not reviewed yet). */
   review?: CallReview | null;
+  /** What the call used: its AI requests (the after-call analysis too), speech seconds and voice characters (null:
+   *  a call from before this was recorded). */
+  usage?: Usage | null;
 }
 
 export interface CallReview {
@@ -953,6 +978,8 @@ export interface ReviewRunSummary {
   patterns: number;
   suggestions: number;
   pending: number;
+  /** What its requests used and cost (null: a run from before this was recorded). */
+  usage?: Usage | null;
 }
 
 export interface ReviewStatus {

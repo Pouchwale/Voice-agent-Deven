@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  AudioLines,
   CalendarClock,
   CircleAlert,
   CircleCheck,
   CircleX,
   Clock,
+  Coins,
+  Cpu,
   FlaskConical,
   Gauge,
   LoaderCircle,
@@ -45,6 +48,7 @@ import { cn } from "@/lib/cn";
 import { apiUrl } from "@/lib/config";
 import {
   endReasonLabel,
+  formatAiCost,
   formatDateTime,
   formatDuration,
   formatLatency,
@@ -52,8 +56,9 @@ import {
   formatPhone,
   isCallActive,
   leadName,
+  usageDetail,
 } from "@/lib/format";
-import type { CallDetail } from "@/lib/types";
+import type { CallDetail, Usage } from "@/lib/types";
 import { AudioPlayer, type AudioPlayerHandle } from "./AudioPlayer";
 import { ChannelIcon } from "./CallsTable";
 import { ChatBubble } from "./ChatBubble";
@@ -86,6 +91,31 @@ function Fact({ icon, label, value }: { icon: ReactNode; label: string; value: R
         <p className="tabular mt-0.5 truncate text-sm font-medium">{value}</p>
       </div>
     </div>
+  );
+}
+
+/** What the call used (roadmap F1): the AI's cost and tokens, the after-call analysis included, and the seconds of
+ *  sound sent to speech recognition and the characters sent to the voice (no price for those yet). */
+function UsageFacts({ usage }: { usage: Usage }) {
+  const detail = usageDetail(usage);
+  const sttSec = usage.stt_sec ?? null;
+  const voiceChars = usage.voice_chars ?? null;
+  return (
+    <>
+      <Fact icon={<Coins />} label="AI cost" value={<span title={detail}>{formatAiCost(usage)}</span>} />
+      <Fact
+        icon={<Cpu />}
+        label="AI tokens"
+        value={<span title={detail}>{formatNumber(usage.input_tokens + usage.output_tokens)}</span>}
+      />
+      <Fact
+        icon={<AudioLines />}
+        label="Speech · voice"
+        value={`${sttSec === null ? "—" : `${formatNumber(Math.round(sttSec))} s`} · ${
+          voiceChars === null ? "—" : `${formatNumber(voiceChars)} chars`
+        }`}
+      />
+    </>
   );
 }
 
@@ -435,6 +465,7 @@ export function CallDetailView({ uuid }: { uuid: string }) {
               value={call.sentiment ? SENTIMENT[call.sentiment].label : pending ? "…" : "—"}
             />
             <Fact icon={<CalendarClock />} label="Callback" value={formatCallback(call.callback_time)} />
+            {call.usage ? <UsageFacts usage={call.usage} /> : null}
           </div>
         </div>
       </div>

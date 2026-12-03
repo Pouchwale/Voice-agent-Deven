@@ -17,6 +17,7 @@ from ..services.ai_params import request_settings
 from ..services.audio import wav_bytes
 from ..services.knowledge import sections_out
 from ..services.llm import client
+from ..services.metering import metered
 from ..services.sarvam import (ALL_VOICES, VALID_VOICES, check_stt_stream, check_tts, check_tts_stream,
                                model_for, tts_rest, voice_for)
 from ..services.settings_rules import LANGUAGES, SettingsError, validate_patch
@@ -139,8 +140,9 @@ async def test_providers():
     if settings.openai_ready:
         t0 = time.monotonic()
         try:
-            r = await client().chat.completions.create(  # the settings the live calls send, so the check is the same
-                **request_settings(5, 0), messages=[{"role": "user", "content": "Reply with: OK"}])
+            r = await metered("provider_check",  # the settings the live calls send, so the check is the same
+                              {**request_settings(5, 0), "messages": [{"role": "user", "content": "Reply with: OK"}]},
+                              client=client())
             out["openai"] = {"ok": True, "detail": f"{settings.openai_model}: {r.choices[0].message.content!r}",
                              "latency_ms": int((time.monotonic() - t0) * 1000)}
             # a person checked after OpenAI ran out of credit or refused the key: phone calls may be placed again

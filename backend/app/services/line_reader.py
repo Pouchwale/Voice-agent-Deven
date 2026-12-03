@@ -165,10 +165,10 @@ def products_said(text: str) -> tuple[str, ...]:
 
 async def read(history: Sequence[dict[str, Any]], text: str, cfg: dict[str, Any], *, kind: memory.Kind) -> Memory | None:
     """What this message tells (`history` is everything before it), or None: a failure, or no answer in time."""
-    from .llm import client
+    from .metering import metered
 
     try:
-        reply = await asyncio.wait_for(client().chat.completions.create(**build_request(history, text, cfg)), TIMEOUT_SEC)
+        reply = await metered("line_reader", build_request(history, text, cfg), TIMEOUT_SEC)
         got = parse(reply.choices[0].message.content or "", history, text, cfg, kind=kind)
     except asyncio.TimeoutError:
         log.warning("reading the message: no answer within %.1f s, the word patterns decide", TIMEOUT_SEC)

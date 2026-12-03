@@ -142,8 +142,10 @@ def test_no_request_to_the_ai_names_its_own_limit_or_temperature():
     """A new reader that wrote max_tokens or a temperature itself would break on the next model: they all go through
     services/ai_params.py (the review agent picks its own, by the same thinks())."""
     own = re.compile(r"""["']max_tokens["']\s*:|\bmax_tokens\s*=|["']temperature["']\s*:|\btemperature\s*=""")
-    senders = [p for p in APP.rglob("*.py") if "completions.create(" in p.read_text(encoding="utf-8")]
-    assert len(senders) >= 8, senders  # llm.py, the five readers, the settings router, the review agent
+    # (since roadmap F1 most send through metering.metered(), which records each request)
+    sends = re.compile(r"completions\.create\(|\bmetered\(")
+    senders = [p for p in APP.rglob("*.py") if sends.search(p.read_text(encoding="utf-8"))]
+    assert len(senders) >= 9, senders  # llm.py, metering.py, the five readers, the settings router, the review agent
     offenders = [f"{p.relative_to(APP)}: {m.group(0)}" for p in senders
                  for m in own.finditer(p.read_text(encoding="utf-8"))]
     assert offenders == []

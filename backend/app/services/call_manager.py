@@ -29,7 +29,7 @@ from ..db import SessionLocal, UTCDateTime, utcnow
 from ..defaults import DEFAULT_AGENT_SETTINGS
 from ..models import ACTIVE_CALL_STATUSES, Call, CampaignLead, Lead, TranscriptTurn
 from ..schemas import call_list_out, iso as _iso, lead_out
-from . import alerts, compliance, inbound_audio, preflight, steady_voice, telephony
+from . import alerts, compliance, inbound_audio, metering, preflight, steady_voice, telephony
 from .agent_config import load_agent_settings
 from .analysis import RETRY_AFTER_SEC, analyze_call
 from .events import bus, spawn
@@ -342,13 +342,16 @@ class CallManager:
                 q = q.where(Call.campaign_id == campaign_id)
             return len(db.scalars(q).all())
 
-    def _tts_task(self, text: str, cfg: dict, *, calm: bool = False) -> asyncio.Task | None:
+    def _tts_task(self, text: str, cfg: dict, *, calm: bool = False,
+                  call_uuid: str | None = None) -> asyncio.Task | None:
         """8 kHz greeting synthesis in the background (None result on failure: the session retries). calm: there is time
         for a second take (the phone rings), once her normal pitch is known (steady_voice)."""
         if not text:
             return None
 
         async def synth() -> bytes | None:
+            if call_uuid:
+                metering.for_call(call_uuid)  # the voice's characters are this call's (roadmap F1)
             try:
                 normal = steady_voice.known_pitch(cfg) if calm else None
                 if normal is not None:
@@ -379,6 +382,7 @@ class CallManager:
 
     def _drop_prepared(self, call_uuid: str) -> None:
         prep = self.prepared.pop(call_uuid, None)
+        metering.end_call(call_uuid)  # no session will take its meter (the greeting's voice is not counted)
         for key in ("greeting", "memory"):
             task = (prep or {}).get(key)
             if task is not None and not task.done():
@@ -451,7 +455,8 @@ class CallManager:
             greeting_text = fill_template(cfg.get("opening_line", ""), cfg, lead).strip()
         self.prepared[call_uuid] = {
             "cfg": cfg, "lead": lead, "direction": "outbound", "purpose": "callback" if callback else "outbound",
-            "greeting_text": greeting_text, "greeting": self._tts_task(greeting_text, cfg, calm=True),
+            "greeting_text": greeting_text,
+            "greeting": self._tts_task(greeting_text, cfg, calm=True, call_uuid=call_uuid),
             "memory": self._memory_task(lead["id"], call_uuid, None, "outbound"),
         }
         try:
@@ -823,7 +828,7 @@ class CallManager:
         self.prepared[call_uuid] = {
             "cfg": cfg, "lead": lead or ({"phone": number} if number else {}), "direction": "inbound",
             "purpose": "inbound", "greeting_text": text, "greeting_pcm": pcm,
-            "greeting": None if pcm is not None else self._tts_task(text, cfg),
+            "greeting": None if pcm is not None else self._tts_task(text, cfg, call_uuid=call_uuid),
             "memory": self._memory_task(res["lead_id"], call_uuid, number, "inbound"),
         }
 

@@ -227,7 +227,8 @@ def test_a_call_we_make_asks_for_a_calm_greeting(fakes, monkeypatch):
     """While the phone rings there is time for a second take (steady_voice.calm_take)."""
     asked = []
     make = manager._tts_task
-    monkeypatch.setattr(manager, "_tts_task", lambda text, cfg, *, calm=False: asked.append(calm) or make(text, cfg))
+    monkeypatch.setattr(manager, "_tts_task", lambda text, cfg, *, calm=False, call_uuid=None:  # (call_uuid: F1)
+                        asked.append(calm) or make(text, cfg, call_uuid=call_uuid))
     with TestClient(app, client=LOCAL) as c:
         lead = c.post("/api/leads", json={"name": "Calm", "phone": "9876522299"}).json()
         call = c.post("/api/calls", json={"lead_id": lead["id"]}).json()

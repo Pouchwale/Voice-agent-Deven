@@ -91,11 +91,10 @@ def parse(content: str, numbers: list[NumberSaid]) -> Answer | None:
 
 async def ask(history: list[dict[str, Any]], text: str, numbers: list[NumberSaid]) -> Answer | None:
     """Which of `numbers` is the customer's order, and the type they want; None on any failure or after TIMEOUT_SEC."""
-    from .llm import client
+    from .metering import metered
 
     try:
-        reply = await asyncio.wait_for(client().chat.completions.create(**build_request(history, text, numbers)),
-                                       TIMEOUT_SEC)
+        reply = await metered("order_reader", build_request(history, text, numbers), TIMEOUT_SEC)
         answer = parse(reply.choices[0].message.content or "", numbers)
     except asyncio.TimeoutError:
         log.warning("order check: no answer within %.1f s, the patterns decide", TIMEOUT_SEC)

@@ -49,10 +49,10 @@ def parse(content: str) -> bool | None:
 
 async def ask(history: list[dict[str, Any]], text: str) -> bool:
     """Whether the customer wants to end the call with `text` (`history` is everything before it)."""
-    from .llm import client
+    from .metering import metered
 
     try:
-        reply = await asyncio.wait_for(client().chat.completions.create(**build_request(history, text)), TIMEOUT_SEC)
+        reply = await metered("end_reader", build_request(history, text), TIMEOUT_SEC)
         answer = parse(reply.choices[0].message.content or "")
     except asyncio.TimeoutError:
         log.warning("ending check: no answer within %.1f s, the call goes on", TIMEOUT_SEC)

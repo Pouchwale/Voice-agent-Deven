@@ -9,9 +9,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from ..db import SessionLocal, utcnow
-from ..models import Call, Lead, ReviewCallReport, ReviewRun, TranscriptTurn
+from ..models import AiUsage, Call, Lead, ReviewCallReport, ReviewRun, TranscriptTurn
 from ..schemas import call_detail_out, call_list_out, iso, lead_out
 from .events import bus
+from .metering import summary as usage_summary
 
 T = TypeVar("T")
 
@@ -35,7 +36,21 @@ def get_call_detail_dict(call_uuid: str) -> dict | None:
             return None
         out = call_detail_out(call)
         out["review"] = _latest_review(db, call.id)
+        out["usage"] = _call_usage(db, call)
         return out
+
+
+def _call_usage(db, call: Call) -> dict | None:
+    """What the call used (roadmap F1): its AI requests from their records (the after-call analysis is written after
+    the call's own record), the speech seconds and voice characters from the call's record. None: an older call."""
+    rows = list(db.scalars(select(AiUsage).where(AiUsage.call_uuid == call.uuid)).all())
+    kept = (call.metrics or {}).get("usage") if isinstance(call.metrics, dict) else None
+    if not rows and not kept:
+        return None
+    out = usage_summary(rows) if rows else dict(kept)
+    if kept:
+        out["voice_chars"], out["stt_sec"] = kept.get("voice_chars"), kept.get("stt_sec")
+    return out
 
 
 def _latest_review(db, call_id: int) -> dict | None:

@@ -6,12 +6,14 @@ import contextlib
 import json
 import logging
 import re
+import time
 from typing import AsyncIterator
 
 import httpx
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 
 from ..config import get_settings
+from . import metering
 from .ai_params import request_settings
 from .prompts import DETAIL_NOTE, END_CALL_TOKEN
 
@@ -280,32 +282,47 @@ def reply_limit(messages: list[dict]) -> int:
 
 
 async def stream_reply(messages: list[dict], cache_key: str | None = None) -> AsyncIterator[str]:
-    """Yield raw text tokens of the agent's next reply."""
+    """Yield raw text tokens of the agent's next reply. Every request is recorded with its tokens (roadmap F1): OpenAI
+    sends them after the last word, so a reply read to its end has them; one stopped early (cut off, no longer wanted,
+    or the losing request of a race) is recorded as stopped, without them."""
     extra: dict = {"prompt_cache_key": cache_key} if cache_key else {}
-    stream = await client().chat.completions.create(
-        **request_settings(reply_limit(messages), settings.llm_temperature),  # in the names the model takes (A4)
-        messages=messages,
-        stream=True,
-        **extra,
-    )
+    request = {**request_settings(reply_limit(messages), settings.llm_temperature),  # in the names the model takes (A4)
+               "messages": messages, "stream": True, "stream_options": {"include_usage": True}, **extra}
+    started = time.monotonic()
+    try:
+        stream = await client().chat.completions.create(**request)
+    except BaseException as e:
+        metering.keep_soon(metering.record("reply", request.get("model"), status=metering.status_of(e),
+                                           error=metering.why(e), started=started))
+        raise
+    usage, status, error = None, "stopped", "closed early"
     try:
         async for chunk in stream:
+            if getattr(chunk, "usage", None) is not None:
+                usage = chunk.usage  # the last chunk: no words, only the tokens
             if not chunk.choices:
                 continue
             delta = chunk.choices[0].delta
             if delta and delta.content:
                 yield delta.content
+        status, error = "ok", None
+    except GeneratorExit:  # the reader stopped reading
+        raise
+    except BaseException as e:
+        status, error = metering.status_of(e), metering.why(e)
+        raise
     finally:
         with contextlib.suppress(Exception):
             await stream.close()  # stopped early (a reply cut off, or a request that lost the race): end the HTTP stream
+        metering.keep_soon(metering.record("reply", request.get("model"), usage, status=status, error=error,
+                                           started=started))
 
 
 async def complete_json(messages: list[dict], max_tokens: int | None = None) -> dict:
-    resp = await client().chat.completions.create(
-        **request_settings(max_tokens or settings.analysis_max_tokens, 0.2),
-        messages=messages,
-        response_format={"type": "json_object"},
-    )
+    """The after-call analysis (recorded as "analysis": services/metering.py)."""
+    resp = await metering.metered("analysis", {**request_settings(max_tokens or settings.analysis_max_tokens, 0.2),
+                                               "messages": messages, "response_format": {"type": "json_object"}},
+                                  client=client())
     content = resp.choices[0].message.content or "{}"
     try:
         return json.loads(content)

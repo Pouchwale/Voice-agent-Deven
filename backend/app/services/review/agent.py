@@ -32,14 +32,15 @@ from sqlalchemy import exists, func, select, update
 from ...config import get_settings
 from ...db import SessionLocal, utcnow
 from ...defaults import DEFAULT_AGENT_SETTINGS, SETTING_LABELS
-from ...models import (AgentSettings, Call, Lead, ReviewCallReport, ReviewRejection, ReviewRun, ReviewSuggestion,
-                       SettingsChange, TranscriptTurn)
+from ...models import (AgentSettings, AiUsage, Call, Lead, ReviewCallReport, ReviewRejection, ReviewRun,
+                       ReviewSuggestion, SettingsChange, TranscriptTurn)
 from ...schemas import iso
 from .. import agent_config, audit
 from ..events import bus, spawn
 from ..ai_params import thinks
 from ..knowledge import KB_KEYS, heer_text, render_business_knowledge, sample_kit_text
 from ..llm import client
+from ..metering import metered, scope, summary
 from ..prompts import static_system_prompt
 from ..repo import run_db
 from ..settings_rules import SettingsError, validate_patch
@@ -174,7 +175,8 @@ async def _ask_json(model: str, messages: list[dict], max_out: int) -> tuple[dic
                                   "max_completion_tokens": budget}
         if not reasoning:
             kwargs["temperature"] = 0  # the same calls should get the same verdict
-        resp = await client().with_options(timeout=240.0, max_retries=2).chat.completions.create(**kwargs)
+        # every attempt is recorded under the run (roadmap F1), also one that fails or whose answer can't be used
+        resp = await metered("review", kwargs, client=client().with_options(timeout=240.0, max_retries=2))
         tokens += resp.usage.total_tokens if resp.usage else 0
         choice = resp.choices[0]
         text = choice.message.content or ""
@@ -882,7 +884,10 @@ def _finish(run_id: int, report: dict[str, Any] | None, suggestions: list[dict[s
         if run is None:
             return
         run.finished_at = utcnow()
-        run.tokens = tokens
+        # what its requests used, also those of a judgment that failed (run 10 showed 0 tokens for 4 paid ones)
+        used = db.execute(select(func.sum(AiUsage.input_tokens), func.sum(AiUsage.output_tokens))
+                          .where(*_its_uses(run.id, run.created_at))).one()
+        run.tokens = max(tokens, (used[0] or 0) + (used[1] or 0))
         if error:
             run.status, run.stage, run.error = "failed", "Failed", error[:1000]
         else:
@@ -920,6 +925,11 @@ def editable_fields(cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _execute(run_id: int, call_ids: list[int], cfg: dict[str, Any], model: str) -> None:
+    with scope(review_run_id=run_id):  # every request in it is this run's (roadmap F1)
+        await _review(run_id, call_ids, cfg, model)
+
+
+async def _review(run_id: int, call_ids: list[int], cfg: dict[str, Any], model: str) -> None:
     tokens = 0
     try:
         items = await asyncio.to_thread(_load_packs, call_ids)
@@ -1063,11 +1073,15 @@ async def maybe_auto_run() -> None:
 
 
 def recover_on_startup() -> int:
-    """Reviews still 'running' from a previous process can't finish: mark them failed."""
+    """Reviews still 'running' from a previous process can't finish: mark them failed, with the tokens their requests
+    used before the restart (roadmap F1: each request's record was written as soon as it was over)."""
     retire_removed_field_suggestions()
     with SessionLocal() as db:
+        used = (select(func.coalesce(func.sum(AiUsage.input_tokens), 0)
+                       + func.coalesce(func.sum(AiUsage.output_tokens), 0))
+                .where(*_its_uses(ReviewRun.id, ReviewRun.created_at)).scalar_subquery())
         n = db.execute(update(ReviewRun).where(ReviewRun.status == "running")
-                       .values(status="failed", stage="Failed", finished_at=utcnow(), error=INTERRUPTED))
+                       .values(status="failed", stage="Failed", finished_at=utcnow(), error=INTERRUPTED, tokens=used))
         db.commit()
         return int(n.rowcount or 0)
 
@@ -1158,15 +1172,24 @@ def reject(suggestion_id: int, note: str | None = None) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------- reading
+def _its_uses(run_id: Any, started: Any) -> tuple[Any, ...]:
+    """The records of a run's requests: its id, from its start on. A deleted newest run's id is given to the next run
+    (SQLite), and the records of what was spent are kept: they must not count for the new one."""
+    return AiUsage.review_run_id == run_id, AiUsage.at >= started
+
+
 def run_summary(run: ReviewRun, db) -> dict[str, Any]:
     counts = dict(db.execute(select(ReviewSuggestion.status, func.count(ReviewSuggestion.id))
                              .where(ReviewSuggestion.run_id == run.id).group_by(ReviewSuggestion.status)).all())
     report = run.report or {}
+    # what its requests used and cost (roadmap F1; runs before it have no records: usage None)
+    uses = list(db.scalars(select(AiUsage).where(*_its_uses(run.id, run.created_at))).all())
     return {"id": run.id, "created_at": iso(run.created_at), "finished_at": iso(run.finished_at),
             "trigger": run.trigger, "status": run.status, "stage": run.stage, "model": run.model,
             "call_count": run.call_count, "tokens": run.tokens, "error": run.error,
             "summary": report.get("summary"), "patterns": len(report.get("patterns") or []),
-            "suggestions": sum(counts.values()), "pending": counts.get("pending", 0)}
+            "suggestions": sum(counts.values()), "pending": counts.get("pending", 0),
+            "usage": summary(uses) if uses else None}
 
 
 def run_summary_by_id(run_id: int) -> dict[str, Any]:

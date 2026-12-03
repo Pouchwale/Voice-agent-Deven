@@ -9,7 +9,7 @@ import { Drawer } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { keys } from "@/lib/api";
-import { formatDuration, formatShortDateTime, pluralize } from "@/lib/format";
+import { formatAiCost, formatDuration, formatNumber, formatShortDateTime, pluralize } from "@/lib/format";
 import type { ReviewCall, ReviewRunDetail, ReviewStats } from "@/lib/types";
 import { CAUSE_LABEL, categoryLabel, OUTCOME_LABEL, SEVERITY_LABEL, SUGGESTION_STATUS_LABEL } from "./labels";
 import { BetterLine, DealChips, earlierLabel, KbQuote, KnowledgeGaps, ScoreCheck } from "./ReviewExtras";
@@ -29,7 +29,11 @@ export function RunDrawer({ runId, onClose }: { runId: number | null; onClose: (
       title={runId ? `Review #${runId}` : undefined}
       description={
         data
-          ? `${data.trigger === "auto" ? "Automatic" : "Run by hand"} · ${pluralize(data.call_count, "call")} · ${data.model} · ${formatShortDateTime(data.created_at)}`
+          ? `${data.trigger === "auto" ? "Automatic" : "Run by hand"} · ${pluralize(data.call_count, "call")} · ${data.model} · ${formatShortDateTime(data.created_at)}${
+              data.usage
+                ? ` · ${formatNumber(data.usage.input_tokens + data.usage.output_tokens)} tokens · ${formatAiCost(data.usage)}`
+                : ""
+            }`
           : undefined
       }
       width="max-w-[760px]"

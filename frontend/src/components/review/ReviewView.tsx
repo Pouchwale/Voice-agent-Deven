@@ -15,7 +15,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useEntrance } from "@/hooks/useEntrance";
 import { useNow } from "@/hooks/useNow";
 import { api, errorMessage, keys } from "@/lib/api";
-import { formatShortDateTime, formatTime, pluralize } from "@/lib/format";
+import { formatAiCost, formatShortDateTime, formatTime, pluralize } from "@/lib/format";
 import type { ReviewMethod, ReviewRunSummary, ReviewStatus, ReviewSuggestion } from "@/lib/types";
 import { categoryLabel, SUGGESTION_STATUS_LABEL } from "./labels";
 import { RunDrawer } from "./RunDrawer";
@@ -228,6 +228,7 @@ function RunsCard({
                   </Chip>
                   {r.trigger === "auto" ? "Automatic" : "By hand"} · {pluralize(r.call_count, "call")} ·{" "}
                   {r.status === "done" ? `${pluralize(r.suggestions, "suggestion")} · ` : ""}
+                  {r.usage ? `${formatAiCost(r.usage)} · ` : ""}
                   {formatShortDateTime(r.created_at)}
                 </span>
               </button>

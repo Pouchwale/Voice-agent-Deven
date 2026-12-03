@@ -309,3 +309,27 @@ class Alert(Base):
     channels: Mapped[str] = mapped_column(String(60), default="")  # the channels tried, e.g. "email,webhook"
     delivered: Mapped[bool] = mapped_column(Boolean, default=False)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)  # why a channel failed, or no channel set
+
+
+class AiUsage(Base):
+    """One paid AI request (roadmap F1): what it was for, its tokens and what it cost, failed and stopped ones too. A
+    call's requests are written when the call ends; the others as soon as they are over (services/metering.py). No
+    foreign keys: the record of what was spent outlives a deleted call or review run."""
+
+    __tablename__ = "ai_usage"
+    __table_args__ = (Index("ix_ai_usage_at", "at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)  # when the request was sent
+    kind: Mapped[str] = mapped_column(String(30))  # reply, line_reader, ..., analysis, review, provider_check
+    model: Mapped[str] = mapped_column(String(80), default="")
+    status: Mapped[str] = mapped_column(String(10), default="ok")  # ok | failed | stopped (metering.STATUSES)
+    error: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None: OpenAI never said (stopped)
+    cached_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reasoning_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ms: Mapped[int | None] = mapped_column(Integer, nullable=True)  # from sending to the answer (or the failure)
+    cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)  # ai_prices on the day; None: no price
+    call_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    review_run_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)

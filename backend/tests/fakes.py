@@ -39,6 +39,10 @@ class FakeSTT:
     def send_audio(self, chunk: bytes):
         self.audio_bytes += len(chunk)
 
+    @property
+    def audio_sec(self) -> float:  # as RealtimeSTT: the sound it was sent (roadmap F1)
+        return self.audio_bytes / (self.rate * (1 if self.encoding == "mulaw" else 2)) if self.rate else 0.0
+
     async def close(self):
         self.closed = True
 

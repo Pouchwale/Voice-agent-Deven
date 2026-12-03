@@ -17,6 +17,7 @@ from ..models import INTERESTS, Call
 from .agent_config import load_agent_settings
 from .events import bus, spawn
 from .llm import complete_json
+from .metering import scope
 from .prompts import CALL_REASONS, OBJECTION_TAGS, build_analysis_prompt
 from .repo import run_db
 from ..schemas import call_list_out, lead_out
@@ -316,7 +317,8 @@ async def analyze_call(call_uuid: str, waits: tuple[float, ...] = ()) -> None:
     if meta["end_reason"] == "connection_lost":
         transcript += BROKE_OFF
     try:
-        result = await complete_json(build_analysis_prompt(cfg, lead, transcript[-12000:], meta["direction"]))
+        with scope(call_uuid=call_uuid):  # its tokens are this call's (roadmap F1)
+            result = await complete_json(build_analysis_prompt(cfg, lead, transcript[-12000:], meta["direction"]))
         if not result:
             raise ValueError("empty analysis")
         await run_db(_save, call_uuid, result, "done", None, cfg)

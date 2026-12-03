@@ -56,7 +56,7 @@ from .line_talk import cant_hear as didnt_get_it
 from .llm import ListFlattener, SentenceChunker, stream_reply, strip_end_token, warmup
 from .no_smell import about_smell
 from .numbers import LONG_DIGITS, SPOKEN_NUMBER
-from . import ask_reader, line_reader, order_reader
+from . import ask_reader, line_reader, metering, order_reader
 from .order_size import (OrderRead, OrderSoFar, combine, numbers_said, order_so_far, per_design, right_numbers,
                          says_regular_volume, suggested_types, types_mentioned, types_named, types_refused, worth_checking)
 from .prompts import (ANSWER_THEN_WAIT_NOTE, CHECK_IN_LINES, COMPANY_INTRO_NOTE, DESIGN_NOTE, ENGLISH_AUTO_NOTE, CUT_OFF_NOTE, SAY_AGAIN_NOTE, ACK_WORDS, DETAIL_NOTE, THEIR_LINE_NOTE, where_next_note, ENGLISH_FILLERS, HAND_OVER_NOTE, HANG_UP_NOTE, OWN_ANSWER_NOTE, OUR_NAME_NOTE, EXPERT_CALL_NOTE, TIME_AGREED_NOTE, WHAT_WE_MAKE_NOTE, ENGLISH_LINES, ENGLISH_PREFERRED_NOTE, ENGLISH_TURN_NOTE,
@@ -1788,6 +1788,9 @@ class CallSession:
         self._reply_turn = -1                # that reply's turn
         self._reply_heard = False            # its first audio has played
         self.speech_trace: list[dict[str, Any]] = []
+        # roadmap F1: what this call uses (AI requests, voice characters), kept in memory and written at the end;
+        # a phone call's greeting, made before the call connected, is already on it
+        self.meter = metering.call_meter(self.uuid)
 
         # language: English once asked (locked) or after two English turns in a row (auto: ends on Hindi)
         self._lang_auto = False
@@ -1899,6 +1902,7 @@ class CallSession:
 
     # ------------------------------------------------------------------ run
     async def run(self) -> None:
+        metering.attach(self.meter)  # every task the call starts from here on records for it
         log.info("session %s start (%s)", self.uuid, self.t.channel)
         await self._set_state("connecting")
         self.stt = RealtimeSTT(
@@ -2832,6 +2836,7 @@ class CallSession:
         return put_right(text, frozenset(named))
 
     async def _on_stt(self, kind: str, data: dict) -> None:
+        metering.attach(self.meter)  # (the speech socket's task may have been started again by another task)
         if self.ending:
             if kind == "final" and str(data.get("text") or "").strip():  # (roadmap B1: even these are counted)
                 line, self._open_line = self._line_begins(time.monotonic()), None
@@ -4331,6 +4336,8 @@ class CallSession:
                     await self.on_finished(self)
 
     async def _finalize(self) -> None:
+        uses = self.meter.take()  # a request still running now is written on its own when it ends
+        metering.end_call(self.uuid)
         since_end = time.monotonic() - self._ended_at if self._ended_at else 0.0
         duration = time.monotonic() - self.t0 - since_end
         path = settings.recordings_dir / f"{self.uuid}.wav"
@@ -4366,6 +4373,9 @@ class CallSession:
         })
         if self.sounds:
             metrics["sounds"] = self.sounds
+        # roadmap F1: AI tokens and their cost, seconds of sound sent to speech recognition, the voice's characters
+        metrics["usage"] = metering.summary(uses, voice_chars=self.meter.voice_chars,
+                                            stt_sec=float(getattr(self.stt, "audio_sec", 0.0) or 0.0))
         # roadmap B1: every customer line with what happened to it, and where the time before each reply went
         if self._open_line is not None and self._open_line["what"] is None:
             self._line_is(self._open_line, "no_final")
@@ -4396,6 +4406,10 @@ class CallSession:
                 metrics=metrics,
             )
         )
+        try:
+            await repo.run_db(metering.save, uses)
+        except Exception as e:  # noqa: BLE001  (the call's own record above is what matters)
+            log.error("AI usage of %s not written: %s", self.uuid, e)
 
 
 def recording_abs_path(rel: str | None) -> Path | None:
