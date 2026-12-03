@@ -309,6 +309,8 @@ export interface AgentSettings {
   listening_sounds?: boolean; // soft "हम्म" / "जी" in the pauses of a long customer sentence
   natural_variation?: boolean; // slightly different pace per reply, short breaths between sentences
   mood_matching?: boolean; // shorter and calmer with a busy / irritated customer, warmer with a friendly one
+  /** Phone calls: judge how loud a sentence is against the noise as it is now (audit S-2). Off = the older check. */
+  noise_gate_v2?: boolean;
   max_call_sec: number;
   call_window_start: string; // "HH:MM" IST, campaigns only
   call_window_end: string;

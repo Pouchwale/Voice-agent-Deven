@@ -271,6 +271,9 @@ DEFAULT_AGENT_SETTINGS: dict = {
     "listening_sounds": True,    # a soft "हम्म" / "जी" in the pauses of a long customer sentence
     "natural_variation": True,   # slightly different pace per reply + short natural pauses between sentences
     "mood_matching": True,       # shorter and calmer with a busy / irritated customer, warmer with a friendly one
+    # Phone calls: how loud a sentence is, is measured against the line's noise as it is now (audit S-2); off = the older
+    # measurement, which dropped real answers spoken over steady noise. A voice far away stays ignored either way.
+    "noise_gate_v2": True,
     "max_call_sec": 300,
 
     # ---------------- campaign dialing ----------------
@@ -366,6 +369,7 @@ SETTING_LABELS: dict[str, str] = {
     "fillers_enabled": "Fillers", "filler_words": "Filler words", "filler_delay_ms": "Filler delay",
     "barge_in_enabled": "Barge-in", "caller_memory": "Remember earlier calls", "fast_replies": "Fast replies", "listening_sounds": "Listening sounds",
     "natural_variation": "Natural voice variation", "mood_matching": "Mood matching",
+    "noise_gate_v2": "Hear voices over noise",
     "max_call_sec": "Max outbound call length", "call_window_start": "Campaign window start",
     "call_window_end": "Campaign window end", "team_days": "Team working days",
     "team_hours_start": "Team hours start", "team_hours_end": "Team hours end", "outbound_enabled": "Outbound calling",

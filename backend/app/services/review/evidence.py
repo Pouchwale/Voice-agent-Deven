@@ -36,6 +36,7 @@ FILLER_PAUSE_S = 1.2      # silence after a "हम्म" or "जी": longer t
 LONG_REPLY_WORDS = 35     # a reply this long is a speech, not a phone answer
 MAX_TURNS = 140
 MAX_TURN_CHARS = 500
+MAX_NOT_ANSWERED = 12     # "heard but not answered" facts per call (a long call can collect many listening sounds)
 
 GUARD_CLAIMS = {"money": "an amount of money", "discount": "a discount", "order": "a confirmed order",
                 "colour": "an exact colour match", "moq_reason": "a reason for our minimum",
@@ -334,6 +335,16 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
         fact("our_line_failed", "Our own phone connection failed during this call" + (
             f": for up to {gap:.0f} s nothing the customer said reached us" if gap >= 1 else "") +
             ". Silence, missed words and cut sentences around that time are neither the agent's nor the customer's doing.")
+    # Words heard but not answered (session._note_discard, audit S-2): they never reach the transcript, so without this
+    # a missed answer looks like the customer's silence or the agent ignoring them.
+    for d in [d for d in (m.get("discarded") or []) if isinstance(d, dict)][:MAX_NOT_ANSWERED]:
+        at = float(d.get("at_ms") or 0) / 1000
+        why = ("too quiet, taken for a voice in the background" if d.get("why") == "near-silent"
+               else "no voice in it, taken for noise")
+        voice = f", {round(float(d['voice']) * 100)}% voice-like" if d.get("voice") is not None else ""
+        near = agent_turn_near(at)
+        fact("not_answered", f"Heard but not answered ({why}): \"{str(d.get('text') or '')[:120]}\" "
+             f"(loudness {int(d.get('level') or 0)}{voice}).", near["id"] if near else None, at)
     # her small sounds (session._note_sound): the pause after one comes as its own entry, right before her answer
     sounds = [s for s in (m.get("sounds") or []) if isinstance(s, dict)]
     last_word = ""

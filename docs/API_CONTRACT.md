@@ -112,6 +112,9 @@ interface CallDetail extends CallListItem {
                word: string; pause_ms?: number }[];
                                              // her small sounds; "pause" = the silence between a filler and her answer
     kept_going?: number;                     // times the call went on when it would have ended without the customer wanting it
+    discarded?: { at_ms: number; why: "near-silent" | "no voice"; text: string; level: number; voice?: number }[];
+                                             // phone calls: transcripts not answered (at most 50), with the loudness that
+                                             // decided it and how voice-like it was (0-1); the review agent sees them
   } | null;
   error: string | null;
   recording_url: string | null;     // relative: "/api/calls/{uuid}/recording" -> prefix with API base

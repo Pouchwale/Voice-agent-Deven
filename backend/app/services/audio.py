@@ -4,6 +4,8 @@ from __future__ import annotations
 import io
 import math
 import wave
+from collections import deque
+from collections.abc import Iterable
 from pathlib import Path
 
 import audioop  # provided by `audioop-lts` on Python 3.13+
@@ -319,6 +321,44 @@ def voiced_share(pcm: bytes, rate: int, *, min_rms: int = 300, periodic: float =
         r = np.divide(corr[lo:hi + 1], den, out=np.zeros_like(den), where=den > 0)
         voiced += bool(r.max() >= periodic)
     return (voiced / active if active else 0.0), active
+
+
+# ---------------------------------------------------------------------- noise gate, version 2 (audit 2026-12-02, S-2)
+NOISE_WINDOW_SEC = 10.0  # NoiseTracker looks back this far ...
+NOISE_PERCENTILE = 0.10  # ... and takes the quiet tenth of it as the noise
+ABOVE_NOISE_DB = 3.0     # a frame counts as voice when it is at least this much louder than the noise
+
+
+class NoiseTracker:
+    """How loud the line is underneath the voices: the 10th percentile of the 20 ms frame loudness over the last 10 s.
+
+    EnergyVAD's floor (barge-in, left as it is) only rises when steady noise is recalibrated, so a voice over that noise
+    never cleared twice the floor and measured 0 (a voice at 1,310 over noise at 1,092), and a sentence spoken after a
+    fan or traffic calmed down was still measured against it. The quiet tenth of the last 10 s follows the noise down as
+    well as up; speech fills it only if the line has had no pause at all for 10 s. Adding a frame is constant time; the
+    percentile is only taken when a transcript is judged."""
+
+    def __init__(self, window_sec: float = NOISE_WINDOW_SEC):
+        self.window = window_sec
+        self._frames: deque[tuple[float, int]] = deque()
+
+    def add(self, t: float, rms: int) -> None:
+        self._frames.append((t, rms))
+        while self._frames and t - self._frames[0][0] > self.window:
+            self._frames.popleft()
+
+    def level(self, now: float | None = None) -> int:
+        levels = sorted(r for t, r in self._frames if now is None or now - t <= self.window)
+        return levels[int(NOISE_PERCENTILE * (len(levels) - 1))] if levels else 0
+
+
+def voice_level(frames: Iterable[tuple[float, int]], since: float, noise: int, *, until: float | None = None,
+                min_rms: int = 400) -> int | None:
+    """The loudness of the voice in the 20 ms frames from `since` (to `until`): the 75th percentile of those at least
+    ABOVE_NOISE_DB louder than the noise and louder than min_rms (line hiss). None with fewer than 3 such frames."""
+    floor = max(min_rms, noise * 10 ** (ABOVE_NOISE_DB / 20))
+    voiced = sorted(r for t, r in frames if t >= since and (until is None or t <= until) and r > floor)
+    return voiced[int(0.75 * (len(voiced) - 1))] if len(voiced) >= 3 else None
 
 
 class CallRecorder:

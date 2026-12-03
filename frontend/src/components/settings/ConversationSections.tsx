@@ -152,6 +152,12 @@ export function ConversationSection({ form, set, errors }: SectionProps) {
           checked={form.mood_matching ?? true}
           onChange={(v) => set("mood_matching", v)}
         />
+        <Switch
+          label="Hear voices over noise"
+          description="On: each sentence is measured against the background noise as it is right now, so a customer talking over a fan or traffic is answered. A TV or a voice far away is still ignored. Off: the older check, which dropped some real answers when the line was noisy."
+          checked={form.noise_gate_v2 ?? true}
+          onChange={(v) => set("noise_gate_v2", v)}
+        />
       </div>
       <div className="grid gap-4 border-t border-line pt-5 sm:grid-cols-[200px_1fr] sm:items-end">
         <NumberField

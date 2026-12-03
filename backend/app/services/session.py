@@ -42,7 +42,8 @@ from typing import Any, AsyncIterator, Awaitable, Callable, NamedTuple
 
 from ..config import get_settings
 from . import agent_config, call_memory, end_reader, pressing, repo, steady_voice
-from .audio import CallRecorder, EnergyVAD, Resampler, pcm_rms, rms_level, scale_volume, voiced_share
+from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
+                    voiced_share)
 from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
                       nothing_more, only_agrees, only_thanks, read_later, says_bye, talks_on, turns_us_down,
                       wants_to_end_call, wants_to_stop, without_asked_it, wrong_number)
@@ -275,6 +276,12 @@ NO_VOICE_MIN_FRAMES = 8
 # Noise became a single word in every clip. More than two words are somebody speaking: on call 104 (2026-12-01) the
 # customer's "regular pouch से।" was 19% voice-like, and was thrown away.
 NOISE_MAX_WORDS = 2
+# noise_gate_v2 (audit 2026-12-02, S-2): words this many, this clearly a voice and at least this share of the customer's
+# usual loudness are theirs, however quiet (a soft-spoken customer, a phone held further away): never background.
+KEEP_WORDS = 3
+KEEP_VOICE_SHARE = 0.5
+KEEP_REF_RATIO = 0.6
+MAX_DISCARDS_KEPT = 50  # transcripts not answered (background or noise) kept in a call's metrics, for the review agent
 # Their sound stopped a reply she hadn't begun to say, and then turned out to be noise: within this time their words are
 # answered after all. On call 104 a question got no answer for 10 s, until "मेरी आवाज़ आ रही है आपको?".
 ANSWER_AGAIN_SEC = 6.0
@@ -377,6 +384,15 @@ def english_voice_cfg(cfg: dict) -> dict:
 
 def _norm_words(text: str) -> list[str]:
     return [w for w in _PUNCT.split(text.lower()) if w]
+
+
+def background_v2(level: int, words: int, share: float, ref: int | None, min_level: int) -> bool:
+    """noise_gate_v2 (audit S-2): a transcript is background only when its voice is near-silent (a TV far away, a
+    whisper across the room: under min_level) and it is not clearly this customer: KEEP_WORDS words or more, at least
+    KEEP_VOICE_SHARE voice-like and at least KEEP_REF_RATIO of how loud they usually are."""
+    if level >= min_level:
+        return False
+    return not (words >= KEEP_WORDS and share >= KEEP_VOICE_SHARE and ref is not None and level >= KEEP_REF_RATIO * ref)
 
 
 def sounds_unfinished(text: str) -> bool:
@@ -1747,6 +1763,10 @@ class CallSession:
         self._last_final_at = 0.0
         self._last_level = 0  # how loud the previous transcript was
         self.background_ignored = 0  # near-silent "speech" never answered (a TV far away, a whisper)
+        self.noise_tracker = NoiseTracker()  # the line's noise as it is now (noise_gate_v2)
+        self._voice_levels_v2: deque[int] = deque(maxlen=12)  # the customer's usual loudness, measured the v2 way
+        self._last_level_v2 = 0
+        self.discards: list[dict[str, Any]] = []  # transcripts not answered as background or noise (call metrics)
 
         # language: English once asked (locked) or after two English turns in a row (auto: ends on Hindi)
         self._lang_auto = False
@@ -2500,6 +2520,40 @@ class CallSession:
         levels = sorted(self._voice_levels)
         return levels[len(levels) // 2]
 
+    # ------------------------------------------------------------------ noise gate, version 2 (audit S-2)
+    def _noise_gate_v2(self) -> bool:
+        """Settings > "Hear voices over noise" (noise_gate_v2, on by default): the measurement below decides what is
+        background. Off: the older one decides, as before. Barge-in always uses the older one (_too_far_to_barge)."""
+        return bool(self.cfg.get("noise_gate_v2", True))
+
+    def _voice_level_v2(self, now: float) -> int:
+        """Like _voice_level (the same stretches of audio, the same "same breath" rule), but measured against the noise
+        as it is now (NoiseTracker) and counting the frames 3 dB above it, instead of the frames above twice a floor
+        that steady noise only ever raises: on call 44 that made "ठीक है ठीक है 1000 पीसेस" level 0."""
+        noise = self.noise_tracker.level(now)
+        for since in (self._words_since(now), max(now - VOICE_BEFORE_SEC, self._last_final_at)):
+            level = voice_level(self._frame_levels, since, noise, min_rms=VOICED_RMS)
+            if level is not None:
+                return level
+        same_words = now - self._last_final_at < SAME_BREATH_SEC and self._turn_first_audio < self._last_final_at
+        return self._last_level_v2 if same_words else 0
+
+    def _voice_ref_v2(self) -> int | None:
+        """How loud this customer usually is, measured the v2 way (median of their turns), or None before their first."""
+        if not self._voice_levels_v2:
+            return None
+        levels = sorted(self._voice_levels_v2)
+        return levels[len(levels) // 2]
+
+    def _note_discard(self, why: str, text: str, level: int, share: float | None) -> None:
+        """A transcript not answered (near-silent, or no voice in it): kept in the call's metrics, so the review agent
+        sees words that never reached the transcript (S-2)."""
+        if len(self.discards) < MAX_DISCARDS_KEPT:
+            entry: dict[str, Any] = {"at_ms": self.offset_ms(), "why": why, "text": text[:200], "level": int(level)}
+            if share is not None:
+                entry["voice"] = round(float(share), 2)
+            self.discards.append(entry)
+
     def _voice_behind(self, now: float) -> tuple[float, int]:
         """voiced_share of the audio behind the transcript arriving now (the same stretch _voice_level reads)."""
         since = self._words_since(now)
@@ -2590,6 +2644,7 @@ class CallSession:
         self._recent_pcm.append((time.monotonic(), pcm))
         level = pcm_rms(pcm)
         self._frame_levels.append((time.monotonic(), level))
+        self.noise_tracker.add(self._frame_levels[-1][0], level)
         voiced = level > max(VOICED_RMS, int(self.vad.noise_floor * 2))
         if voiced:
             self._last_voiced_at = time.monotonic()
@@ -2768,20 +2823,35 @@ class CallSession:
             if text != heard:
                 log.info("heard on %s: %r, put right: %r", self.uuid, heard, text)
             level = self._voice_level(now)
-            noise, share = (False, 0.0) if self._is_background(level) else self._no_voice(now)
+            gate_v2 = self._filter_on() and self._noise_gate_v2()
+            if gate_v2:  # S-2: against the noise as it is now; a clear sentence as loud as this customer is kept
+                # never below the older measure: in noise that rises and falls (traffic) its floor follows the noise's
+                # average, while the quiet tenth counts the noise's peaks as voice (WS5 matrix: a soft "हाँ जी" in
+                # traffic measured 850 the new way, over 900 the old way; on steady noise the old way gave 0)
+                level2 = max(level, self._voice_level_v2(now))
+                share, active = self._voice_behind(now)
+                background = background_v2(level2, len(_norm_words(text)), share, self._voice_ref_v2(),
+                                           settings.min_voice_level)
+                noise = not background and active >= NO_VOICE_MIN_FRAMES and share <= NO_VOICE_SHARE
+            else:
+                level2 = level
+                background = self._is_background(level)
+                noise, share = (False, 0.0) if background else self._no_voice(now)
             noise = noise and len(_norm_words(text)) <= NOISE_MAX_WORDS
             began, self._segment_from = self._segment_from, 0.0
-            self._last_final_at, self._last_level = now, level
-            if self._is_background(level):
+            self._last_final_at, self._last_level, self._last_level_v2 = now, level, level2
+            if background:
                 # near-silent: shown live (so the team sees why), never answered, not saved as their words
                 self.background_ignored += 1
-                log.info("near-silent speech ignored on %s (level %d): %s", self.uuid, level, text)
+                self._note_discard("near-silent", text, level2, share if gate_v2 else None)
+                log.info("near-silent speech ignored on %s (level %d): %s", self.uuid, level2, text)
                 await self._emit_transcript("user", f"(background voice, ignored) {text}", True)
                 await self._answer_after_all(now)
                 return
             if noise:
                 # loud, but nothing in it sounds like a voice: traffic or other noise the recogniser made a word of
                 self.noise_ignored += 1
+                self._note_discard("no voice", text, level2, share)
                 log.info("no voice behind it on %s (%.0f%% voice-like): ignored as noise: %s", self.uuid, share * 100,
                          text)
                 await self._emit_transcript("user", f"(noise, no voice in it, ignored) {text}", True)
@@ -2792,6 +2862,8 @@ class CallSession:
                 return  # not their answer: shown live, not saved as their words; the agent's reply starts again
             if self._filter_on():
                 self._voice_levels.append(level)
+                if gate_v2:
+                    self._voice_levels_v2.append(level2)
             self.last_user_activity = self._last_words_at = now
             self.silence_stage = 0
             self.user_words += len(text.split())
@@ -4157,6 +4229,7 @@ class CallSession:
             "settings_rev": self.settings_rev, "barge_ins": self.barge_ins, "replies_held": self.replies_held,
             "quick_replies": self.quick_replies, "background_ignored": self.background_ignored,
             "noise_ignored": self.noise_ignored,
+            "discarded": self.discards,  # what was not answered, and why (S-2; review/evidence.py)
             "false_starts": self.false_starts,
             "early_replies": self.prefetch_used, "language": self.language_pref or "default",
             "mood": self.mood or "neutral",
