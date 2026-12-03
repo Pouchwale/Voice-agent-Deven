@@ -257,7 +257,8 @@ def test_campaign_dials_and_retries(client):
 def test_dashboard_stats_shape(client):
     s = client.get("/api/dashboard/stats").json()
     assert set(s) == {"totals", "interest", "rating_histogram", "calls_by_day", "end_reasons", "recent_calls",
-                      "top_leads"}
+                      "top_leads", "hidden_tests"}  # hidden_tests: roadmap H-A
+    assert set(s["hidden_tests"]) == {"calls", "leads"}
     assert len(s["rating_histogram"]) == 10 and len(s["calls_by_day"]) == 14
     assert set(s["interest"]) == {"unknown", "cold", "warm", "hot"}
     assert {"inbound_today", "inbound_missed_today"} <= set(s["totals"])

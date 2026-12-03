@@ -29,6 +29,16 @@ settings = get_settings()
 # lead asking about their order is still hot.
 NON_ENQUIRY_REASONS = {"order_or_sample", "complaint", "vendor_or_job", "wrong_number"}
 _RANK = {"unknown": 0, "cold": 1, "warm": 2, "hot": 3}
+
+
+def person_set_it_later(lead, call) -> bool:
+    """A person set the lead's interest after this call began (the edit form or the lead board): their choice is newer
+    than anything the call can tell, so the call's score doesn't overwrite it (roadmap H-A, R7). A call that began
+    after their change still updates it, as before."""
+    began = call.started_at or call.created_at
+    return lead.interest_set_at is not None and began is not None and lead.interest_set_at >= began
+
+
 SUMMARY_SILENT_CALLER = "Caller didn't speak"
 SUMMARY_OUR_FAILURE = "Call failed on our side — call back"
 SUMMARY_HUNG_UP_FIRST = "Caller hung up before the agent answered"
@@ -214,7 +224,7 @@ def _save(call_uuid: str, result: dict[str, Any], status: str, error: str | None
             protect = not words and lead.interest in ("warm", "hot")
             never_lower = inbound and (call.metrics or {}).get("call_reason") in NON_ENQUIRY_REASONS
             if not protect:
-                if call.interest != "unknown" and not (
+                if call.interest != "unknown" and not person_set_it_later(lead, call) and not (
                         never_lower and _RANK.get(call.interest, 0) < _RANK.get(lead.interest, 0)):
                     lead.interest = call.interest
                 if call.rating is not None and not (

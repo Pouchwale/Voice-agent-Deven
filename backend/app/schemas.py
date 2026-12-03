@@ -47,10 +47,25 @@ class LeadUpdate(BaseModel):
     # require_consent decides whether a call needs it
     consent_source: str | None = Field(default=None, max_length=120)
     consent_at: datetime | None = None
+    # a team member's lead, for test calls (roadmap H-A): left out of the dashboard, PDF and CSVs with its calls
+    is_test: bool | None = None
+    # the status / interest the edit form showed when it opened (roadmap H-A, R7): a change made from a view that is
+    # out of date is refused, so a form left open can't undo a newer Do-Not-Call or a newer interest
+    expected_status: Literal["new", "queued", "calling", "called", "failed", "dnc"] | None = None
+    expected_interest: Literal["unknown", "cold", "warm", "hot"] | None = None
 
 
 class IdList(BaseModel):
     ids: list[int] = Field(default_factory=list)
+
+
+class MarkAsTest(BaseModel):
+    """Mark leads (with their calls) or one call as a team test, or as real again (roadmap H-A)."""
+    is_test: bool
+
+
+class MarkLeadsAsTest(MarkAsTest):
+    ids: list[int] = Field(default_factory=list, max_length=5000)
 
 
 class CallCreate(BaseModel):
@@ -112,6 +127,7 @@ def lead_out(lead: Lead) -> dict[str, Any]:
         "last_summary": lead.last_summary,
         "consent_source": lead.consent_source,
         "consent_at": iso(lead.consent_at),
+        "is_test": bool(lead.is_test),
         "created_at": iso(lead.created_at),
         "updated_at": iso(lead.updated_at),
     }
@@ -155,6 +171,9 @@ def call_list_out(call: Call) -> dict[str, Any]:
         "follow_up": None,
         "analysis_status": call.analysis_status,
         "has_recording": bool(call.recording_path or call.recording_url),
+        # a team test call (roadmap H-A): marked itself, or made with a test lead; test_marked = marked itself
+        "is_test": bool(call.is_test) or bool(lead is not None and lead.is_test),
+        "test_marked": bool(call.is_test),
         "created_at": iso(call.created_at),
     }
 

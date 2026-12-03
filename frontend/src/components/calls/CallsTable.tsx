@@ -20,6 +20,7 @@ import { InterestBadge } from "@/components/ui/InterestBadge";
 import { RatingPill } from "@/components/ui/RatingPill";
 import { DeletionChip } from "./DeletionFlag";
 import { CallStatusChip } from "@/components/ui/StatusChip";
+import { TestChip } from "@/components/ui/TestChip";
 import { cn } from "@/lib/cn";
 import {
   CALLER_TYPE_LABEL,
@@ -136,6 +137,11 @@ export function CallsTable({ calls, showLead = true, dim = false }: { calls: Cal
                   {c.deletion_requested ? (
                     <span className="mt-1 block">
                       <DeletionChip />
+                    </span>
+                  ) : null}
+                  {c.is_test ? (
+                    <span className="mt-1 block">
+                      <TestChip />
                     </span>
                   ) : null}
                 </td>

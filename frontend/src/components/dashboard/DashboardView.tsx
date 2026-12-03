@@ -1,6 +1,19 @@
 "use client";
 
-import { Clock, Flame, Headphones, PhoneCall, PhoneIncoming, PhoneOutgoing, Radio, RefreshCw, Star, Upload, Users } from "lucide-react";
+import {
+  Clock,
+  FlaskConical,
+  Flame,
+  Headphones,
+  PhoneCall,
+  PhoneIncoming,
+  PhoneOutgoing,
+  Radio,
+  RefreshCw,
+  Star,
+  Upload,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
 import { ChartCard, ChartTable } from "@/components/charts/ChartCard";
@@ -52,7 +65,9 @@ function DashboardSkeleton() {
 
 export function DashboardView() {
   const [days, setDays] = useState<"7" | "14" | "30">("14");
-  const { data, error, isLoading, isValidating, mutate } = useSWR<DashboardStats>(keys.stats(Number(days)), {
+  // team test calls and leads (roadmap H-A) are left out unless shown on purpose
+  const [showTests, setShowTests] = useState(false);
+  const { data, error, isLoading, isValidating, mutate } = useSWR<DashboardStats>(keys.stats(Number(days), showTests), {
     keepPreviousData: true,
     refreshInterval: 30_000,
   });
@@ -86,6 +101,8 @@ export function DashboardView() {
   }
 
   const t = data.totals;
+  const hiddenCalls = data.hidden_tests?.calls ?? 0;
+  const hiddenLeads = data.hidden_tests?.leads ?? 0;
   const hot = data.interest.hot ?? 0;
   const liveCount = live.synced ? live.active.length : t.active_calls;
   const busy = isValidating && !isLoading;
@@ -104,7 +121,23 @@ export function DashboardView() {
         <ErrorState className="mb-5" compact error={error} onRetry={() => void mutate()} title="Showing the last loaded numbers" />
       ) : null}
 
-      {t.leads === 0 ? (
+      {hiddenCalls + hiddenLeads > 0 || showTests ? (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-subtle px-4 py-2.5 text-sm">
+          <FlaskConical className="size-4 text-muted" aria-hidden />
+          <p className="min-w-0 flex-1 text-subtle-fg">
+            {showTests
+              ? "Showing team test calls and test leads too."
+              : `${formatNumber(hiddenCalls)} test ${hiddenCalls === 1 ? "call" : "calls"} and ${formatNumber(hiddenLeads)} test ${
+                  hiddenLeads === 1 ? "lead" : "leads"
+                } are hidden: they are your team's own numbers.`}
+          </p>
+          <Button size="sm" variant="ghost" onClick={() => setShowTests((on) => !on)}>
+            {showTests ? "Hide tests" : "Show them"}
+          </Button>
+        </div>
+      ) : null}
+
+      {t.leads === 0 && hiddenLeads === 0 ? (
         <div className="mb-5 flex flex-wrap items-center gap-4 rounded-xl border border-primary-tint-strong bg-primary-tint p-4">
           <CircleIcon tone="primary">
             <Upload />

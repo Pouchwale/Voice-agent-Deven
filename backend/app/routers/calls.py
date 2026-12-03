@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 from ..config import get_settings
 from ..db import get_db
 from ..models import ACTIVE_CALL_STATUSES, Call, Lead
-from ..schemas import CallCreate, call_list_out
+from ..schemas import CallCreate, MarkAsTest, call_list_out
 from ..services import telephony
 from ..services.analysis import analyze_call
 from ..services.call_manager import CallError, manager
@@ -167,6 +167,18 @@ async def recording(call_uuid: str, db: Session = Depends(get_db)):
             db.commit()
             return Response(content=data, media_type=media)
     raise HTTPException(404, "No recording for this call")
+
+
+@router.patch("/{call_uuid}")
+def mark_call_test(call_uuid: str, body: MarkAsTest, db: Session = Depends(get_db)):
+    """Mark one call as a team test call, or as real again (roadmap H-A); a test lead's calls are tests anyway."""
+    call = db.scalar(select(Call).options(selectinload(Call.lead)).where(Call.uuid == call_uuid))
+    if not call:
+        raise HTTPException(404, "Call not found")
+    call.is_test = body.is_test
+    db.commit()
+    db.refresh(call)
+    return call_list_out(call)
 
 
 @router.delete("/{call_uuid}")

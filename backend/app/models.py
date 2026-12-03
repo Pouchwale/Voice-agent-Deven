@@ -44,6 +44,12 @@ class Lead(Base):
     # consent to be called (audit T-12): where it came from and when; checked only while Settings require_consent is on
     consent_source: Mapped[str | None] = mapped_column(String(120), nullable=True)
     consent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # a team member's own number, used for test calls (roadmap H-A): left out of the dashboard, PDF and CSVs, and so
+    # are its calls. NULL on rows from before the column (read as "not a test"; main._migrate fills in False).
+    is_test: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    # when a person last set the interest (the edit form or the lead board): the scoring of a call that began before
+    # that never overwrites it (roadmap H-A, R7)
+    interest_set_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
     calls: Mapped[list["Call"]] = relationship(back_populates="lead", order_by="desc(Call.id)")
 
@@ -140,6 +146,9 @@ class Call(Base):
     metrics: Mapped[Any] = mapped_column(JSONText, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    # a team test call (roadmap H-A), marked on its own: a call whose lead is a test lead counts as one without it
+    # (services/reporting.test_call). NULL on rows from before the column, read as "not a test".
+    is_test: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
 
     lead: Mapped[Lead | None] = relationship(back_populates="calls")
     turns: Mapped[list["TranscriptTurn"]] = relationship(

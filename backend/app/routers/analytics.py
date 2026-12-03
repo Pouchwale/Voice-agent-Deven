@@ -15,7 +15,7 @@ from ..schemas import lead_stage
 from ..services.agent_config import load_agent_settings
 from ..services.csvsafe import csv_response
 from ..services.pdf_report import build_report
-from ..services.reporting import IST, calls_in_range, compute_analytics, customer_number, ist, parse_range
+from ..services.reporting import IST, calls_in_range, compute_analytics, customer_number, ist, parse_range, real_lead
 
 router = APIRouter(tags=["analytics"])
 _pdf_slots = asyncio.Semaphore(1)  # PDF builds are CPU-heavy: one at a time keeps live calls smooth
@@ -84,8 +84,8 @@ def calls_csv(from_: str | None = Query(None, alias="from"), to: str | None = No
 
 @router.get("/api/reports/leads.csv")
 def leads_csv(from_: str | None = Query(None, alias="from"), to: str | None = None, stage: str | None = None,
-              db: Session = Depends(get_db)):
-    q = select(Lead)
+              include_tests: bool = False, db: Session = Depends(get_db)):
+    q = select(Lead) if include_tests else select(Lead).where(real_lead())  # team test leads (roadmap H-A)
     rng = None
     if from_ or to:
         rng = parse_range(from_, to)

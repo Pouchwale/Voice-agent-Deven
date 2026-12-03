@@ -80,6 +80,8 @@ export interface Lead {
   /** Where and when the person agreed to be called (audit T-12). Optional: absent from an older backend. */
   consent_source?: string | null;
   consent_at?: string | null;
+  /** A team member's lead for test calls (roadmap H-A): it and its calls stay out of the dashboard, PDF and CSVs. */
+  is_test?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -125,6 +127,9 @@ export interface CallListItem {
   deletion_requested?: boolean;
   analysis_status: AnalysisStatus;
   has_recording: boolean;
+  /** A team test call (roadmap H-A): marked itself (test_marked) or made with a test lead. */
+  is_test?: boolean;
+  test_marked?: boolean;
   created_at: string;
 }
 
@@ -525,6 +530,8 @@ export interface DashboardStats {
   end_reasons: { reason: string; count: number }[];
   recent_calls: CallListItem[]; // last 8
   top_leads: Lead[]; // up to 8 hot leads by rating desc
+  /** Test calls and leads left out of the numbers above (both 0 when include_tests is on). */
+  hidden_tests?: { calls: number; leads: number };
 }
 
 export type LeadSort =
@@ -558,8 +565,12 @@ export interface LeadCreate {
 }
 
 export type LeadPatch = Partial<
-  Pick<Lead, "name" | "phone" | "company" | "city" | "email" | "source" | "notes" | "status" | "interest" | "stage">
->;
+  Pick<Lead, "name" | "phone" | "company" | "city" | "email" | "source" | "notes" | "status" | "interest" | "stage" | "is_test">
+> & {
+  /** What the form showed: the server refuses a change made from an out-of-date view (412, roadmap H-A). */
+  expected_status?: LeadStatus;
+  expected_interest?: Interest;
+};
 
 export type LeadWithCalls = Lead & { calls: CallListItem[] };
 

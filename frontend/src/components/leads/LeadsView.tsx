@@ -7,6 +7,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   Download,
+  FlaskConical,
   FunnelX,
   Headphones,
   LoaderCircle,
@@ -15,6 +16,7 @@ import {
   Phone,
   Trash2,
   Upload,
+  UserCheck,
   UserPlus,
   Users,
   X,
@@ -37,6 +39,7 @@ import { SkeletonRows } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { LeadStatusChip } from "@/components/ui/StatusChip";
 import { Checkbox } from "@/components/ui/Switch";
+import { TestChip } from "@/components/ui/TestChip";
 import { useToast } from "@/components/ui/Toast";
 import { useDebounced } from "@/hooks/useDebounced";
 import { useEntrance } from "@/hooks/useEntrance";
@@ -200,6 +203,25 @@ export function LeadsView() {
     }
   }
 
+  /** A team member's number (roadmap H-A): it and its calls stay out of the dashboard, reports and exports. */
+  async function markTest(isTest: boolean) {
+    setBusy(true);
+    try {
+      const res = await api.leads.bulkTest([...selected], isTest);
+      toast({
+        tone: "success",
+        title: `Marked ${formatNumber(res.changed)} ${res.changed === 1 ? "lead" : "leads"} as ${isTest ? "test" : "real (not test)"}`,
+        description: isTest ? "They and their calls are left out of the dashboard, reports and exports." : undefined,
+      });
+      setSelected(new Set());
+      refreshAll();
+    } catch (err) {
+      toast({ tone: "error", title: "Couldn't change the test mark", description: errorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function confirmBulkDelete() {
     setBusy(true);
     try {
@@ -289,6 +311,12 @@ export function LeadsView() {
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Button size="sm" variant="primary" icon={<Megaphone />} onClick={() => setCampaignOpen(true)}>
               Create campaign from selected
+            </Button>
+            <Button size="sm" variant="secondary" icon={<FlaskConical />} loading={busy} onClick={() => void markTest(true)}>
+              Mark as test
+            </Button>
+            <Button size="sm" variant="ghost" icon={<UserCheck />} loading={busy} onClick={() => void markTest(false)}>
+              Not a test
             </Button>
             <Button size="sm" variant="danger" icon={<Trash2 />} onClick={() => setBulkDeleting(true)}>
               Delete
@@ -390,6 +418,7 @@ export function LeadsView() {
                           {leadName(l)}
                         </Link>
                         {l.company ? <span className="block truncate text-xs font-normal text-muted">{l.company}</span> : null}
+                        {l.is_test ? <TestChip className="mt-0.5" /> : null}
                       </td>
                       <td className="tabular whitespace-nowrap font-normal">{formatPhone(l.phone)}</td>
                       <td className="hidden max-w-[140px] truncate font-normal 2xl:table-cell">{l.city ?? "—"}</td>

@@ -225,7 +225,8 @@ export const keys = {
   health: "/api/health",
   authStatus: "/api/auth/status",
   system: "/api/settings/system",
-  stats: (days: number) => `/api/dashboard/stats${qs({ days })}`,
+  stats: (days: number, includeTests = false) =>
+    `/api/dashboard/stats${qs({ days, include_tests: includeTests ? "true" : undefined })}`,
   leads: (p: LeadListParams) =>
     `/api/leads${qs({
       search: p.search,
@@ -298,7 +299,7 @@ export const api = {
     logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST", timeoutMs: 10_000 }),
   },
   system: () => request<SystemInfo>(keys.system),
-  stats: (days = 14) => request<DashboardStats>(keys.stats(days)),
+  stats: (days = 14, includeTests = false) => request<DashboardStats>(keys.stats(days, includeTests)),
 
   leads: {
     list: (p: LeadListParams) => request<Page<Lead>>(keys.leads(p)),
@@ -308,12 +309,19 @@ export const api = {
     remove: (id: number) => request<{ ok: true }>(keys.lead(id), { method: "DELETE" }),
     bulkDelete: (ids: number[]) =>
       request<{ deleted: number }>("/api/leads/bulk-delete", { method: "POST", body: { ids }, timeoutMs: 60_000 }),
+    /** Mark leads as team tests (their calls follow), or as real again (roadmap H-A). */
+    bulkTest: (ids: number[], isTest: boolean) =>
+      request<{ changed: number; ids: number[]; is_test: boolean }>("/api/leads/bulk-test", {
+        method: "POST",
+        body: { ids, is_test: isTest },
+        timeoutMs: 60_000,
+      }),
     import: (file: File) => {
       const form = new FormData();
       form.append("file", file);
       return request<ImportResult>("/api/leads/import", { method: "POST", body: form, timeoutMs: 120_000 });
     },
-    exportUrl: (q: { interest?: string; status?: string } = {}) => apiUrl(`/api/leads/export${qs(q)}`),
+    exportUrl: (q: { interest?: string; status?: string; include_tests?: string } = {}) => apiUrl(`/api/leads/export${qs(q)}`),
     board: (search = "", limit = 50) => request<BoardResponse>(keys.board(search, limit)),
     templateUrl: () => apiUrl("/api/leads/template"),
     timeline: (id: number) => request<LeadTimeline>(keys.leadTimeline(id)),
@@ -341,6 +349,9 @@ export const api = {
     hangup: (uuid: string) => request<{ ok: true }>(`${keys.call(uuid)}/hangup`, { method: "POST" }),
     reanalyze: (uuid: string) => request<CallDetail>(`${keys.call(uuid)}/reanalyze`, { method: "POST", timeoutMs: 90_000 }),
     remove: (uuid: string) => request<{ ok: true }>(keys.call(uuid), { method: "DELETE" }),
+    /** Mark one call as a team test call, or as real again (roadmap H-A). */
+    markTest: (uuid: string, isTest: boolean) =>
+      request<CallListItem>(keys.call(uuid), { method: "PATCH", body: { is_test: isTest } }),
     recordingUrl: (relative: string) => apiUrl(relative),
   },
 

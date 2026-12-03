@@ -4,23 +4,26 @@ from __future__ import annotations
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, select, true
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import ACTIVE_CALL_STATUSES, Call
-from ..services.reporting import call_outcome, follow_up_pending_condition, ist, parse_range
+from ..services.reporting import call_outcome, follow_up_pending_condition, ist, parse_range, real_call
 
 router = APIRouter(prefix="/api/inbound", tags=["inbound"])
 
 
 @router.get("/summary")
-def summary(from_: str | None = Query(None, alias="from"), to: str | None = None, db: Session = Depends(get_db)):
-    """Inbound PHONE calls created in an IST date range (default: today). Browser rehearsals never count.
+def summary(from_: str | None = Query(None, alias="from"), to: str | None = None, include_tests: bool = False,
+            db: Session = Depends(get_db)):
+    """Inbound PHONE calls created in an IST date range (default: today). Browser rehearsals never count, and team
+    test calls (roadmap H-A) only with include_tests.
     Outcome per call: answered = status "completed", missed = ended any other way, live = still active."""
     rng = parse_range(from_, to, default_days=1, strict=True)
     in_range = and_(Call.direction == "inbound", Call.channel == "phone",
-                    Call.created_at >= rng.start_utc, Call.created_at < rng.end_utc)
+                    Call.created_at >= rng.start_utc, Call.created_at < rng.end_utc,
+                    true() if include_tests else real_call())
     rows = db.execute(select(Call.created_at, Call.status, Call.caller_type, Call.interest, Call.duration_sec,
                              Call.lead_id, Call.from_number).where(in_range)).all()
 

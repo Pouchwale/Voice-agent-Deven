@@ -41,6 +41,8 @@ model Lead {
   updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at")
   consentSource String?       @map("consent_source") // where the person agreed to be called (audit T-12)
   consentAt    DateTime?      @map("consent_at")     // when; checked only while Settings require_consent is on
+  isTest       Boolean?       @default(false) @map("is_test")         // a team member's lead (roadmap H-A)
+  interestSetAt DateTime?     @map("interest_set_at") // when a person last set the interest (R7)
   calls        Call[]
   campaigns    CampaignLead[]
 
@@ -121,6 +123,7 @@ model Call {
   metrics        String?                              // JSON {avg_latency_ms, turns, user_words, agent_words}
   error          String?
   createdAt      DateTime         @default(now()) @map("created_at")
+  isTest         Boolean?         @default(false) @map("is_test")   // a team test call, marked itself (roadmap H-A)
   lead           Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
   campaign       Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   turns          TranscriptTurn[]

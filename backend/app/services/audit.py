@@ -224,7 +224,7 @@ def _entry(summary: str, target_type: str | None = None, target_id: Any = None,
 # ---------------------------------------------------------------------- what each change is called
 LEAD_LABELS = {"name": "Name", "phone": "Phone", "company": "Company", "city": "City", "email": "Email",
                "source": "Source", "notes": "Notes", "status": "Status", "interest": "Interest",
-               "attempts": "Call attempts"}
+               "attempts": "Call attempts", "is_test": "Test lead"}
 STAGE_LABELS = {"new": "New", "no_answer": "No answer", "cold": "Cold", "warm": "Warm", "hot": "Hot"}
 CAMPAIGN_LABELS = {"concurrency": "Calls at the same time", "max_attempts": "Attempts per number",
                    "retry_delay_min": "Retry after (minutes)", "respect_call_window": "Only in the calling window"}
@@ -297,6 +297,21 @@ def _leads_before_bulk(ctx: dict[str, Any]) -> list[str]:
     with SessionLocal() as db:
         rows = db.execute(select(Lead.name, Lead.phone).where(Lead.id.in_(ids[:NAMES_MAX])).order_by(Lead.id)).all()
     return [_lead_label({"name": name, "phone": phone}) for name, phone in rows]
+
+
+def _leads_marked_test(ctx: dict[str, Any]) -> dict[str, Any] | None:
+    """Every change to a test mark is logged (roadmap H-A: a real lead marked by mistake must be traceable)."""
+    res = _dict(ctx["response"])
+    ids = [i for i in (_int(x) for x in (res.get("ids") or [])) if i is not None]
+    if not ids:
+        return None  # nothing changed
+    with SessionLocal() as db:
+        rows = db.execute(select(Lead.name, Lead.phone).where(Lead.id.in_(ids[:NAMES_MAX])).order_by(Lead.id)).all()
+    details: dict[str, Any] = {"items": [_lead_label({"name": n, "phone": p}) for n, p in rows]}
+    if len(ids) > len(rows):
+        details["more"] = len(ids) - len(rows)
+    what = "test" if res.get("is_test") else "real (not test)"
+    return _entry(f"Marked {_plural(len(ids), 'lead')} as {what}", "lead", None, details)
 
 
 def _leads_bulk_deleted(ctx: dict[str, Any]) -> dict[str, Any] | None:
@@ -432,6 +447,13 @@ def _call_reanalyzed(ctx: dict[str, Any]) -> dict[str, Any] | None:
     return _entry(f"Re-ran the analysis of {phrase}", "call", ctx["params"].get("call_uuid"))
 
 
+def _call_marked_test(ctx: dict[str, Any]) -> dict[str, Any] | None:
+    res = _dict(ctx["response"])
+    phrase = _dict(ctx["before"]).get("phrase") or "a call"
+    what = "a test call" if res.get("test_marked") else "a real call (not a test)"
+    return _entry(f"Marked {phrase} as {what}", "call", ctx["params"].get("call_uuid"))
+
+
 def _call_deleted(ctx: dict[str, Any]) -> dict[str, Any] | None:
     before = _dict(ctx["before"])
     data: dict[str, Any] = {}
@@ -506,6 +528,8 @@ SPECS: tuple[Spec, ...] = (
     Spec("POST", "/api/leads/import", "leads", "lead.import", "Imported leads from a CSV file", _leads_imported),
     Spec("POST", "/api/leads/bulk-delete", "leads", "lead.bulk_delete", "Deleted several leads",
          _leads_bulk_deleted, before=_leads_before_bulk, body=True),
+    Spec("POST", "/api/leads/bulk-test", "leads", "lead.test_mark", "Marked leads as tests or as real",
+         _leads_marked_test, body=True),
     Spec("PATCH", "/api/leads/{lead_id}", "leads", "lead.update", "Edited a lead", _lead_updated,
          before=_lead_before, body=True),
     Spec("DELETE", "/api/leads/{lead_id}", "leads", "lead.delete", "Deleted a lead", _lead_deleted,
@@ -525,6 +549,8 @@ SPECS: tuple[Spec, ...] = (
          before=_call_before),
     Spec("POST", "/api/calls/{call_uuid}/reanalyze", "calls", "call.reanalyze", "Re-ran the analysis of a call",
          _call_reanalyzed, before=_call_before),
+    Spec("PATCH", "/api/calls/{call_uuid}", "calls", "call.test_mark", "Marked a call as a test or as real",
+         _call_marked_test, before=_call_before, body=True),
     Spec("DELETE", "/api/calls/{call_uuid}", "calls", "call.delete", "Deleted a call", _call_deleted,
          before=_call_before),
     Spec("POST", "/api/inbound/setup", "inbound", "inbound.connect", "Connected inbound calls",

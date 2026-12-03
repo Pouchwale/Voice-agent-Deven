@@ -51,6 +51,32 @@ def outcome_condition(outcome: str, call=Call):
     raise HTTPException(422, f"outcome must be one of: {', '.join(OUTCOMES)}")
 
 
+# Test marks (roadmap H-A): a team member's lead, and every call with it or marked on its own, is a test. Tests are
+# left out of the dashboard, the PDF and the CSVs unless asked for; NULL (rows from before the mark) is not a test.
+def test_lead(lead=Lead):
+    return lead.is_test.is_(True)
+
+
+def real_lead(lead=Lead):
+    return lead.is_test.is_not(True)
+
+
+def test_call(call=Call):
+    """A test call in SQL: marked itself, or made with a test lead."""
+    return or_(call.is_test.is_(True), call.lead_id.in_(select(Lead.id).where(test_lead())))
+
+
+def real_call(call=Call):
+    """Not a test call (a call without a lead counts as real unless it is marked itself)."""
+    return and_(call.is_test.is_not(True),
+                or_(call.lead_id.is_(None), call.lead_id.not_in(select(Lead.id).where(test_lead()))))
+
+
+def is_test_call(c: Call) -> bool:
+    """Python twin of test_call() (the lead must be loaded)."""
+    return bool(c.is_test) or bool(c.lead is not None and c.lead.is_test)
+
+
 def is_outbound(call=Call):
     """Outbound rows in SQL. A row from before inbound calling existed (direction NULL on a database the
     startup migration hasn't normalised yet) is outbound: a plain `!= 'inbound'` would drop it."""
@@ -247,8 +273,8 @@ def calls_in_range(db: Session, rng: Range, campaign_id: int | None = None, incl
     q = (select(Call).options(*opts)
          .where(Call.created_at >= rng.start_utc, Call.created_at < rng.end_utc,
                 Call.status.not_in(ACTIVE_CALL_STATUSES)))
-    if not include_tests:
-        q = q.where(Call.channel == "phone")
+    if not include_tests:  # browser role-play calls, and team test calls (roadmap H-A)
+        q = q.where(Call.channel == "phone", real_call())
     if campaign_id:
         q = q.where(Call.campaign_id == campaign_id)
     return list(db.scalars(q.order_by(Call.created_at)).all())

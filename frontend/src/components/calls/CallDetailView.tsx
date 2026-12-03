@@ -9,6 +9,7 @@ import {
   CircleCheck,
   CircleX,
   Clock,
+  FlaskConical,
   Gauge,
   LoaderCircle,
   MessageSquareWarning,
@@ -35,6 +36,7 @@ import { ConfirmDialog } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { CallStatusChip } from "@/components/ui/StatusChip";
+import { TestChip } from "@/components/ui/TestChip";
 import { useToast } from "@/components/ui/Toast";
 import { useBoundedInterval } from "@/hooks/useBoundedInterval";
 import { useEntrance } from "@/hooks/useEntrance";
@@ -159,6 +161,21 @@ export function CallDetailView({ uuid }: { uuid: string }) {
     }
   }
 
+  /** A team test call (roadmap H-A): left out of the dashboard, reports and exports. */
+  async function markTest(isTest: boolean) {
+    setBusy(true);
+    try {
+      await api.calls.markTest(uuid, isTest);
+      await mutate();
+      toast({ tone: "success", title: isTest ? "Marked as a test call" : "Marked as a real call" });
+      void globalMutate((key) => typeof key === "string" && (key.startsWith("/api/calls") || key.startsWith("/api/dashboard")));
+    } catch (err) {
+      toast({ tone: "error", title: "Couldn't change the test mark", description: errorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove() {
     setBusy(true);
     try {
@@ -262,6 +279,7 @@ export function CallDetailView({ uuid }: { uuid: string }) {
             <DirectionChip direction={call.direction} />
             {inbound ? <CallerChip type={call.caller_type} /> : null}
             <CallStatusChip status={call.status} direction={call.direction} />
+            {call.is_test ? <TestChip /> : null}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -269,6 +287,18 @@ export function CallDetailView({ uuid }: { uuid: string }) {
             <ButtonLink href={`/leads/${call.lead_id}`} icon={<UserRound />}>
               Lead
             </ButtonLink>
+          ) : null}
+          {call.channel === "phone" && !(call.is_test && !call.test_marked) ? (
+            // a test lead's call is a test through its lead; only a call marked on its own is unmarked here
+            <Button
+              variant="ghost"
+              icon={<FlaskConical />}
+              loading={busy}
+              title="A test call is left out of the dashboard, reports and exports"
+              onClick={() => void markTest(!call.test_marked)}
+            >
+              {call.test_marked ? "Not a test" : "Mark as test"}
+            </Button>
           ) : null}
           <Button icon={<RefreshCw />} loading={reanalyzing} disabled={live || pending} onClick={() => void reanalyze()}>
             Re-analyze

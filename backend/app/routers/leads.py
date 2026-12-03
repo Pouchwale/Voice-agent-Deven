@@ -11,11 +11,11 @@ from sqlalchemy.orm import Session, selectinload
 from ..config import get_settings
 from ..db import get_db, utcnow
 from ..models import Call, Campaign, CampaignLead, Lead
-from ..schemas import IdList, LeadCreate, LeadUpdate, call_list_out, iso, lead_out, lead_stage
+from ..schemas import IdList, LeadCreate, LeadUpdate, MarkLeadsAsTest, call_list_out, iso, lead_out, lead_stage
 from ..services import lead_csv
 from ..services.csvsafe import csv_response
 from ..services.phone import normalize_phone
-from ..services.reporting import conversation_condition, follow_ups
+from ..services.reporting import conversation_condition, follow_ups, real_lead
 
 settings = get_settings()
 
@@ -125,8 +125,11 @@ def template():
 
 @router.get("/export")
 def export(interest: str | None = None, status: str | None = None, search: str | None = None,
-           db: Session = Depends(get_db)):
-    q = _filtered(search, status, interest).order_by(Lead.rating.desc().nulls_last(), Lead.id)
+           include_tests: bool = False, db: Session = Depends(get_db)):
+    q = _filtered(search, status, interest)
+    if not include_tests:  # team test leads stay out of exports (roadmap H-A)
+        q = q.where(real_lead())
+    q = q.order_by(Lead.rating.desc().nulls_last(), Lead.id)
     rows = ([l.name, l.phone, l.company or "", l.city or "", l.email or "", l.source or "", l.status,
              lead_stage(l), l.interest, l.rating if l.rating is not None else "", l.attempts,
              l.last_called_at.isoformat() if l.last_called_at else "", l.last_summary or "", l.notes or ""]
@@ -290,12 +293,35 @@ def lead_timeline(lead_id: int, db: Session = Depends(get_db)):
     }
 
 
+STATUS_WORDS = {"new": "New", "queued": "Queued", "calling": "Calling", "called": "Called", "failed": "Failed",
+                "dnc": "Do-Not-Call"}
+STALE_STATUS = 412  # not 409: an older dashboard reads every 409 here as "this phone number is taken"
+
+
+def _stale(lead: Lead, data: dict, expected_status: str | None, expected_interest: str | None) -> str | None:
+    """Why a change comes from an out-of-date view of the lead, or None (roadmap H-A, R7: a form left open used to
+    send back the status it loaded and undo a Do-Not-Call set after it opened)."""
+    if "status" in data and data["status"] != lead.status:
+        if lead.status == "dnc" and expected_status != "dnc":
+            # only someone who saw the Do-Not-Call may lift it (an edit without expected_status, too)
+            return "this lead is Do-Not-Call (they asked not to be called), and the form didn't show that"
+        if expected_status is not None and expected_status != lead.status:
+            return (f"its status changed to {STATUS_WORDS[lead.status]} after you opened it (it was "
+                    f"{STATUS_WORDS[expected_status]})")
+    if "interest" in data and data["interest"] != lead.interest:
+        if expected_interest is not None and expected_interest != lead.interest:
+            return f"its interest changed to {lead.interest} after you opened it (it was {expected_interest})"
+    return None
+
+
 @router.patch("/{lead_id}")
 def update_lead(lead_id: int, body: LeadUpdate, db: Session = Depends(get_db)):
     lead = db.get(Lead, lead_id)
     if not lead:
         raise HTTPException(404, "Lead not found")
     data = body.model_dump(exclude_unset=True)
+    expected_status = data.pop("expected_status", None)
+    expected_interest = data.pop("expected_interest", None)
     stage = data.pop("stage", None)
     if stage:  # Kanban move by the sales team (the next AI-scored call can move it again)
         if stage in ("cold", "warm", "hot"):
@@ -310,6 +336,12 @@ def update_lead(lead_id: int, body: LeadUpdate, db: Session = Depends(get_db)):
             lead.attempts = 0
             if lead.status != "dnc":
                 data.setdefault("status", "new")
+    stale = _stale(lead, data, expected_status, expected_interest)
+    if stale:
+        raise HTTPException(STALE_STATUS, f"Not saved: {stale}. Close the form and open the lead again to see the "
+                                          "latest, then make your change.")
+    if "interest" in data and data["interest"] != lead.interest:
+        lead.interest_set_at = utcnow()  # a person's choice: the scoring of an older call won't overwrite it
     if "phone" in data:
         phone = _phone(data["phone"])
         if not phone:
@@ -324,6 +356,19 @@ def update_lead(lead_id: int, body: LeadUpdate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(lead)
     return lead_out(lead)
+
+
+@router.post("/bulk-test")
+def mark_test(body: MarkLeadsAsTest, db: Session = Depends(get_db)):
+    """Mark leads as team tests, or as real again (roadmap H-A). Their calls follow them in every report."""
+    ids = sorted(set(body.ids))
+    leads = db.scalars(select(Lead).where(Lead.id.in_(ids))).all() if ids else []
+    changed = [l for l in leads if bool(l.is_test) != body.is_test]
+    for lead in changed:
+        lead.is_test = body.is_test
+        lead.updated_at = utcnow()
+    db.commit()
+    return {"changed": len(changed), "ids": [l.id for l in changed], "is_test": body.is_test}
 
 
 @router.delete("/{lead_id}")

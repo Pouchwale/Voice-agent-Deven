@@ -10,7 +10,7 @@ import { SelectField } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { INTEREST_ALL, INTEREST_LABEL, LEAD_STATUSES, LEAD_STATUS_LABEL } from "@/lib/format";
-import type { Interest, Lead, LeadStatus } from "@/lib/types";
+import type { Interest, Lead, LeadPatch, LeadStatus } from "@/lib/types";
 
 interface FormState {
   name: string;
@@ -22,6 +22,7 @@ interface FormState {
   notes: string;
   status: LeadStatus;
   interest: Interest;
+  isTest: boolean;
 }
 
 function initialState(lead?: Lead | null): FormState {
@@ -35,10 +36,38 @@ function initialState(lead?: Lead | null): FormState {
     notes: lead?.notes ?? "",
     status: lead?.status ?? "new",
     interest: lead?.interest ?? "unknown",
+    isTest: lead?.is_test ?? false,
   };
 }
 
 const orNull = (s: string) => (s.trim() ? s.trim() : null);
+
+/**
+ * Only what changed since the form opened, plus the status / interest it showed (roadmap H-A, R7). The form used to send
+ * back everything it loaded, so a form left open undid a Do-Not-Call set after it opened; now the server refuses a
+ * change made from an out-of-date view (412) and nothing else is touched.
+ */
+function changesSince(lead: Lead, form: FormState): LeadPatch {
+  const was = initialState(lead);
+  const patch: LeadPatch = {};
+  if (form.name.trim() !== was.name.trim()) patch.name = form.name.trim();
+  if (form.phone.trim() !== was.phone.trim()) patch.phone = form.phone.trim();
+  if (orNull(form.company) !== orNull(was.company)) patch.company = orNull(form.company);
+  if (orNull(form.city) !== orNull(was.city)) patch.city = orNull(form.city);
+  if (orNull(form.email) !== orNull(was.email)) patch.email = orNull(form.email);
+  if (orNull(form.source) !== orNull(was.source)) patch.source = orNull(form.source);
+  if (orNull(form.notes) !== orNull(was.notes)) patch.notes = orNull(form.notes);
+  if (form.status !== was.status) {
+    patch.status = form.status;
+    patch.expected_status = was.status;
+  }
+  if (form.interest !== was.interest) {
+    patch.interest = form.interest;
+    patch.expected_interest = was.interest;
+  }
+  if (form.isTest !== was.isTest) patch.is_test = form.isTest;
+  return patch;
+}
 
 function FormBody({ lead, onClose, onSaved }: { lead?: Lead | null; onClose: () => void; onSaved?: (l: Lead) => void }) {
   const [form, setForm] = useState<FormState>(() => initialState(lead));
@@ -78,15 +107,17 @@ function FormBody({ lead, onClose, onSaved }: { lead?: Lead | null; onClose: () 
       notes: orNull(form.notes),
     };
     try {
-      const saved = editing
-        ? await api.leads.update(lead!.id, { ...base, status: form.status, interest: form.interest })
-        : await api.leads.create(base);
+      const saved = editing ? await api.leads.update(lead!.id, changesSince(lead!, form)) : await api.leads.create(base);
       toast({ tone: "success", title: editing ? "Lead updated" : "Lead added", description: saved.name });
       void mutate((key) => typeof key === "string" && (key.startsWith("/api/leads") || key.startsWith("/api/dashboard")));
       onSaved?.(saved);
       onClose();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) setErrors({ phone: "A lead with this phone number already exists." });
+      if (err instanceof ApiError && err.status === 412) {
+        // changed since the form opened (e.g. the customer asked not to be called): say so, and fetch the latest
+        setErrors({ form: errorMessage(err) });
+        void mutate((key) => typeof key === "string" && key.startsWith("/api/leads"));
+      } else if (err instanceof ApiError && err.status === 409) setErrors({ phone: "A lead with this phone number already exists." });
       else setErrors({ form: errorMessage(err) });
     } finally {
       setSaving(false);
@@ -135,6 +166,20 @@ function FormBody({ lead, onClose, onSaved }: { lead?: Lead | null; onClose: () 
           placeholder="Anything the agent or sales team should know"
           rows={3}
         />
+        {editing ? (
+          <label className="flex cursor-pointer items-start gap-2 text-[13px] text-subtle-fg sm:col-span-2">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-primary"
+              checked={form.isTest}
+              onChange={(e) => set("isTest", e.target.checked)}
+            />
+            <span>
+              <span className="font-medium text-fg">Test lead</span> — a team member&apos;s number. It and its calls are left out of the
+              dashboard, reports and exports.
+            </span>
+          </label>
+        ) : null}
       </div>
       {errors.form ? (
         <p className="mt-4 rounded-lg border border-line bg-subtle px-3 py-2 text-sm font-medium" role="alert">

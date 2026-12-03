@@ -48,6 +48,8 @@ interface Lead {
   // consent to be called (audit T-12): where and when the person agreed; checked only while Settings require_consent is
   // on. Set with POST/PATCH /api/leads or a CSV column ("consent source", "consent date": YYYY-MM-DD or DD/MM/YYYY, IST)
   consent_source: string | null; consent_at: string | null;
+  is_test: boolean;                // a team member's lead for test calls (roadmap H-A): it and its calls stay out of the
+                                   // dashboard, the PDF and the CSVs unless include_tests=true
   created_at: string; updated_at: string;
 }
 
@@ -73,6 +75,8 @@ interface CallListItem {
   deletion_requested: boolean;     // = metrics.deletion_request: the customer asked us to delete their recording / number
   analysis_status: "pending" | "done" | "failed" | "skipped";
   has_recording: boolean; created_at: string;
+  is_test: boolean;                // a test call: marked itself or made with a test lead (roadmap H-A)
+  test_marked: boolean;            // marked itself (PATCH /api/calls/{uuid})
 }
 
 interface TranscriptTurn {
@@ -290,6 +294,9 @@ interface Voice { id: string; name: string; gender: "female" | "male"; }
   end_reasons: { reason: string; count: number }[];   // ALL ended phone calls; raw EndReason codes ("unknown" for null)
   recent_calls: CallListItem[];   // last 8 (follow_up null)
   top_leads: Lead[];              // up to 8 hot leads by rating desc, then last_called_at desc
+  // test leads and test calls are left out of everything above unless include_tests=true (live calls always count);
+  // how many there are: { calls: number; leads: number } (0 and 0 with include_tests)
+  hidden_tests: { calls: number; leads: number };
 }
 ```
 
@@ -334,16 +341,23 @@ interface LeadTimeline {
   next_step: { next_action: string | null; callback_time: string | null; call_uuid: string; at: string } | null;
 }
 ```
-- `PATCH /api/leads/{id}` partial `Lead` fields (name, phone, company, city, email, source, notes, status, interest, **stage**) → `Lead`
+- `PATCH /api/leads/{id}` partial `Lead` fields (name, phone, company, city, email, source, notes, status, interest, **stage**, is_test) → `Lead`
+  Send only the fields that changed, plus `expected_status` / `expected_interest`: the values the form showed. A change
+  made from an out-of-date view is refused with **412** and a message (roadmap H-A, R7), and so is any status change
+  away from Do-Not-Call without `expected_status: "dnc"`. A person's interest change is kept even when a call that
+  began before it is scored afterwards.
   Sending `{ "stage": "hot" }` is how a Kanban drag-and-drop moves a card (sales-team override; the next AI-scored call can move it again).
 - `GET /api/leads/board?search=&limit=50` → `{ columns: { key: Stage; title: string; count: number; leads: Lead[] }[] }`
   Always 5 columns in order: new, no_answer, cold, warm, hot. `count` is the full column size; `leads` the first `limit`
   (hot/warm/cold sorted by rating desc then last_called_at desc; no_answer by last_called_at desc; new by created_at desc).
 - `DELETE /api/leads/{id}` → `{ ok: true }`
 - `POST /api/leads/bulk-delete` body `{ ids: number[] }` → `{ deleted: number }`
+- `POST /api/leads/bulk-test` body `{ ids: number[]; is_test: boolean }` → `{ changed: number; ids: number[]; is_test }`:
+  mark leads as team tests (their calls follow), or as real again; logged in the activity log
+- `PATCH /api/calls/{uuid}` body `{ is_test: boolean }` → `CallListItem`: mark one call (e.g. a lead-less inbound test)
 - `POST /api/leads/import` multipart `file` (.csv) → `{ imported: number; duplicates: number; invalid: number; errors: string[] }`
   Columns auto-detected (case-insensitive): name/full name/customer, phone/mobile/number/contact/phone number, company/business/brand, city/location, email, source, notes/remarks. Other columns kept in `extra`.
-- `GET /api/leads/export?interest=hot&status=` → CSV file download
+- `GET /api/leads/export?interest=hot&status=&include_tests=` → CSV file download (test leads only with include_tests=true)
 - `GET /api/leads/template` → sample CSV download
 - Leads created by inbound calls: `name ""`, `phone` = the caller's E.164 (Indian landlines included), `source "Inbound call"`,
   `status "new"`, `interest "unknown"`, `attempts 0`. A real-looking caller-ID name is kept in `extra.caller_id_name`
@@ -722,7 +736,8 @@ Customer audio arrives in real time; agent audio arrives in bursts — schedule 
 
 All date params are IST calendar dates `YYYY-MM-DD`, inclusive. Default range = last 30 days (a reversed range is
 swapped; more than a year → 422). Analytics and reports count **ended phone calls** only; pass `include_tests=true`
-to also include browser test calls.
+to also include browser test calls and team test calls (test leads' calls and marked calls, roadmap H-A).
+`GET /api/reports/leads.csv` and `GET /api/inbound/summary` take `include_tests` too.
 
 **Metric scopes.** OUTBOUND (direction not inbound): dialed, connected, connect_rate, all 5 funnel stages,
 by_day.dialed/connected, by_hour, campaigns — an inbound call was never dialed and never changes them. ALL calls in

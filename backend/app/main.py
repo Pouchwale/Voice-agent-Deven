@@ -115,6 +115,9 @@ def _migrate() -> None:
         conn.execute(text("UPDATE calls SET interest='hot' WHERE interest='closed'"))
         # rows from before inbound calling existed are outbound (filters compare direction exactly)
         conn.execute(text("UPDATE calls SET direction='outbound' WHERE direction IS NULL OR direction=''"))
+        # rows from before test marks existed are not tests (roadmap H-A; the filters read NULL that way too)
+        conn.execute(text("UPDATE leads SET is_test=0 WHERE is_test IS NULL"))
+        conn.execute(text("UPDATE calls SET is_test=0 WHERE is_test IS NULL"))
         # At most ONE live PHONE call per lead, enforced by the database (no double-dialing races).
         # Older databases have the version without the channel filter: replace it once.
         old = conn.execute(text("SELECT sql FROM sqlite_master WHERE type='index' AND name='uq_calls_active_lead'"))

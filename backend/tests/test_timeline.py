@@ -25,7 +25,8 @@ OUR_DID = "+918000000000"  # VOBIZ_FROM_NUMBER (tests/conftest.py)
 LIST_KEYS = {"uuid", "lead_id", "lead_name", "lead_phone", "lead_company", "campaign_id", "direction", "caller_type",
              "from_number", "to_number", "channel", "status", "end_reason", "started_at", "answered_at", "ended_at",
              "duration_sec", "rating", "interest", "qualified", "summary", "next_action", "callback_time",
-             "call_reason", "follow_up", "deletion_requested", "analysis_status", "has_recording", "created_at"}
+             "call_reason", "follow_up", "deletion_requested", "analysis_status", "has_recording", "created_at",
+             "is_test", "test_marked"}  # (the test marks: roadmap H-A)
 
 
 @pytest.fixture()
