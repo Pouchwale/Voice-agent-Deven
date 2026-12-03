@@ -169,6 +169,8 @@ export interface CallMetrics {
       | "colour"
       | "moq_reason"
       | "smell"
+      /** A price, size, percentage or time that is in none of her facts (Settings: guard_numbers_traceable). */
+      | "untraceable_number"
       | "asked_again"
       | "busy_question"
       | "wrong_number"
@@ -311,6 +313,8 @@ export interface AgentSettings {
   mood_matching?: boolean; // shorter and calmer with a busy / irritated customer, warmer with a friendly one
   /** Phone calls: judge how loud a sentence is against the noise as it is now (audit S-2). Off = the older check. */
   noise_gate_v2?: boolean;
+  /** A price, size, percentage, weight or time she says must be in her facts or the customer's words (audit N-3). */
+  guard_numbers_traceable?: boolean;
   max_call_sec: number;
   call_window_start: string; // "HH:MM" IST, campaigns only
   call_window_end: string;

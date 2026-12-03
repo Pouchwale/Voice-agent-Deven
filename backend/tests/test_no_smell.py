@@ -113,6 +113,7 @@ def test_the_guard_on_a_call_knows_what_was_said_before(cfg_stub=None):
     class S:
         english, uuid, cfg, guard_events = False, "test-smell", dict(DEFAULT_AGENT_SETTINGS), []
         history = [{"role": "user", "content": "coffee के लिए pouch चाहिए"}]
+        _allowed_numbers, _facts_numbers = CallSession._allowed_numbers, None  # (what _guard asks since N-3)
 
     s = S()
     assert CallSession._guard(s, "क्योंकि ये aroma को बचाता है।", ["quad seal bag coffee के लिए सही रहता है"], 1) == ""

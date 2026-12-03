@@ -231,6 +231,28 @@ def sample_kit_text(cfg: dict[str, Any]) -> str:
     return section_text(cfg, "kb_sample_kit") or render_business_knowledge(cfg)
 
 
+# Her script in Settings: the lines she says as they are written, the call's purpose and flow she follows, and the rules
+# the team approved from call reviews (a fact written there is one she was given). Not the texts she never reads (the
+# review agent's rubric and model, the pronunciation table) and not the hours.
+SCRIPT_KEYS: tuple[str, ...] = (
+    "company_name", "agent_name", "opening_line", "call_purpose", "inbound_purpose", "qualification_questions",
+    "closing_line", "silence_prompt_text", "silence_goodbye_text", "filler_words", "inbound_greeting",
+    "inbound_greeting_known", "inbound_closing_line", "callback_greeting", "inbound_unavailable_message",
+    "learned_rules")
+
+
+def facts_text(cfg: dict[str, Any]) -> str:
+    """Audit N-3: everything Heer was given to say on this call: the Knowledge base sections she reads (as she gets them)
+    and her script lines (SCRIPT_KEYS). A number she says as a price, a size, a percentage, a weight or a time span must
+    come from here, the customer's words or the code's notes for that turn (reply_guard.allowed_numbers). The sections
+    only the team or the lead scoring read don't count."""
+    texts = [heer_text(cfg, s.key) for s in KB_SECTIONS if s.audience == HEER]
+    for key in SCRIPT_KEYS:
+        value = cfg.get(key)
+        texts += [v for v in (value if isinstance(value, (list, tuple)) else [value]) if isinstance(v, str)]
+    return "\n".join(t for t in texts if t)
+
+
 def sections_out() -> list[dict[str, Any]]:
     """The section list for the dashboard (titles, who reads each, Word-file numbers, hints)."""
     return [{**asdict(s), "word_refs": list(s.word_refs)} for s in KB_SECTIONS]

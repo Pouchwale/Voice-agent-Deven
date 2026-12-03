@@ -40,7 +40,8 @@ MAX_NOT_ANSWERED = 12     # "heard but not answered" facts per call (a long call
 
 GUARD_CLAIMS = {"money": "an amount of money", "discount": "a discount", "order": "a confirmed order",
                 "colour": "an exact colour match", "moq_reason": "a reason for our minimum",
-                "smell": "something about aroma or smell"}
+                "smell": "something about aroma or smell",
+                "untraceable_number": "a price, size, percentage or time that is in none of her facts"}
 STOPPED_LINES = {"asked_again": "a question about something the customer had already told us",
                  "busy_question": "one of her questions to a customer who couldn't talk now or had said no",
                  "wrong_number": "a quantity or size said back wrong (the customer's own number was put in)",

@@ -360,9 +360,11 @@ def test_without_a_kit_charge_every_amount_is_stopped():
 
 class _Speaker:
     _guard = CallSession._guard
+    _allowed_numbers = CallSession._allowed_numbers  # (what _guard asks since N-3)
 
     def __init__(self, cfg):
         self.cfg, self.english, self.uuid, self.guard_events, self.history = cfg, False, "test-guard", [], []
+        self._facts_numbers = None
 
 
 def test_a_caught_sentence_is_recorded_and_never_said_twice(cfg):

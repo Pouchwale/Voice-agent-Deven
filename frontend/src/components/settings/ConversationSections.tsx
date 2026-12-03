@@ -158,6 +158,12 @@ export function ConversationSection({ form, set, errors }: SectionProps) {
           checked={form.noise_gate_v2 ?? true}
           onChange={(v) => set("noise_gate_v2", v)}
         />
+        <Switch
+          label="Numbers only from our facts"
+          description="On: a price, size, thickness, percentage, weight or delivery time she says must come from the Knowledge base, her script or the customer's own words. Any other number is replaced by “our expert will tell you”. Off: only rupee amounts and discounts are checked, as before."
+          checked={form.guard_numbers_traceable ?? true}
+          onChange={(v) => set("guard_numbers_traceable", v)}
+        />
       </div>
       <div className="grid gap-4 border-t border-line pt-5 sm:grid-cols-[200px_1fr] sm:items-end">
         <NumberField

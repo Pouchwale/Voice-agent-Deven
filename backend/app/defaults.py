@@ -274,6 +274,10 @@ DEFAULT_AGENT_SETTINGS: dict = {
     # Phone calls: how loud a sentence is, is measured against the line's noise as it is now (audit S-2); off = the older
     # measurement, which dropped real answers spoken over steady noise. A voice far away stays ignored either way.
     "noise_gate_v2": True,
+    # A number she says as a price, a size or thickness, a percentage, a weight or volume, or a number of days / weeks /
+    # months / years must be in her facts, the customer's words or the code's notes for that turn (audit N-3); any other
+    # is replaced by the expert hand-over line. Off: only rupee amounts and discounts are checked, as before.
+    "guard_numbers_traceable": True,
     "max_call_sec": 300,
 
     # ---------------- campaign dialing ----------------
@@ -369,7 +373,7 @@ SETTING_LABELS: dict[str, str] = {
     "fillers_enabled": "Fillers", "filler_words": "Filler words", "filler_delay_ms": "Filler delay",
     "barge_in_enabled": "Barge-in", "caller_memory": "Remember earlier calls", "fast_replies": "Fast replies", "listening_sounds": "Listening sounds",
     "natural_variation": "Natural voice variation", "mood_matching": "Mood matching",
-    "noise_gate_v2": "Hear voices over noise",
+    "noise_gate_v2": "Hear voices over noise", "guard_numbers_traceable": "Numbers only from our facts",
     "max_call_sec": "Max outbound call length", "call_window_start": "Campaign window start",
     "call_window_end": "Campaign window end", "team_days": "Team working days",
     "team_hours_start": "Team hours start", "team_hours_end": "Team hours end", "outbound_enabled": "Outbound calling",

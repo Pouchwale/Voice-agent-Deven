@@ -98,10 +98,11 @@ interface CallDetail extends CallListItem {
     asked_not_to_be_called?: boolean;        // the analysis: "never call again" (not "later") -> the lead became "dnc"
     deletion_request?: boolean;              // asked us to delete their recording / number (heard on the call or found
                                              // by the analysis): a person decides, nothing is deleted automatically
-    guard?: { turn: number; kind: "money" | "discount" | "order" | "colour" | "moq_reason" | "smell" | "asked_again" | "busy_question" | "wrong_number" | "company_name" | "small_order" | "refused_product" | "repeated" | "repeated_handover" | "same_answer" | "kept_asking" | "early_goodbye";
+    guard?: { turn: number; kind: "money" | "discount" | "order" | "colour" | "moq_reason" | "smell" | "untraceable_number" | "asked_again" | "busy_question" | "wrong_number" | "company_name" | "small_order" | "refused_product" | "repeated" | "repeated_handover" | "same_answer" | "kept_asking" | "early_goodbye";
               said: string; spoken: string }[];
                                              // sentences changed or left out before the voice: the reply guard's (moq_reason:
-                                             // cut short), a question about something settled, a goodbye nobody asked for,
+                                             // cut short; untraceable_number: a price, size, percentage or time in none of
+                                             // her facts, Settings guard_numbers_traceable), a question about something settled, a goodbye nobody asked for,
                                              // "our expert will ..." again (left out, or said in other words). "kept_asking":
                                              // our own closing message, short reply or goodbye (`said`: "closing" | "short" |
                                              // "goodbye") to a customer who keeps asking for the same thing

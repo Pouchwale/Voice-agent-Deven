@@ -69,11 +69,12 @@ from .prompts import (ANSWER_THEN_WAIT_NOTE, CHECK_IN_LINES, COMPANY_INTRO_NOTE,
                       spoke_hindi, static_system_prompt)
 from .hindi_words import WORDS
 from .sarvam import RealtimeSTT, TTSStream, english_text_cfg, forget_clip, tts_rest
-from .knowledge import BUSINESS_KEYS, exact_address, moq_rule, sample_kit_text, section_text, special_types
+from .knowledge import (BUSINESS_KEYS, exact_address, facts_text, moq_rule, sample_kit_text, section_text,
+                        special_types)
 from .phone_line import GIVE_UP_SEC, NEVER_SEC, PhoneLine
 from .refused import (NOTE as REFUSED_NOTE, Drug, just_heard, names_drug, new_product, refusal, refused_drug, refuses,
                       rule_on, says_more_products, says_no)
-from .reply_guard import SAFE_LINES, guard_sentence
+from .reply_guard import SAFE_LINES, AllowedNumbers, allowed_numbers, guard_sentence
 from .shipping_price import fix_shipping_amount, kit_shipping_amount
 
 log = logging.getLogger("session")
@@ -1775,6 +1776,7 @@ class CallSession:
         self.no_calls = False  # they said "don't call me": no call-back offers for the rest of the call
         self.deletion_request = False  # they asked us to delete their recording / number: the dashboard flags the call
         self.guard_events: list[dict[str, Any]] = []  # sentences the reply guard / the last check changed
+        self._facts_numbers: AllowedNumbers | None = None  # the numbers in her facts for this call (N-3, _guard)
         self.kept_going = 0  # times the call went on when it would have ended without the customer wanting it
         self._last_line = False  # the last words before a hang-up nobody can stop (time is up): not cut off
         # lines whose number was read twice (_check_order), by (their line, what Heer had said before it)
@@ -3201,7 +3203,7 @@ class CallSession:
                     end_call |= ended
                     sentence = self._no_long_numbers(sentence)
                     sentence = self._real_kit_price(sentence, user_text, spoken)
-                    sentence = self._guard(sentence, spoken, turn)
+                    sentence = self._guard(sentence, spoken, turn, notes)
                     sentence = self._no_repeat_pitch(sentence, user_text, spoken, history_len)
                     sentence = no_wow(sentence)
                     if rules.ending.unsure and is_goodbye(sentence, first_reply=rules.first):
@@ -3217,7 +3219,7 @@ class CallSession:
             end_call |= ended or strip_end_token(raw)[1]
             tail = self._no_long_numbers(tail)
             tail = self._real_kit_price(tail, user_text, spoken)
-            tail = self._guard(tail, spoken, turn)
+            tail = self._guard(tail, spoken, turn, notes)
             tail = self._no_repeat_pitch(tail, user_text, spoken, history_len)
             tail = no_wow(tail)
             if rules.ending.unsure and (end_call or is_goodbye(tail, first_reply=rules.first)):
@@ -3552,22 +3554,38 @@ class CallSession:
         context = f"{user_text} {spoken[-1] if spoken else ''}"
         return fix_shipping_amount(sentence, kit_shipping_amount(sample_kit_text(self.cfg)), context)
 
-    def _guard(self, sentence: str, spoken: list[str], turn: int) -> str:
+    def _guard(self, sentence: str, spoken: list[str], turn: int, notes: list[str] | None = None) -> str:
         """The last safety net before her voice (reply_guard.py): no rupee amount but the sample kit's charge, no discount,
-        no order claimed as confirmed. A caught sentence becomes a true line (dropped if this reply already said it), is
-        logged, and is kept in the call's metrics for the call-review agent."""
+        no order claimed as confirmed, no number said as a price, size or time that comes from nowhere (notes: the code's
+        notes for this turn, whose numbers she may say). A caught sentence becomes a true line (dropped if this reply
+        already said it), is logged, and is kept in the call's metrics for the call-review agent."""
         if not sentence:
             return sentence
         theirs = [str(m.get("content") or "") for m in self.history if m.get("role") == "user"]
         safe, kind = guard_sentence(sentence, kit_amount=kit_shipping_amount(sample_kit_text(self.cfg)),
                                     english=self.english, theirs=" ".join(theirs),
                                     begun=bool(spoken) and not _ends_a_sentence(spoken[-1]),
-                                    smell_asked=bool(theirs) and about_smell(theirs[-1]))
+                                    smell_asked=bool(theirs) and about_smell(theirs[-1]),
+                                    allowed=self._allowed_numbers(notes, spoken))
         if kind is None:
             return sentence
         log.warning("session %s: reply guard (%s) replaced %r", self.uuid, kind, sentence[:160])
         self.guard_events.append({"turn": turn, "kind": kind, "said": sentence[:200], "spoken": safe})
         return "" if safe in spoken else safe
+
+    def _allowed_numbers(self, notes: list[str] | None, spoken: list[str]) -> AllowedNumbers | None:
+        """Audit N-3 (Settings: guard_numbers_traceable): the numbers she may say as a price, size, percentage, weight or
+        time span (reply_guard.AllowedNumbers): the customer's words on this call, and her facts for this call
+        (knowledge.facts_text), the code's notes for this turn and her own words so far (which passed this check when
+        she said them). None: the check is off."""
+        if not self.cfg.get("guard_numbers_traceable", True):
+            return None
+        if self._facts_numbers is None:
+            self._facts_numbers = allowed_numbers(ours=facts_text(self.cfg))
+        theirs = [str(m.get("content") or "") for m in self.history if m.get("role") == "user"]
+        hers = [str(m.get("content") or "") for m in self.history if m.get("role") == "assistant"]
+        return self._facts_numbers | allowed_numbers(theirs="\n".join(theirs), ours="\n".join([*hers, *(notes or []),
+                                                                                                *spoken]))
 
     def _reply_rules(self, user_text: str, upto: int, notes: list[str], language: str | None) -> _ReplyRules:
         """The rules the last check holds this reply to, all from the customer's words and what is settled."""
