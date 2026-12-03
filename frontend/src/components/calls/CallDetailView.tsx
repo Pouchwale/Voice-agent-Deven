@@ -233,7 +233,8 @@ export function CallDetailView({ uuid }: { uuid: string }) {
   const rawId = rawCallerId(call);
   const callAgainName = call.lead_name?.trim() || (call.lead ? leadName(call.lead) : number ? formatPhone(number) : "lead");
   const dnc = call.lead?.status === "dnc";
-  const avgLatency = call.metrics?.avg_latency_ms ?? null;
+  const avgLatency = call.metrics?.avg_latency_ms ?? null; // old measure (older calls)
+  const waitP50 = call.metrics?.heard_ms_p50 ?? null; // voice end -> her answer heard, median of this call
   const qualification = Array.isArray(call.qualification) ? call.qualification : [];
   const keyPoints = Array.isArray(call.key_points) ? call.key_points : [];
   const objections = Array.isArray(call.objections) ? call.objections : [];
@@ -392,7 +393,11 @@ export function CallDetailView({ uuid }: { uuid: string }) {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             <Fact icon={<Clock />} label="Duration" value={formatDuration(call.duration_sec)} />
             <Fact icon={<PhoneOff />} label="End reason" value={endReasonLabel(call.end_reason)} />
-            <Fact icon={<Zap />} label="Avg response" value={formatLatency(avgLatency)} />
+            {waitP50 !== null ? (
+              <Fact icon={<Zap />} label="Wait for answer" value={formatLatency(waitP50)} />
+            ) : (
+              <Fact icon={<Zap />} label="Avg response (old)" value={formatLatency(avgLatency)} />
+            )}
             <Fact icon={<Gauge />} label="Turns" value={call.metrics?.turns !== undefined ? formatNumber(call.metrics.turns) : formatNumber(transcript.length)} />
             <Fact
               icon={<Smile />}

@@ -131,14 +131,18 @@ export interface TranscriptTurn {
   text: string;
   offset_ms: number; // ms since call start (use for timestamps + seek in recording)
   interrupted: boolean; // agent turn cut off by customer barge-in
-  latency_ms: number | null; // agent response latency
+  latency_ms: number | null; // old measure: speech recognition's end of speech -> first audio
+  heard_ms: number | null; // the customer's voice ended -> her answer heard (newer agent turns)
   created_at: string;
 }
 
 export type Sentiment = "positive" | "neutral" | "negative";
 
 export interface CallMetrics {
-  avg_latency_ms?: number;
+  avg_latency_ms?: number; // old measure (from speech recognition's end of speech)
+  heard_ms_p50?: number; // the wait for her answer: median over the call's replies (newer calls)
+  heard_ms_p95?: number;
+  heard_turns?: number;
   turns?: number;
   user_words?: number;
   agent_words?: number;
@@ -759,8 +763,12 @@ export interface Analytics {
     warm: number;
     cold: number;
     qualified: number;
-    avg_latency_ms: number | null;
+    avg_latency_ms: number | null; // old measure, kept for older calls
     p90_latency_ms: number | null;
+    p50_heard_ms: number | null; // the wait for her answer (voice end -> heard), median over replies
+    p95_heard_ms: number | null;
+    heard_turns: number; // replies with the new measure in range (0 = only older calls)
+    heard_under_target_pct: number | null;
     inbound: number; // inbound calls in range (dialed/connected/funnel above are OUTBOUND only)
     inbound_answered: number;
     inbound_missed: number;
@@ -785,7 +793,7 @@ export interface Analytics {
   objections: { tag: string; label: string; count: number }[];
   qualification: { question: string; answered: number; partial: number; not_asked: number }[];
   campaigns: { id: number; name: string; dialed: number; connected: number; hot: number; warm: number; cold: number; avg_rating: number | null }[];
-  latency_by_day: { date: string; avg_ms: number | null }[];
+  latency_by_day: { date: string; avg_ms: number | null; p50_heard_ms: number | null }[];
 }
 
 export interface AnalyticsParams {

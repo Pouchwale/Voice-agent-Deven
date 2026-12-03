@@ -1581,6 +1581,14 @@ def silence_started(now: float, voice_end: float, speech_end: float, agent_end: 
     return min(now, max(end, agent_end))
 
 
+def nearest_rank(values: list[int], q: float) -> int | None:
+    """The q-quantile (0-1) of the values by nearest rank: the same method as the analytics report (reporting._pct)."""
+    if not values:
+        return None
+    v = sorted(values)
+    return v[min(len(v) - 1, int(round(q * (len(v) - 1))))]
+
+
 # =====================================================================
 # Transports
 # =====================================================================
@@ -1692,7 +1700,8 @@ class CallSession:
         self._last_reply_had_filler = False  # fillers on back-to-back replies sound like a tic
         self._recent_fillers: deque[str] = deque(maxlen=2)  # never the same filler twice in a row
         self._filler_texts: dict[str, str] = {}
-        self.latencies: list[int] = []
+        self.latencies: list[int] = []     # the old measure: speech recognition's end of speech -> first audio sent
+        self.heard_waits: list[int] = []   # their voice ended -> her answer heard, every reply that was heard (_heard_wait)
         # what failed on this call, if anything (provider_errors.classify): the call's end, the campaign item and the
         # dialer depend on it (call_manager.session_finished)
         self.failure: Failure | None = None
@@ -3231,12 +3240,15 @@ class CallSession:
                     self.history.append({"role": "assistant", "content": said})
                 self.agent_words += len(text.split())
                 latency = int((self._turn_first_audio - self._turn_user_end) * 1000) if self._turn_first_audio else None
+                heard = self._heard_wait(*heard_after)  # (cut-off replies too: they waited that long all the same)
                 if latency is not None and not cut:
                     self.latencies.append(latency)
                     self._log_turn_timing(turn, *heard_after)
+                if heard is not None:
+                    self.heard_waits.append(heard)
                 db_id = await repo.run_db(
                     lambda: repo.add_turn(self.call_id, "agent", text, self.offset_ms(), interrupted=cut,
-                                          latency_ms=latency)
+                                          latency_ms=latency, heard_ms=heard)
                 )
                 # an interrupted turn is fully recorded here; interrupt() must not mark it again
                 self._agent_turn_db_id = None if cut else db_id
@@ -3779,6 +3791,19 @@ class CallSession:
         log.info("reply cut off on %s: heard %r, not heard %r", self.uuid, heard[-60:], rest[:60])
         return f"{heard} …" if heard else ""
 
+    def _heard_wait(self, voice_end: float, speech_end: float, _final_at: float = 0.0) -> int | None:
+        """How long the customer waited for this reply, in ms: from their voice ending (our own audio; speech
+        recognition's end of speech when our audio missed it, as on the timing line) to the moment her answer starts
+        playing, after a filler if one played. None when they heard nothing of it.
+
+        This is what the dashboard calls the wait for an answer. The older latency_ms starts at speech recognition's
+        end-of-speech event, which comes about 0.65 s after the voice stops, and the call's average left out replies
+        that were cut off: it showed a median of 1.93 s where customers waited 2.65 s (audit 2026-12-02, L-2)."""
+        base = voice_end or speech_end
+        if not base or not self._turn_first_audio or not self._turn_heard_from:
+            return None
+        return max(0, round((self._turn_heard_from - base) * 1000))
+
     def _log_turn_timing(self, turn: int, voice_end: float, speech_end: float, final_at: float) -> None:
         """One line per answered turn in the local log: where the silence before the reply went, in ms after the
         customer's voice ended (or after speech recognition's end of speech when our audio missed the voice)."""
@@ -4125,6 +4150,9 @@ class CallSession:
         }
         if self.latencies:
             metrics["avg_latency_ms"] = int(sum(self.latencies) / len(self.latencies))
+        if self.heard_waits:  # what the customer waited (see _heard_wait): the call page and the reports show this
+            metrics.update({"heard_ms_p50": nearest_rank(self.heard_waits, 0.5),
+                            "heard_ms_p95": nearest_rank(self.heard_waits, 0.95), "heard_turns": len(self.heard_waits)})
         metrics.update({
             "settings_rev": self.settings_rev, "barge_ins": self.barge_ins, "replies_held": self.replies_held,
             "quick_replies": self.quick_replies, "background_ignored": self.background_ignored,

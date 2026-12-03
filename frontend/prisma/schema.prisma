@@ -141,6 +141,7 @@ model TranscriptTurn {
   offsetMs    Int      @default(0) @map("offset_ms")
   interrupted Boolean  @default(false)
   latencyMs   Int?     @map("latency_ms")
+  heardMs     Int?     @map("heard_ms") // the customer's voice ended -> her answer heard (newer calls)
   createdAt   DateTime @default(now()) @map("created_at")
   call        Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
 

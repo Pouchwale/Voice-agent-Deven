@@ -76,7 +76,8 @@ interface TranscriptTurn {
   id: number; role: "agent" | "user" | "system"; text: string;
   offset_ms: number;            // ms since call start (use for timestamps + seek in recording)
   interrupted: boolean;         // agent turn cut off by customer barge-in
-  latency_ms: number | null;    // agent response latency
+  latency_ms: number | null;    // old measure: speech recognition's end of speech -> first audio
+  heard_ms: number | null;      // the customer's voice ended -> her answer heard (newer agent turns; cut-off ones too)
   created_at: string;
 }
 
@@ -85,7 +86,9 @@ interface CallDetail extends CallListItem {
   qualification: QualificationItem[] | null;
   key_points: string[] | null; objections: string[] | null;
   metrics: {
-    avg_latency_ms?: number; turns?: number; user_words?: number; agent_words?: number; agent_audio_ms?: number;
+    avg_latency_ms?: number;  // old measure (older calls)
+    heard_ms_p50?: number; heard_ms_p95?: number; heard_turns?: number;  // the wait for her answer, over the call's replies
+    turns?: number; user_words?: number; agent_words?: number; agent_audio_ms?: number;
     objection_tags?: string[];
     call_reason?: CallReason | null;         // inbound calls
     promised_to_customer?: string | null;    // what WE promised them (e.g. "Expert calls tomorrow 11 am with a quote")
@@ -693,7 +696,9 @@ interface Analytics {
     conversations: number;                                        // customer actually spoke (status completed, user_words > 0)
     talk_minutes: number; avg_duration_sec: number | null; avg_rating: number | null;
     hot: number; warm: number; cold: number; qualified: number;
-    avg_latency_ms: number | null; p90_latency_ms: number | null; // customer stops talking -> agent voice starts
+    avg_latency_ms: number | null; p90_latency_ms: number | null; // old measure: speech recognition's end of speech -> first audio
+    p50_heard_ms: number | null; p95_heard_ms: number | null;     // the wait for her answer: voice end -> answer heard (newer calls)
+    heard_turns: number; heard_under_target_pct: number | null;   // replies with that measure; % heard within 1.5 s
     inbound: number; inbound_answered: number; inbound_missed: number;   // inbound = answered + missed (ended calls only)
   };
   // OUTBOUND, nested (never widens): dialed ⊇ picked up ⊇ had a conversation ⊇ warm or hot ⊇ hot
@@ -709,7 +714,7 @@ interface Analytics {
   objections: { tag: string; label: string; count: number }[];             // sorted desc; tags: price, moq, existing_supplier, timeline, not_interested, call_later, need_details, other
   qualification: { question: string; answered: number; partial: number; not_asked: number }[];
   campaigns: { id: number; name: string; dialed: number; connected: number; hot: number; warm: number; cold: number; avg_rating: number | null }[];
-  latency_by_day: { date: string; avg_ms: number | null }[];
+  latency_by_day: { date: string; avg_ms: number | null; p50_heard_ms: number | null }[];  // old average + new median per day
 }
 ```
 End-reason labels: agent_ended "Agent ended", user_hangup "Customer hung up", connection_lost "Connection lost (our

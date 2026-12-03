@@ -153,7 +153,8 @@ def turn_out(t: TranscriptTurn) -> dict[str, Any]:
         "text": t.text,
         "offset_ms": t.offset_ms,
         "interrupted": t.interrupted,
-        "latency_ms": t.latency_ms,
+        "latency_ms": t.latency_ms,  # old measure: speech recognition's end of speech -> first audio
+        "heard_ms": t.heard_ms,      # their voice ended -> her answer heard (newer agent turns)
         "created_at": iso(t.created_at),
     }
 

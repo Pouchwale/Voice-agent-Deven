@@ -153,7 +153,10 @@ class TranscriptTurn(Base):
     text: Mapped[str] = mapped_column(Text)
     offset_ms: Mapped[int] = mapped_column(Integer, default=0)  # ms since call start
     interrupted: Mapped[bool] = mapped_column(Boolean, default=False)
-    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)  # agent: user-end -> first audio
+    # agent: speech recognition's end of speech -> first audio sent (the old measure, kept for older calls)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # agent: the customer's voice ended -> her answer starts playing (what they wait; cut-off replies included)
+    heard_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     call: Mapped[Call] = relationship(back_populates="turns")

@@ -248,7 +248,12 @@ def build_report(calls: list[Call], analytics: dict, rng: Range, *, campaign_nam
              new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(2)
 
-    lat = f"{t['avg_latency_ms'] / 1000:.1f} s" if t["avg_latency_ms"] else "–"
+    if t.get("p50_heard_ms") is not None:  # the customer's voice ended -> her answer heard (newer calls)
+        wait = ("Wait for answer", f"{t['p50_heard_ms'] / 1000:.1f} s",
+                f"median · p95 {t['p95_heard_ms'] / 1000:.1f} s" if t.get("p95_heard_ms") is not None else "median")
+    else:  # only older calls in the range: the old measure, from speech recognition's end of speech
+        wait = ("Avg response", f"{t['avg_latency_ms'] / 1000:.1f} s" if t["avg_latency_ms"] else "–",
+                f"p90 {t['p90_latency_ms'] / 1000:.1f} s (old measure)" if t["p90_latency_ms"] else "old measure")
     pdf.section("Overview", "Dialed / picked up = calls we made; inbound = customers who called us")
     pdf.kpis([
         ("Dialed", f"{t['dialed']:,}", "outbound calls"),
@@ -256,7 +261,7 @@ def build_report(calls: list[Call], analytics: dict, rng: Range, *, campaign_nam
         ("Inbound calls", f"{t['inbound']:,}", f"{t['inbound_missed']:,} missed"),
         ("Conversations", f"{t['conversations']:,}", f"{t['talk_minutes']:,} talk minutes"),
         ("Avg rating", f"{t['avg_rating']}/10" if t["avg_rating"] is not None else "–", f"{t['qualified']} qualified"),
-        ("Avg response", lat, f"p90 {t['p90_latency_ms'] / 1000:.1f} s" if t["p90_latency_ms"] else ""),
+        wait,
         ("Hot", f"{t['hot']:,}", "strong interest"),
         ("Warm", f"{t['warm']:,}", "normal interest"),
         ("Cold", f"{t['cold']:,}", "cut / not interested"),

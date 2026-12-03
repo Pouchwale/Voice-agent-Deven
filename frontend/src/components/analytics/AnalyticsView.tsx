@@ -71,8 +71,14 @@ function Sections({ data }: { data: Analytics }) {
   const endReasons = [...data.end_reasons].sort((a, b) => b.count - a.count).map((r) => ({ label: endReasonLabel(r.reason), value: r.count }));
   const objections = [...data.objections].sort((a, b) => b.count - a.count).map((o) => ({ label: o.label, value: o.count }));
   const latency = data.latency_by_day.map((d) => seconds(d.avg_ms));
+  const waits = data.latency_by_day.map((d) => seconds(d.p50_heard_ms));
   const avgS = seconds(t.avg_latency_ms);
   const p90S = seconds(t.p90_latency_ms);
+  // The wait for her answer (the customer's voice ends -> her answer is heard) exists for calls recorded since it was added. The old
+  // measure started at speech recognition's end of speech, about 0.65 s later, and is shown only for older ranges.
+  const hasWait = t.heard_turns > 0;
+  const waitS = seconds(t.p50_heard_ms);
+  const waitP95S = seconds(t.p95_heard_ms);
   // Every ratio below divides counts of the SAME scope (outbound by outbound, all phone calls by all phone
   // calls), so none can pass 100%. Cold also counts pick-up-and-cut calls, hence "of scored calls".
   const scored = t.hot + t.warm + t.cold;
@@ -112,14 +118,25 @@ function Sections({ data }: { data: Analytics }) {
           icon={<Star />}
           caption={rated ? `Over ${formatNumber(rated)} rated ${rated === 1 ? "call" : "calls"}` : "No rated calls"}
         />
-        <KpiTile
-          label="Avg response time"
-          value={avgS}
-          format={(n) => n.toFixed(1)}
-          suffix="s"
-          icon={<Zap />}
-          caption={p90S !== null ? `p90 ${fmtSec(p90S)} · target ${fmtSec(TARGET_LATENCY_S)}` : `Target ${fmtSec(TARGET_LATENCY_S)}`}
-        />
+        {hasWait ? (
+          <KpiTile
+            label="Wait for answer"
+            value={waitS}
+            format={(n) => n.toFixed(1)}
+            suffix="s"
+            icon={<Zap />}
+            caption={`Median · p95 ${waitP95S !== null ? fmtSec(waitP95S) : "—"} · target ${fmtSec(TARGET_LATENCY_S)}`}
+          />
+        ) : (
+          <KpiTile
+            label="Avg response (old measure)"
+            value={avgS}
+            format={(n) => n.toFixed(1)}
+            suffix="s"
+            icon={<Zap />}
+            caption={p90S !== null ? `p90 ${fmtSec(p90S)} · from speech recognition's end` : `Target ${fmtSec(TARGET_LATENCY_S)}`}
+          />
+        )}
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-12">
@@ -375,18 +392,33 @@ function Sections({ data }: { data: Analytics }) {
           )}
         </section>
 
-        {/* 10. Response time trend */}
+        {/* 10. Wait for answer trend (and the old measure for earlier days) */}
         <ChartCard
           className="lg:col-span-12"
-          title="Response time"
-          subtitle="Average time from the customer finishing to the agent starting to speak, per day"
-          legend={[{ label: "Avg response time", color: THEME.brand, kind: "line" }]}
-          table={<ChartTable head={["Day", "Avg response"]} rows={data.latency_by_day.map((d) => [formatDayLabel(d.date), d.avg_ms === null ? "—" : fmtSec(d.avg_ms / 1000)])} />}
+          title="Wait for answer"
+          subtitle="Median time from the customer's voice ending to hearing the agent's answer, per day. Earlier days only have the old measure, which started at speech recognition's end of speech (about 0.65 s later)."
+          legend={[
+            { label: "Wait for answer (median)", color: THEME.brand, kind: "line" },
+            { label: "Old measure (average)", color: THEME.muted, kind: "line" },
+          ]}
+          table={
+            <ChartTable
+              head={["Day", "Wait (median)", "Old measure (avg)"]}
+              rows={data.latency_by_day.map((d) => [
+                formatDayLabel(d.date),
+                d.p50_heard_ms === null ? "—" : fmtSec(d.p50_heard_ms / 1000),
+                d.avg_ms === null ? "—" : fmtSec(d.avg_ms / 1000),
+              ])}
+            />
+          }
         >
           <LineChart
-            ariaLabel="Average response time per day"
+            ariaLabel="Median wait for the agent's answer per day, with the old response measure"
             labels={data.latency_by_day.map((d) => formatDayLabel(d.date))}
-            series={[{ key: "latency", label: "Avg response", color: THEME.brand, values: latency }]}
+            series={[
+              { key: "wait", label: "Wait for answer", color: THEME.brand, values: waits },
+              { key: "latency", label: "Old measure", color: THEME.muted, values: latency },
+            ]}
             formatValue={fmtSec}
             target={{ value: TARGET_LATENCY_S, label: `Target ${fmtSec(TARGET_LATENCY_S)}` }}
           />

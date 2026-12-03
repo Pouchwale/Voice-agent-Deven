@@ -171,17 +171,19 @@ The backend emails the team and/or posts to a team chat when OpenAI or Sarvam ru
 All lines and timings are editable in **Settings**. The agent talks like a warm Indian tele-caller: always feminine Hindi forms (बोल रही हूँ, समझ गई), everyday Hinglish instead of formal Hindi, a short natural reaction before answering ("अच्छा", "जी", "समझ गई"), key details repeated back, and never "ओह / OK / got it". It mirrors the customer's language, stays on your business topic, never invents prices or MOQs (offers an expert call-back), uses no personal name unless you set one, and says honestly it is an AI assistant if asked.
 
 ### Reply speed (target under 1.5 s)
-Measured with your real Sarvam key; the LLM figure is the expected range until your OpenAI key is added.
+Measured on 354 answered replies, 24 Nov – 1 Dec 2026, from the `timing on …` log lines: time after the customer's voice ends, median (P95 in brackets). An earlier table here (~0.9–1.2 s) came from benchmarks of older models and did not hold on real calls.
 
-| Step | Time |
+| Step | Median (P95) |
 |---|---|
-| Customer stops → final transcript (Saaras v3, 350 ms pause) | ~0.40 s |
-| Hand-off to the brain | 0.04 s |
-| GPT-4o-mini first words (prompt cache + pre-warmed connection, first clause sent early) | ~0.3–0.6 s |
-| First voice audio (Bulbul v3 on a pre-opened socket) | **0.17 s** measured |
-| **Total** | **~0.9–1.2 s** + ~0.2 s phone network |
+| Speech recognition reports the end of speech (Saaras v4, 350 ms of quiet) | 0.65 s (1.00 s) |
+| Final transcript | 0.85 s (1.18 s) |
+| Reply starts | 0.91 s (1.62 s) |
+| AI first word (checks before the reply + gpt-4.1-mini) | 2.08 s (3.30 s) |
+| First audio from the voice (Bulbul v4 on a ready socket) = **her answer heard** | **2.65 s (3.86 s)** |
 
-Every call shows its real average response time on the call summary, and **Analytics** charts it per day against the 1.5 s target.
+The phone network in both directions comes on top (not measured). While the answer is written a filler ("हम्म", "जी") plays, at a median 1.40 s.
+
+Every call page shows the **wait for answer**: the median, over the call's replies, of the time from the customer's voice ending to her answer being heard (replies they cut off included). **Analytics** charts the daily median against the 1.5 s target. Calls recorded before this measure existed only have the old one, which started at speech recognition's end of speech (about 0.65 s later; median 1.93 s for the same period); it stays visible as "old measure". For the full picture, including up-time and sentences thrown away as noise, run `backend\.venv\Scripts\python.exe backend\tools\baseline_report.py --since 2026-11-24` (read-only; it writes `report.md` and `report.json`).
 
 ### Lead scoring after each call (3–5 s)
 The rules are the **Knowledge base → Lead scoring** section (editable by the team; the review agent never changes them).

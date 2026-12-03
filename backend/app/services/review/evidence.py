@@ -24,7 +24,11 @@ from typing import Any
 from .listening import measure
 
 FRAME_S = 0.02            # 20 ms analysis frames
-SLOW_REPLY_S = 2.5        # the customer waited longer than this for the agent's answer
+SLOW_REPLY_S = 2.5        # the customer waited longer than this for the agent's answer (silence; the old turn measure)
+# The newer turn measure (heard_ms) starts at the customer's voice end, about 0.65 s earlier than the old one, and
+# ends when her answer itself plays (after any filler). 3.5 s flags about the slowest 10% of replies, as 2.5 s did on
+# the old measure (24 Nov - 1 Dec: heard P90 3.5 s, old latency P90 2.8 s).
+SLOW_HEARD_S = 3.5
 MONOLOGUE_S = 15.0        # the agent talked this long without the customer getting a word in
 OVERLAP_S = 0.5           # both talking at once for at least this long
 DEAD_AIR_S = 4.0          # nobody talking (mid-call)
@@ -178,7 +182,8 @@ def _question_part(text: str) -> str:
 
 def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording: Path | None) -> dict[str, Any]:
     """The evidence pack of one call. `call`: uuid, direction, duration_sec, end_reason, interest, rating,
-    sentiment, qualified, summary, objections, metrics. `turns`: role, text, offset_ms, interrupted, latency_ms."""
+    sentiment, qualified, summary, objections, metrics. `turns`: role, text, offset_ms, interrupted, latency_ms and
+    heard_ms (newer agent turns; when present it is the wait used)."""
     turns = [t for t in turns if str(t.get("text") or "").strip() and t.get("role") in ("agent", "user")]
     turns = turns[:MAX_TURNS]
     items: list[dict[str, Any]] = []
@@ -189,8 +194,10 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
                 "text": text[:MAX_TURN_CHARS], "words": len(_WORD.findall(text))}
         if t["role"] == "agent":
             item["questions"] = _questions(text)
-            if t.get("latency_ms"):
-                item["reply_ms"] = int(t["latency_ms"])
+            if t.get("heard_ms"):  # their voice ended -> her answer heard
+                item["reply_ms"], item["reply_from"] = int(t["heard_ms"]), "their voice end"
+            elif t.get("latency_ms"):  # older calls: from speech recognition's end of speech
+                item["reply_ms"], item["reply_from"] = int(t["latency_ms"]), "speech recognition end"
             if t.get("interrupted"):
                 item["cut_off_by_customer"] = True
         items.append(item)
@@ -219,7 +226,11 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
             fact("long_reply", f"Agent reply of {a['words']} words.", a["id"])
         if a.get("questions", 0) >= 2:
             fact("many_questions", f"{a['questions']} questions in one agent reply.", a["id"])
-        if a.get("reply_ms", 0) > SLOW_REPLY_S * 1000:
+        if a.get("reply_from") == "their voice end":
+            if a["reply_ms"] > SLOW_HEARD_S * 1000:
+                fact("slow_reply", f"The customer waited {a['reply_ms'] / 1000:.1f} s from finishing to hearing the "
+                                   "agent's answer (system measure).", a["id"])
+        elif a.get("reply_ms", 0) > SLOW_REPLY_S * 1000:
             fact("slow_reply", f"The agent took {a['reply_ms'] / 1000:.1f} s to start answering (system measure).",
                  a["id"])
         if a.get("cut_off_by_customer"):

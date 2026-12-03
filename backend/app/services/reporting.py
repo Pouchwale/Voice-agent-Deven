@@ -258,6 +258,9 @@ def ist(dt: datetime | None) -> datetime | None:
     return dt.astimezone(IST) if dt else None
 
 
+TARGET_WAIT_MS = 1500  # the reply target: the customer hears her answer within 1.5 s of finishing
+
+
 def _pct(values: list[int], q: float) -> int | None:
     if not values:
         return None
@@ -282,18 +285,25 @@ def compute_analytics(db: Session, calls: list[Call], rng: Range) -> dict:
     interest = Counter(c.interest for c in calls)
     inbound_answered = sum(1 for c in inbound if call_outcome(c.status) == "answered")
 
-    # per-turn response latency (customer stops -> agent voice starts)
+    # per-turn waits. heard_ms: the customer's voice ended -> her answer heard (newer calls; what they really wait).
+    # latency_ms: the old measure from speech recognition's end of speech (about 0.65 s later), kept for older calls.
     ids = [c.id for c in calls]
-    lat_rows: list[tuple[int, int]] = []
+    lat_rows: list[tuple[int, int | None, int | None]] = []
     for i in range(0, len(ids), 500):
-        lat_rows += db.execute(select(TranscriptTurn.call_id, TranscriptTurn.latency_ms)
+        lat_rows += db.execute(select(TranscriptTurn.call_id, TranscriptTurn.latency_ms, TranscriptTurn.heard_ms)
                                .where(TranscriptTurn.call_id.in_(ids[i:i + 500]),
-                                      TranscriptTurn.latency_ms.is_not(None))).all()
-    lat_all = [ms for _, ms in lat_rows]
+                                      or_(TranscriptTurn.latency_ms.is_not(None),
+                                          TranscriptTurn.heard_ms.is_not(None)))).all()
+    lat_all = [ms for _, ms, _ in lat_rows if ms is not None]
+    heard_all = [ms for _, _, ms in lat_rows if ms is not None]
     call_day = {c.id: ist(c.created_at).strftime("%Y-%m-%d") for c in calls}
     lat_by_day: dict[str, list[int]] = defaultdict(list)
-    for cid, ms in lat_rows:
-        lat_by_day[call_day[cid]].append(ms)
+    heard_by_day: dict[str, list[int]] = defaultdict(list)
+    for cid, ms, heard in lat_rows:
+        if ms is not None:
+            lat_by_day[call_day[cid]].append(ms)
+        if heard is not None:
+            heard_by_day[call_day[cid]].append(heard)
 
     days = [(rng.start + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(rng.days)]
     by_day = {d: {"date": d, "dialed": 0, "connected": 0, "hot": 0, "warm": 0, "cold": 0, "_r": [], "inbound": 0}
@@ -375,6 +385,11 @@ def compute_analytics(db: Session, calls: list[Call], rng: Range) -> dict:
             "qualified": sum(1 for c in calls if c.qualified),
             "avg_latency_ms": int(sum(lat_all) / len(lat_all)) if lat_all else None,
             "p90_latency_ms": _pct(lat_all, 0.9),
+            "p50_heard_ms": _pct(heard_all, 0.5),
+            "p95_heard_ms": _pct(heard_all, 0.95),
+            "heard_turns": len(heard_all),
+            "heard_under_target_pct": (round(sum(1 for ms in heard_all if ms < TARGET_WAIT_MS) / len(heard_all) * 100, 1)
+                                       if heard_all else None),
             "inbound": len(inbound), "inbound_answered": inbound_answered,
             "inbound_missed": len(inbound) - inbound_answered,
         },
@@ -397,6 +412,7 @@ def compute_analytics(db: Session, calls: list[Call], rng: Range) -> dict:
         "objections": objections,
         "qualification": qualification,
         "campaigns": campaigns,
-        "latency_by_day": [{"date": d, "avg_ms": int(sum(v) / len(v)) if (v := lat_by_day.get(d)) else None}
+        "latency_by_day": [{"date": d, "avg_ms": int(sum(v) / len(v)) if (v := lat_by_day.get(d)) else None,
+                            "p50_heard_ms": _pct(heard_by_day.get(d) or [], 0.5)}
                            for d in days],
     }
