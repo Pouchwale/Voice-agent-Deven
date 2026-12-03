@@ -35,6 +35,20 @@ function Read-Manifest([string]$Folder) {
     try { return [System.IO.File]::ReadAllText($file) | ConvertFrom-Json } catch { return $null }
 }
 
+function Get-ChangedPackageLists([string]$Release, [string]$Installed) {
+    # the package lists whose text in the release differs from the installed ones (the deploy notes them). Line endings
+    # do not count: the live folder and a worktree can hold the same file with LF and with CRLF (3 Dec dry run).
+    foreach ($list in @("backend\requirements.txt", "frontend\package-lock.json")) {
+        $mine = Join-Path $Release $list
+        $theirs = Join-Path $Installed $list
+        if ((Test-Path -LiteralPath $mine) -and (Test-Path -LiteralPath $theirs)) {
+            $a = [System.IO.File]::ReadAllText($mine).Replace("`r`n", "`n")
+            $b = [System.IO.File]::ReadAllText($theirs).Replace("`r`n", "`n")
+            if ($a -cne $b) { $list }
+        }
+    }
+}
+
 function Write-History([string]$ReleasesRoot, [string]$Text) {
     $line = "{0} {1} (by {2}\{3})" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $Text, $env:USERDOMAIN, $env:USERNAME
     [System.IO.File]::AppendAllText((Join-Path $ReleasesRoot "history.log"), $line + "`r`n", $Utf8NoBom)

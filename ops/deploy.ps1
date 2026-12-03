@@ -147,13 +147,9 @@ if ($Release) {
         [System.IO.File]::WriteAllText((Join-Path $building "RELEASE.json"), ($manifest | ConvertTo-Json), $Utf8NoBom)
         Rename-Item -LiteralPath $building -NewName (Split-Path -Leaf $folder)
     }
-    foreach ($req in @("backend\requirements.txt", "frontend\package-lock.json")) {
-        $mine = Join-Path $folder $req
-        $theirs = Join-Path $DataHome $req
-        if ((Test-Path -LiteralPath $mine) -and (Test-Path -LiteralPath $theirs) -and
-            ((Get-FileHash -LiteralPath $mine).Hash -ne (Get-FileHash -LiteralPath $theirs).Hash)) {
-            Write-Host "  NOTE: $req differs from $theirs (the installed packages): install them first if the check below fails"
-        }
+    foreach ($list in @(Get-ChangedPackageLists $folder $DataHome)) {
+        $theirs = Join-Path $DataHome $list
+        Write-Host "  NOTE: $list differs from $theirs (the installed packages): install them first if the check below fails"
     }
 }
 

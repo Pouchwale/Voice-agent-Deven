@@ -376,3 +376,37 @@ def test_the_admin_controls_answer_only_on_this_computer(client, monkeypatch):
         assert r.status_code == 403 and r.json()["detail"] == "Only from the computer Heer runs on", (method, path)
     assert client.get("/api/leads?limit=1", headers={**tunnel, "Authorization": "Bearer pw-for-test"}).status_code == 200
     assert manager.draining is None and client.exits == []
+
+
+# ---------------------------------------------------------------- the deploy script
+OPS = BACKEND.parent / "ops"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the deploy scripts run in Windows PowerShell")
+def test_the_deploy_notes_a_changed_package_list_but_not_other_line_endings(tmp_path):
+    """3 Dec, the first dry run against the live folder: it said requirements.txt and package-lock.json differ from the
+    installed ones although the text was the same (the live folder holds them with LF, the worktree with CRLF)."""
+    release_dir, installed = tmp_path / "release", tmp_path / "live folder"  # a space, like "D:/GP3 Voice Agent"
+    lists = {"backend/requirements.txt": "fastapi==0.115.0\nuvicorn==0.30.6\n",
+             "frontend/package-lock.json": '{\n  "name": "heer",\n  "lockfileVersion": 3\n}\n'}
+    for rel, text in lists.items():
+        for root, eol in ((release_dir, b"\r\n"), (installed, b"\n")):
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_bytes(text.encode().replace(b"\n", eol))
+
+    def changed() -> list[str]:
+        script = (f". '{OPS / 'heer-release-common.ps1'}'; "
+                  f"Get-ChangedPackageLists '{release_dir}' '{installed}' | ForEach-Object {{ 'CHANGED ' + $_ }}")
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stdout + r.stderr
+        return [line[len("CHANGED "):] for line in r.stdout.splitlines() if line.startswith("CHANGED ")]
+
+    assert changed() == []  # the same text with other line endings: no note
+    (installed / "backend/requirements.txt").write_bytes(b"fastapi==0.115.0\nuvicorn==0.31.0\n")
+    assert changed() == ["backend\\requirements.txt"]  # a real change is still noted
+    (installed / "backend/requirements.txt").unlink()
+    (installed / "frontend/package-lock.json").write_bytes(b'{\n  "name": "heer",\n  "lockfileVersion": 2\n}\n')
+    assert changed() == ["frontend\\package-lock.json"]  # a list missing on one side is not compared (as before)
+    deploy = (OPS / "deploy.ps1").read_text(encoding="ascii")  # (the file must stay ASCII for PowerShell 5.1)
+    assert "Get-ChangedPackageLists $folder $DataHome" in deploy and "Get-FileHash" not in deploy
