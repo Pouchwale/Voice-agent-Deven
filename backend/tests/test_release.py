@@ -410,3 +410,53 @@ def test_the_deploy_notes_a_changed_package_list_but_not_other_line_endings(tmp_
     assert changed() == ["frontend\\package-lock.json"]  # a list missing on one side is not compared (as before)
     deploy = (OPS / "deploy.ps1").read_text(encoding="ascii")  # (the file must stay ASCII for PowerShell 5.1)
     assert "Get-ChangedPackageLists $folder $DataHome" in deploy and "Get-FileHash" not in deploy
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the deploy scripts run in Windows PowerShell")
+def test_the_deploy_refuses_a_source_that_lacks_the_live_code(tmp_path):
+    """Roadmap A1, 3 Dec: a release built from an older folder (the main folder still at 6808351) would silently drop
+    all the P0 work that runs. deploy.ps1 refuses a source whose git history lacks the live release's commit, and a
+    source still at the commit of a live release that also held uncommitted changes."""
+    repo = tmp_path / "source folder"  # a space, like "D:/GP3 Voice Agent"
+    repo.mkdir()
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+    git("init", "-q")
+    git("config", "user.email", "test@example.com")
+    git("config", "user.name", "test")
+
+    def commit(text: str) -> str:
+        (repo / "code.txt").write_text(text, encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", text)
+        return git("rev-parse", "HEAD")
+
+    old, live, newer = commit("old"), commit("live"), commit("newer")
+    git("checkout", "-q", "--detach", old)
+    other = commit("a branch that never had the live commit")
+
+    def problem(head: str, manifest: dict | None) -> str:
+        git("checkout", "-q", "--detach", head)
+        load = "$m = $null"
+        if manifest is not None:
+            (tmp_path / "live.json").write_text(json.dumps(manifest), encoding="utf-8")
+            load = f"$m = [IO.File]::ReadAllText('{tmp_path / 'live.json'}') | ConvertFrom-Json"
+        script = (f". '{OPS / 'heer-release-common.ps1'}'; {load}; "
+                  f"$p = Get-SourceProblem '{repo}' $m; if ($p) {{ 'PROBLEM ' + $p }} else {{ 'OK' }}")
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stdout + r.stderr
+        return r.stdout.strip().splitlines()[-1]
+
+    clean, dirty = {"sha": live, "dirty": False}, {"sha": live, "dirty": True}
+    assert problem(live, clean) == "OK" and problem(newer, clean) == "OK"  # the live code, or work on top of it
+    assert "does not contain the live release's commit" in problem(old, clean)  # an older folder
+    assert "does not contain the live release's commit" in problem(other, clean)  # a branch that never had it
+    assert "never committed" in problem(live, dirty)  # still at the commit a dirty live release was built from
+    assert problem(newer, dirty) == "OK"
+    assert "is not in the git history" in problem(newer, {"sha": "0123456789" * 4, "dirty": False})
+    assert problem(newer, None) == "OK"  # the first deploy: nothing runs yet
+    deploy = (OPS / "deploy.ps1").read_text(encoding="ascii")
+    assert deploy.index("Get-SourceProblem $Source $liveManifest") < deploy.index("ls-files -z")  # before any file is read

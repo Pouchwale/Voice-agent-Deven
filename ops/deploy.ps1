@@ -12,6 +12,7 @@ Steps:
      when the folder has uncommitted changes. RELEASE.json names the data folder, the keys file, the Python and the
      node_modules the release uses (all from -DataHome: they never move). backend\.venv and frontend\node_modules are
      junctions to the shared ones. An existing release with the same id is reused.
+     A source whose git history lacks the live release's commit is refused: it would drop code that runs now.
   2. Check: the backend code is imported once with an empty data folder and no keys (a broken file stops the deploy
      here); the dashboard is built (npm run build) unless -SkipDashboard.
   3. -DryRun stops here: nothing live has changed.
@@ -97,6 +98,14 @@ if ($Release) {
     try {
         $sha = "$(& git -C $Source rev-parse HEAD)".Trim()
         if ($LASTEXITCODE -ne 0 -or $sha.Length -ne 40) { throw "$Source is not a git folder (git rev-parse failed)." }
+        $older = Get-SourceProblem $Source $liveManifest
+        if ($older) {
+            throw ("Not building a release: $older. Commit the work on top of the live code (or undo a change with " +
+                   "git revert) and deploy that. Nothing was changed.")
+        }
+        if ($liveManifest -and $liveManifest.dirty) {
+            Write-Host "  NOTE: the live release holds uncommitted changes, so this check is partial until a release built from a commit is live"
+        }
         $listing = (& git -C $Source -c core.quotepath=off ls-files -z --cached --others --exclude-standard) -join ""
         $status = (& git -C $Source status --porcelain --untracked-files=all) -join "`n"
     } finally {

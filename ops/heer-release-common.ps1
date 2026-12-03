@@ -49,6 +49,31 @@ function Get-ChangedPackageLists([string]$Release, [string]$Installed) {
     }
 }
 
+function Get-SourceProblem([string]$Source, $LiveManifest) {
+    # Why a release built from $Source would drop code that runs now, or $null when it may be built (roadmap A1, 3 Dec):
+    # a release from an older folder, such as the main folder still at 6808351, would silently remove all the P0 work.
+    # The live release's commit must be in the source's history; and when that release also held uncommitted changes, a
+    # source still at that same commit cannot hold them. A later commit passes (git cannot tell whether it holds them),
+    # so this check is complete only once a release built from a commit is live.
+    # git runs through cmd.exe with its messages dropped: Windows PowerShell 5.1 can turn them into errors.
+    if (-not $LiveManifest -or "$($LiveManifest.sha)".Length -ne 40) { return $null }  # the first deploy
+    $live = "$($LiveManifest.sha)"
+    $out = & cmd.exe /c "git -C `"$Source`" rev-parse HEAD 2>nul"  # (not inside "$(...)": that eats the inner quotes)
+    $head = "$out".Trim()
+    if ($head.Length -ne 40) { return "$Source is not a git folder" }
+    & cmd.exe /c "git -C `"$Source`" merge-base --is-ancestor $live HEAD >nul 2>nul"
+    $code = $LASTEXITCODE
+    if ($code -eq 1) {
+        return "$Source (at $($head.Substring(0, 12))) does not contain the live release's commit $($live.Substring(0, 12))"
+    }
+    if ($code -ne 0) { return "the live release's commit $($live.Substring(0, 12)) is not in the git history of $Source" }
+    if ($LiveManifest.dirty -and $head -eq $live) {
+        return ("the live release is $($live.Substring(0, 12)) plus changes that were never committed, and $Source is " +
+                "still at that commit, so a release from it would drop them")
+    }
+    return $null
+}
+
 function Write-History([string]$ReleasesRoot, [string]$Text) {
     $line = "{0} {1} (by {2}\{3})" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $Text, $env:USERDOMAIN, $env:USERNAME
     [System.IO.File]::AppendAllText((Join-Path $ReleasesRoot "history.log"), $line + "`r`n", $Utf8NoBom)
