@@ -23,7 +23,7 @@ from app.db import SessionLocal
 from app.defaults import DEFAULT_AGENT_SETTINGS
 from app.main import app
 from app.models import ActivityLog, Alert, Call, Campaign, CampaignLead, Lead, TranscriptTurn
-from app.services import alerts, call_manager as cm_mod, inbound_audio, preflight, session as session_mod
+from app.services import alerts, call_manager as cm_mod, inbound_audio, plivo, preflight, session as session_mod
 from app.services.call_manager import CallError, manager
 from app.services.dialer import PROVIDER_ERROR_PAUSE, Dialer
 from app.services.session import ERROR_LINE, CallSession
@@ -413,6 +413,44 @@ def test_a_pre_dial_refusal_that_pauses_a_campaign_alerts(monkeypatch, since):
     with SessionLocal() as db:
         item = db.scalar(select(CampaignLead).where(CampaignLead.campaign_id == cid))
         assert (item.status, item.attempts) == ("pending", 0)  # unchanged: the attempt was not used
+
+
+def test_a_rejected_phone_key_pauses_every_campaign_at_the_first_dial(monkeypatch, since):
+    """Regression for R24 (roadmap 2026-12-03, found by drill D2): Plivo refusing our key (401) used each lead's attempt
+    in turn while the campaign kept running, and nobody was told. The real dial path runs here, with Plivo faked."""
+    hook = Webhook(monkeypatch)
+    dials: list[str] = []
+
+    def plivo_answer(request: httpx.Request) -> httpx.Response:
+        dials.append(request.url.path)
+        return httpx.Response(401, json={"api_id": "t3", "error": "authentication failed"})
+
+    monkeypatch.setattr(settings, "telephony_provider", "plivo")
+    transport = httpx.MockTransport(plivo_answer)
+    monkeypatch.setattr(plivo, "_client", lambda timeout: httpx.AsyncClient(transport=transport, timeout=timeout))
+    with _only_my_campaigns():
+        cid, _ = _campaign("Jamnagar papad makers", 3, dialing=False)  # concurrency 2: two of its leads per round
+        other, _ = _campaign("Morbi tiles", 1, dialing=False)
+        d = Dialer()
+        monkeypatch.setattr(manager, "done_hooks", [d.on_call_done])
+
+        async def run():
+            await d._tick()
+            await _delivered(since, "campaign_paused")
+
+        asyncio.run(run())
+        statuses = (_status(cid), _status(other))
+    assert len(dials) == 1  # the first refusal ended the round: nobody else was dialed into it
+    assert statuses == ("paused", "paused")  # one account behind every campaign: all of them stop
+    with SessionLocal() as db:
+        items = db.scalars(select(CampaignLead).where(CampaignLead.campaign_id.in_((cid, other)))).all()
+        assert sorted((it.status, it.attempts) for it in items) == [("pending", 0)] * 4  # no lead's attempt was used
+    rows = _rows(since)
+    assert [r.kind for r in rows] == ["campaign_paused"] and len(hook.posts) == 1
+    assert rows[0].text.startswith('Campaigns "Jamnagar papad makers", "Morbi tiles" were paused: Plivo rejected our '
+                                   "API key. Check its key in backend/.env")
+    assert rows[0].text.endswith("Their remaining leads wait until someone resumes them on the Campaigns page.")
+    _no_customer_details([r.text for r in rows])
 
 
 def test_a_start_after_a_stop_without_shutdown_alerts_once(monkeypatch, since):

@@ -36,6 +36,7 @@ from .events import bus, spawn
 from .memory import caller_memory
 from .phone import caller_e164
 from .prompts import fill_template
+from .provider_errors import classify
 from .repo import run_db
 from .sarvam import speakable, tts_rest
 from .session import CallSession
@@ -43,7 +44,7 @@ from .session import CallSession
 log = logging.getLogger("calls")
 settings = get_settings()
 
-# (call_uuid, outcome: connected | no_answer | busy | failed | provider_error | superseded)
+# (call_uuid, outcome: connected | no_answer | busy | failed | provider_error | provider_stopped | superseded)
 DoneHook = Callable[[str, str], Awaitable[None]]
 
 RINGING_STATUSES = ("queued", "initiated", "ringing")  # an outbound call nobody has picked up yet
@@ -81,8 +82,9 @@ class CallError(Exception):
         super().__init__(message)
         self.status_code = status_code
         self.retryable = retryable  # provider-side problem: retry later, don't count the attempt
-        # what the dialer needs to know: outbound_off | not_found | dnc | lead_busy | superseded | canceled, or a
-        # compliance refusal: outside_window | outside_days | outside_legal_hours | no_consent | consent_expired
+        # what the dialer needs to know: outbound_off | not_found | dnc | lead_busy | superseded | canceled |
+        # provider_stopped (the phone provider rejected our key or has no credit), or a compliance refusal:
+        # outside_window | outside_days | outside_legal_hours | no_consent | consent_expired
         self.reason = reason
 
 
@@ -458,9 +460,17 @@ class CallManager:
         except Exception as e:  # noqa: BLE001
             self._drop_prepared(call_uuid)
             retryable = isinstance(e, httpx.HTTPError) or telephony.is_retryable(e)
-            await self.finish_unanswered(call_uuid, "failed", "error", error=str(e)[:500],
-                                         outcome="provider_error" if retryable else "failed")
-            raise CallError(str(e), 502, retryable=retryable) from e
+            # A rejected key or no credit (roadmap R24): no dial can work until a person acts, and it is not the lead's
+            # fault. It used to count as a failed call, so a campaign used up its whole list on it and nobody was told;
+            # "provider_stopped" keeps the lead's attempt, and the dialer pauses its campaigns and alerts the team.
+            failure = classify(e, settings.provider)
+            stopped = not retryable and failure.stops_the_provider
+            outcome = "provider_error" if retryable else "provider_stopped" if stopped else "failed"
+            await self.finish_unanswered(call_uuid, "failed", "error", outcome=outcome,
+                                         error=(f"{failure.message} ({e})" if stopped else str(e))[:500])
+            # (the provider's own words stay on the call's page; the dashboard and the alert get the plain message)
+            raise CallError(failure.message if stopped else str(e), 502, retryable=retryable,
+                            reason="provider_stopped" if stopped else None) from e
         out, active, end_reason = await run_db(self._mark_dialed, call_uuid, provider_id)
         if not active:
             # Closed while the provider was dialing (the customer called us at that moment, or a manual hang-up):

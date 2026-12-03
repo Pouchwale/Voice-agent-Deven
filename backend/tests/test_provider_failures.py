@@ -4,7 +4,8 @@ N-8: an OpenAI quota error was read as the voice provider out of credit (the err
 call ended after the customer's first line, the next dial asked Sarvam (fine) and rang the next lead into the same failure,
 and each lead counted as "connected", so a campaign marked its whole list done. Other AI failures repeated "your words
 were cut" on every turn.
-T-2: a dial that could not reach Plivo (our network) counted as a failed attempt and never paused the campaign."""
+T-2: a dial that could not reach Plivo (our network) counted as a failed attempt and never paused the campaign.
+R24 (roadmap 2026-12-03): a dial Plivo refused because it rejected our key counted as the lead's failed call too."""
 from __future__ import annotations
 
 import asyncio
@@ -20,7 +21,7 @@ from app.db import SessionLocal
 from app.defaults import DEFAULT_AGENT_SETTINGS
 from app.models import Call, Campaign, CampaignLead, Lead, TranscriptTurn
 from app.routers import settings as settings_router
-from app.services import call_manager as cm_mod, plivo, preflight, session as session_mod, telephony
+from app.services import call_manager as cm_mod, plivo, preflight, session as session_mod, telephony, vobiz
 from app.services.call_manager import CallError, manager, session_outcome
 from app.services.dialer import Dialer
 from app.services.provider_errors import ProviderFailure, classify
@@ -305,6 +306,73 @@ def test_a_dial_that_cannot_reach_plivo_keeps_the_attempt(monkeypatch):
 
     err = asyncio.run(scenario())
     assert err.retryable and outcomes == ["provider_error"]
+
+
+def _plivo_answers(monkeypatch, status: int, body: dict) -> list[str]:
+    """Plivo's API answers every request with `status` and `body`; returns the paths it was asked for."""
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        return httpx.Response(status, json=body)
+
+    monkeypatch.setattr(settings, "telephony_provider", "plivo")
+    transport = httpx.MockTransport(answer)
+    monkeypatch.setattr(plivo, "_client", lambda timeout: httpx.AsyncClient(transport=transport, timeout=timeout))
+    return asked
+
+
+def _dial_refused(monkeypatch, phone: str) -> tuple[CallError, list[str], Call]:
+    outcomes: list[str] = []
+
+    async def spy(call_uuid, outcome):
+        outcomes.append(outcome)
+
+    monkeypatch.setattr(manager, "done_hooks", [spy])
+    lead_id = _lead(phone)
+
+    async def scenario():
+        with pytest.raises(CallError) as e:
+            await manager.start_phone_call(lead_id)
+        return e.value
+
+    err = asyncio.run(scenario())
+    with SessionLocal() as db:
+        return err, outcomes, db.scalar(select(Call).where(Call.lead_id == lead_id))
+
+
+def test_only_a_rejected_key_or_no_credit_stops_the_phone_provider():
+    """Roadmap R24: the refusals no dial can get past until a person acts. A 403 refuses one number (plivo.py: a trial
+    account calling a number it has not verified), so it is that call's failure, like any other 4xx."""
+    cases = [(401, "auth", True), (402, "quota", True), (403, "refused", False), (400, "refused", False),
+             (404, "refused", False)]
+    for status, kind, stops in cases:
+        for provider, err in (("plivo", plivo.PlivoError(f"Plivo POST /Call/ failed ({status})", status)),
+                              ("vobiz", vobiz.VobizError(f"Vobiz POST /Call/ failed ({status})", status))):
+            f = classify(err, provider)
+            assert (f.kind, f.stops_the_provider, f.retryable) == (kind, stops, False), (provider, status, f)
+    assert classify(plivo.PlivoError("x", 402), "plivo").message.startswith("Plivo is out of credit")
+
+
+def test_a_rejected_key_keeps_the_attempt_and_says_what_to_fix(monkeypatch):
+    """Regression for R24 (roadmap 2026-12-03, found by drill D2): a dial Plivo refused with 401 counted as the lead's
+    failed call, so a campaign used up its whole list on a wrong key."""
+    asked = _plivo_answers(monkeypatch, 401, {"api_id": "t1", "error": "authentication failed"})
+    err, outcomes, call = _dial_refused(monkeypatch, "+919470000302")
+    assert len(asked) == 1 and asked[0].endswith("/Call/")
+    assert (err.reason, err.retryable, err.status_code) == ("provider_stopped", False, 502)
+    assert str(err).startswith("Plivo rejected our API key. Check its key in backend/.env")  # Call now shows this
+    assert outcomes == ["provider_stopped"]  # the dialer keeps the attempt and pauses (tests/test_alerts.py)
+    assert call.status == "failed" and call.error.startswith("Plivo rejected our API key")
+    assert "401" in call.error and "authentication failed" in call.error  # Plivo's own answer stays on the call's page
+
+
+def test_a_refused_number_is_still_that_calls_failure(monkeypatch):
+    """R24's boundary: nothing pauses for a refusal of one number, and the attempt counts as before."""
+    _plivo_answers(monkeypatch, 403, {"api_id": "t2", "error": "not allowed"})
+    err, outcomes, call = _dial_refused(monkeypatch, "+919470000303")
+    assert (err.reason, err.retryable) == (None, False) and outcomes == ["failed"]
+    assert call.status == "failed" and "403" in call.error
 
 
 def test_provider_errors_across_campaigns_pause_every_running_campaign():

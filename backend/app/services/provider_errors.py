@@ -136,8 +136,10 @@ def _phone_kind(err) -> str:
         return "rate_limit"
     if status and status >= 500:
         return "server"
-    if status in (401, 403):
+    if status == 401:  # our key: both providers answer 401 to a wrong auth id or token
         return "auth"
     if status == 402:
         return "quota"
+    # 403 and any other 4xx refuse this one call (plivo.py reads Plivo's 403 as "not allowed for this account", e.g. a
+    # trial account calling a number it has not verified): the call's own failure, not a stopped account (roadmap R24)
     return "refused" if status else "unknown"

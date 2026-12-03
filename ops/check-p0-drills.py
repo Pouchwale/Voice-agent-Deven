@@ -12,7 +12,8 @@ Drills (P0 item, from the 2 Dec audit):
   D0  alert delivery (P-4): the Settings test alert reaches the (fake) team webhook
   D1  dial network error (T-2): the phone provider drops the connection; no lead's attempt is used, the campaign pauses
       and one alert goes out
-  D2  dial refused by the phone provider (key rejected, HTTP 401): what happens to attempts, the campaign and alerts
+  D2  dial refused by the phone provider (key rejected, HTTP 401; R24): no lead's attempt is used, the campaign pauses
+      and the alert says the key was rejected
   D3  compliance refusal (T-12): Call now for a Do-Not-Call lead is refused before any provider is asked
   D4  drain (T-5): new calls are refused while draining and health says so; afterwards calls are allowed again
 Run between 09:00 and 21:00 (the compliance gate's outer bounds).
@@ -305,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
         rep.add("D1", "the team is told the campaign paused", "PASS" if any("paused" in t for t in new) else "FAIL",
                 f"{len(new)} alert(s): {[t.splitlines()[0][:90] for t in new]}")
 
-        # ------------------------------------------------------------ D2 key rejected while dialing
+        # ------------------------------------------------------------ D2 key rejected while dialing (R24)
         before = len(fake.alerts)
         fake.mode = "auth"
         ids2 = [lead(i) for i in range(3, 5)]
@@ -314,11 +315,17 @@ def main(argv: list[str] | None = None) -> int:
         deadline = time.time() + 80
         while time.time() < deadline and status(cid2) == "running" and not all(s == "failed" for s, _ in items(cid2)):
             time.sleep(2)
+        for _ in range(15):  # the alert is sent just after the pause itself
+            if any("rejected our API key" in t for t in fake.alerts[before:]):
+                break
+            time.sleep(1)
         its2, st2, new2 = items(cid2), status(cid2), fake.alerts[before:]
         if st2 == "running":
             c.post(f"/api/campaigns/{cid2}/pause")
         burned = sum(a for _, a in its2)
-        rep.add("D2", "a rejected key does not use up the list", "PASS" if burned == 0 else "FINDING",
+        told = any("paused" in t and "rejected our API key" in t for t in new2)
+        rep.add("D2", "a rejected key pauses the campaign, keeps the list and tells the team (R24)",
+                "PASS" if burned == 0 and st2 == "paused" and told else "FAIL",
                 f"after {fake.calls_placed('auth')} refused dial(s): items {its2}, campaign {st2}, "
                 f"{len(new2)} alert(s) {[t.splitlines()[0][:80] for t in new2]}")
 

@@ -7,6 +7,8 @@ Robustness rules:
     aborting the tick and leaving others stuck in 'dialing';
   * provider-side failures (Plivo / Vobiz 429/5xx, network, our own TTS/STT outage) do not use up a
     lead's attempts; three in a row pause the campaign so a list isn't burned during an outage;
+  * a phone provider that rejects our key or has no credit stops every dial until a person acts: its
+    first refusal pauses every running campaign with one alert, and the lead keeps its attempt (R24);
   * customers come first: a lead on a live call (either direction) or who called us in the last
     30 minutes is left for later, a few lines stay free for callers while inbound is on, and an
     inbound conversation settles that lead's pending campaign items;
@@ -257,6 +259,17 @@ class Dialer:
                 if e.reason in compliance.WINDOW_CODES:  # the window closed while dialing: again later, no attempt used
                     await run_db(self._requeue, todo[i:])
                     break
+                if e.reason == "provider_stopped":
+                    # the phone provider rejected our key or has no credit (roadmap R24): every dial fails the same way
+                    # until a person acts. The done-hook gave this item its attempt back; the rest of this round is not
+                    # dialed, and every running campaign pauses (they share the account) with one alert.
+                    await run_db(self._requeue, todo[i + 1:])
+                    why = f"paused: {e}"
+                    paused = await run_db(self._pause_running, why)
+                    touched.update(cid for cid, _ in paused)
+                    if paused:
+                        self._alert_paused_all(paused, why, key="campaigns_paused_provider_stopped")
+                    break
                 if e.reason in ("superseded", "canceled"):
                     continue  # the call row exists and its done-hook already settled this item
                 if e.reason == "lead_busy":  # on another call right now: try again later, not an attempt
@@ -351,6 +364,16 @@ class Dialer:
         alerts.alert("campaign_paused", f'Campaign "{name}" {what.rstrip(". ")}. Its remaining leads wait until '
                                         "someone resumes it on the Campaigns page.", key=f"campaign_paused:{campaign_id}")
 
+    @staticmethod
+    def _alert_paused_all(paused: list[tuple[int, str]], why: str, key: str) -> None:
+        """One alert for the campaigns one cause paused together (a provider outage, a stopped phone provider)."""
+        names = ", ".join(f'"{name}"' for _, name in paused)
+        one = len(paused) == 1
+        alerts.alert("campaign_paused",
+                     f"{'Campaign' if one else 'Campaigns'} {names} {'was' if one else 'were'} {why.rstrip('. ')}. "
+                     f"{'Its' if one else 'Their'} remaining leads wait until someone resumes "
+                     f"{'it' if one else 'them'} on the Campaigns page.", key=key)
+
     def _outage(self) -> bool:
         """A provider error was just counted: True when OUTAGE_ERRORS of them fell within OUTAGE_WINDOW_SEC."""
         now = time.monotonic()
@@ -372,7 +395,7 @@ class Dialer:
             c = db.get(Campaign, it.campaign_id)
             if outcome == "connected":
                 it.status = "done"
-            elif outcome == "provider_error":
+            elif outcome in ("provider_error", "provider_stopped"):
                 it.status = "pending"
                 it.attempts = max(0, it.attempts - 1)  # not the lead's fault
                 it.next_attempt_at = utcnow() + PROVIDER_RETRY_DELAY
@@ -424,13 +447,7 @@ class Dialer:
                         if paused_id != cid:
                             await run_db(publish_campaign, paused_id)
                     if paused:  # one alert for all of them: the same outage stopped every list
-                        names = ", ".join(f'"{name}"' for _, name in paused)
-                        one = len(paused) == 1
-                        alerts.alert("campaign_paused",
-                                     f"{'Campaign' if one else 'Campaigns'} {names} {'was' if one else 'were'} {why}. "
-                                     f"{'Its' if one else 'Their'} remaining leads wait until someone resumes "
-                                     f"{'it' if one else 'them'} on the Campaigns page.",
-                                     key="campaigns_paused_outage")
+                        self._alert_paused_all(paused, why, key="campaigns_paused_outage")
                 elif self._provider_errors[cid] >= PROVIDER_ERROR_PAUSE:
                     self._provider_errors[cid] = 0
                     why = f"paused after {PROVIDER_ERROR_PAUSE} provider errors in a row (check Settings > Test providers)"
