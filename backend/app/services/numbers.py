@@ -168,6 +168,26 @@ _NUMBER_WORDS = sorted({*_WORD_VALUE, *_MULTIPLIER, *_FRACTION, *_PLUS_HALF, *_P
 _ONE_WORD = (r"(?:\d+(?:,\d+)*(?:\.\d+)?k?(?![A-Za-z0-9])|(?:" + "|".join(map(re.escape, _NUMBER_WORDS))
              + r")(?![\wऀ-ॣ०-ॿ]))")
 SPOKEN_NUMBER = rf"(?:{_ONE_WORD}(?:[\s-]+(?:and\s+|a\s+)?{_ONE_WORD})*)"
+_SPOKEN_NUMBER_RX = re.compile(rf"(?<![\wऀ-ॣ०-ॿ]){SPOKEN_NUMBER}", re.IGNORECASE)  # (the "चार" of "अचार" is none)
+# "120gsm" -> "120 gsm", "6x9" -> "6 x 9", "ISO9001" -> "ISO 9001" (the "k" of "2k" stays: it is part of the number)
+_GLUED = re.compile(r"(?<=\d)(?=[^\W\d_])(?!k(?![^\W\d_]))|(?<=[^\W\d_])(?=\d)")
+
+
+def unglue(text: str) -> str:
+    """Digits and letters written together are split ("120gsm", "6x9"), so each number is found on its own."""
+    return _GLUED.sub(" ", text)
+
+
+def numbers_in(text: str) -> set[float]:
+    """Every number in a text as a value, however it is written: digits, "1,000", "2k", Hindi or English words, "साढ़े
+    तीन", spoken ranges ("दो तीन सौ" gives 200 and 300). The reply guard compares a number she claims with these
+    (reply_guard.untraceable_claim), so "हज़ार" and "1,000" are the same number on both sides."""
+    out: set[float] = set()
+    for m in _SPOKEN_NUMBER_RX.finditer(unglue(text)):
+        found = spoken_values([w for w in re.split(r"[\s-]+", m.group(0).strip()) if w])
+        if found:
+            out.update(found)
+    return out
 
 
 def speak_numbers_hindi(text: str) -> str:

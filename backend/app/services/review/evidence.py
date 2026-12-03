@@ -24,7 +24,11 @@ from typing import Any
 from .listening import measure
 
 FRAME_S = 0.02            # 20 ms analysis frames
-SLOW_REPLY_S = 2.5        # the customer waited longer than this for the agent's answer
+SLOW_REPLY_S = 2.5        # the customer waited longer than this for the agent's answer (silence; the old turn measure)
+# The newer turn measure (heard_ms) starts at the customer's voice end, about 0.65 s earlier than the old one, and
+# ends when her answer itself plays (after any filler). 3.5 s flags about the slowest 10% of replies, as 2.5 s did on
+# the old measure (24 Nov - 1 Dec: heard P90 3.5 s, old latency P90 2.8 s).
+SLOW_HEARD_S = 3.5
 MONOLOGUE_S = 15.0        # the agent talked this long without the customer getting a word in
 OVERLAP_S = 0.5           # both talking at once for at least this long
 DEAD_AIR_S = 4.0          # nobody talking (mid-call)
@@ -32,10 +36,12 @@ FILLER_PAUSE_S = 1.2      # silence after a "हम्म" or "जी": longer t
 LONG_REPLY_WORDS = 35     # a reply this long is a speech, not a phone answer
 MAX_TURNS = 140
 MAX_TURN_CHARS = 500
+MAX_NOT_ANSWERED = 12     # "heard but not answered" facts per call (a long call can collect many listening sounds)
 
 GUARD_CLAIMS = {"money": "an amount of money", "discount": "a discount", "order": "a confirmed order",
                 "colour": "an exact colour match", "moq_reason": "a reason for our minimum",
-                "smell": "something about aroma or smell"}
+                "smell": "something about aroma or smell",
+                "untraceable_number": "a price, size, percentage or time that is in none of her facts"}
 STOPPED_LINES = {"asked_again": "a question about something the customer had already told us",
                  "busy_question": "one of her questions to a customer who couldn't talk now or had said no",
                  "wrong_number": "a quantity or size said back wrong (the customer's own number was put in)",
@@ -178,7 +184,8 @@ def _question_part(text: str) -> str:
 
 def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording: Path | None) -> dict[str, Any]:
     """The evidence pack of one call. `call`: uuid, direction, duration_sec, end_reason, interest, rating,
-    sentiment, qualified, summary, objections, metrics. `turns`: role, text, offset_ms, interrupted, latency_ms."""
+    sentiment, qualified, summary, objections, metrics. `turns`: role, text, offset_ms, interrupted, latency_ms and
+    heard_ms (newer agent turns; when present it is the wait used)."""
     turns = [t for t in turns if str(t.get("text") or "").strip() and t.get("role") in ("agent", "user")]
     turns = turns[:MAX_TURNS]
     items: list[dict[str, Any]] = []
@@ -189,8 +196,10 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
                 "text": text[:MAX_TURN_CHARS], "words": len(_WORD.findall(text))}
         if t["role"] == "agent":
             item["questions"] = _questions(text)
-            if t.get("latency_ms"):
-                item["reply_ms"] = int(t["latency_ms"])
+            if t.get("heard_ms"):  # their voice ended -> her answer heard
+                item["reply_ms"], item["reply_from"] = int(t["heard_ms"]), "their voice end"
+            elif t.get("latency_ms"):  # older calls: from speech recognition's end of speech
+                item["reply_ms"], item["reply_from"] = int(t["latency_ms"]), "speech recognition end"
             if t.get("interrupted"):
                 item["cut_off_by_customer"] = True
         items.append(item)
@@ -219,7 +228,11 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
             fact("long_reply", f"Agent reply of {a['words']} words.", a["id"])
         if a.get("questions", 0) >= 2:
             fact("many_questions", f"{a['questions']} questions in one agent reply.", a["id"])
-        if a.get("reply_ms", 0) > SLOW_REPLY_S * 1000:
+        if a.get("reply_from") == "their voice end":
+            if a["reply_ms"] > SLOW_HEARD_S * 1000:
+                fact("slow_reply", f"The customer waited {a['reply_ms'] / 1000:.1f} s from finishing to hearing the "
+                                   "agent's answer (system measure).", a["id"])
+        elif a.get("reply_ms", 0) > SLOW_REPLY_S * 1000:
             fact("slow_reply", f"The agent took {a['reply_ms'] / 1000:.1f} s to start answering (system measure).",
                  a["id"])
         if a.get("cut_off_by_customer"):
@@ -323,6 +336,16 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
         fact("our_line_failed", "Our own phone connection failed during this call" + (
             f": for up to {gap:.0f} s nothing the customer said reached us" if gap >= 1 else "") +
             ". Silence, missed words and cut sentences around that time are neither the agent's nor the customer's doing.")
+    # Words heard but not answered (session._note_discard, audit S-2): they never reach the transcript, so without this
+    # a missed answer looks like the customer's silence or the agent ignoring them.
+    for d in [d for d in (m.get("discarded") or []) if isinstance(d, dict)][:MAX_NOT_ANSWERED]:
+        at = float(d.get("at_ms") or 0) / 1000
+        why = ("too quiet, taken for a voice in the background" if d.get("why") == "near-silent"
+               else "no voice in it, taken for noise")
+        voice = f", {round(float(d['voice']) * 100)}% voice-like" if d.get("voice") is not None else ""
+        near = agent_turn_near(at)
+        fact("not_answered", f"Heard but not answered ({why}): \"{str(d.get('text') or '')[:120]}\" "
+             f"(loudness {int(d.get('level') or 0)}{voice}).", near["id"] if near else None, at)
     # her small sounds (session._note_sound): the pause after one comes as its own entry, right before her answer
     sounds = [s for s in (m.get("sounds") or []) if isinstance(s, dict)]
     last_word = ""

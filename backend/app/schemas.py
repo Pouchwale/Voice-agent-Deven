@@ -26,6 +26,10 @@ class LeadCreate(BaseModel):
     email: str | None = None
     source: str | None = None
     notes: str | None = None
+    # consent to be called (audit T-12): where it was given (web form, WhatsApp, ...) and when; Settings
+    # require_consent decides whether a call needs it
+    consent_source: str | None = Field(default=None, max_length=120)
+    consent_at: datetime | None = None
 
 
 class LeadUpdate(BaseModel):
@@ -39,6 +43,10 @@ class LeadUpdate(BaseModel):
     status: Literal["new", "queued", "calling", "called", "failed", "dnc"] | None = None
     interest: Literal["unknown", "cold", "warm", "hot"] | None = None
     stage: Literal["new", "no_answer", "cold", "warm", "hot"] | None = None  # Kanban move
+    # consent to be called (audit T-12): where it was given (web form, WhatsApp, ...) and when; Settings
+    # require_consent decides whether a call needs it
+    consent_source: str | None = Field(default=None, max_length=120)
+    consent_at: datetime | None = None
 
 
 class IdList(BaseModel):
@@ -47,6 +55,9 @@ class IdList(BaseModel):
 
 class CallCreate(BaseModel):
     lead_id: int
+    # Only for a call-back the customer asked for (a few words: who asked, when): such a call may go out outside
+    # the calling window and days, never outside 09:00-21:00 IST (services/compliance.py)
+    callback_reason: str | None = Field(default=None, max_length=200)
 
 
 class CampaignFilter(BaseModel):
@@ -99,6 +110,8 @@ def lead_out(lead: Lead) -> dict[str, Any]:
         "attempts": lead.attempts,
         "last_called_at": iso(lead.last_called_at),
         "last_summary": lead.last_summary,
+        "consent_source": lead.consent_source,
+        "consent_at": iso(lead.consent_at),
         "created_at": iso(lead.created_at),
         "updated_at": iso(lead.updated_at),
     }
@@ -153,7 +166,8 @@ def turn_out(t: TranscriptTurn) -> dict[str, Any]:
         "text": t.text,
         "offset_ms": t.offset_ms,
         "interrupted": t.interrupted,
-        "latency_ms": t.latency_ms,
+        "latency_ms": t.latency_ms,  # old measure: speech recognition's end of speech -> first audio
+        "heard_ms": t.heard_ms,      # their voice ended -> her answer heard (newer agent turns)
         "created_at": iso(t.created_at),
     }
 

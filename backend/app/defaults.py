@@ -271,16 +271,30 @@ DEFAULT_AGENT_SETTINGS: dict = {
     "listening_sounds": True,    # a soft "हम्म" / "जी" in the pauses of a long customer sentence
     "natural_variation": True,   # slightly different pace per reply + short natural pauses between sentences
     "mood_matching": True,       # shorter and calmer with a busy / irritated customer, warmer with a friendly one
+    # Phone calls: how loud a sentence is, is measured against the line's noise as it is now (audit S-2); off = the older
+    # measurement, which dropped real answers spoken over steady noise. A voice far away stays ignored either way.
+    "noise_gate_v2": True,
+    # A number she says as a price, a size or thickness, a percentage, a weight or volume, or a number of days / weeks /
+    # months / years must be in her facts, the customer's words or the code's notes for that turn (audit N-3); any other
+    # is replaced by the expert hand-over line. Off: only rupee amounts and discounts are checked, as before.
+    "guard_numbers_traceable": True,
     "max_call_sec": 300,
 
-    # ---------------- campaign dialing ----------------
+    # ---------------- calling window (every outbound call: Call now, campaigns, call-backs) ----------------
+    # IST, kept inside 09:00-21:00 (services/compliance.py; audit T-12). A call-back the customer asked for may be
+    # placed outside the window and the days, with the reason written, never outside 09:00-21:00.
     "call_window_start": "09:30",
     "call_window_end": "19:30",
+    "call_days": [0, 1, 2, 3, 4, 5, 6],  # 0 = Monday .. 6 = Sunday
+    # Phone only leads whose consent to be called (consent_at) is recorded and no older than consent_valid_days.
+    # Off until counsel confirms the rule (plan D9): no lead has consent data yet, so on would refuse every lead.
+    "require_consent": False,
+    "consent_valid_days": 7,
 
     # ---------------- our team's working days and hours (IST) ----------------
     # When the sales team works (0 = Monday .. 6 = Sunday). Heer promises call-backs and quotes "today" inside these
     # hours and "on the next working day" outside them (prompts.team_time_line); visits happen in them too. Heer
-    # herself keeps calling (Campaign window) and answering every day.
+    # herself keeps calling (Calling window) and answering every day.
     "team_days": [0, 1, 2, 3, 4],
     "team_hours_start": "09:00",
     "team_hours_end": "18:00",
@@ -366,8 +380,10 @@ SETTING_LABELS: dict[str, str] = {
     "fillers_enabled": "Fillers", "filler_words": "Filler words", "filler_delay_ms": "Filler delay",
     "barge_in_enabled": "Barge-in", "caller_memory": "Remember earlier calls", "fast_replies": "Fast replies", "listening_sounds": "Listening sounds",
     "natural_variation": "Natural voice variation", "mood_matching": "Mood matching",
-    "max_call_sec": "Max outbound call length", "call_window_start": "Campaign window start",
-    "call_window_end": "Campaign window end", "team_days": "Team working days",
+    "noise_gate_v2": "Hear voices over noise", "guard_numbers_traceable": "Numbers only from our facts",
+    "max_call_sec": "Max outbound call length", "call_window_start": "Calling window start",
+    "call_window_end": "Calling window end", "call_days": "Calling days", "require_consent": "Consent required",
+    "consent_valid_days": "Consent valid for (days)", "team_days": "Team working days",
     "team_hours_start": "Team hours start", "team_hours_end": "Team hours end", "outbound_enabled": "Outbound calling",
     "inbound_enabled": "Inbound calling", "inbound_greeting": "Inbound greeting (new caller)",
     "inbound_greeting_known": "Inbound greeting (known caller)", "inbound_purpose": "Call script (inbound)",

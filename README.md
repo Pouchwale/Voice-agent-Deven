@@ -72,7 +72,7 @@ The phone provider is chosen by `TELEPHONY_PROVIDER` in `backend/.env` (`plivo` 
 1. **Public HTTPS URL:** `start-tunnel.ps1` (ngrok) and `PUBLIC_BASE_URL` in `backend/.env`. The provider calls the webhooks and opens the audio WebSocket on it.
 2. **Production hosting must be in India** (e.g. AWS `ap-south-1` Mumbai). Indian call audio has to stay in India ("media anchoring", hangup cause 2070 otherwise). It also lowers reply latency.
 3. **Provider account:** India-registered business with KYC approved and a rented Indian number as caller ID. On Plivo the account must be in the India data region, the number's compliance application must be *accepted*, and a trial account can only call its verified (sandbox) numbers. Promotional calls need a 140-series number.
-4. **Compliance (TRAI):** call only consented leads, inside the calling window (default 09:30–19:30 IST). **DNC** leads are never dialed.
+4. **Compliance (TRAI):** one check before every outbound call (`services/compliance.py`): **DNC** leads are never dialed; **Call now**, campaigns and call-backs all keep to the calling days and window in Settings → Calling window (default every day, 09:30–19:30 IST), which can never reach outside 09:00–21:00 IST. A call-back the customer asked for (`callback_reason` on `POST /api/calls`) may go outside the days and window, never outside 09:00–21:00, and the activity log keeps its reason. **Consent required** (off until the rule is confirmed) phones only leads whose consent (`consent_at`, from the lead or a CSV "consent date" column) is no older than the days set. Every decision is in the backend log (`compliance: ...`); a campaign item refused for Do-Not-Call or consent shows why. The 09:00–21:00 bounds and the consent rule are for counsel to confirm.
 5. Place one call from **Leads → Call now**, watch it on **Live**, then start campaigns.
 
 Every call is recorded twice: a local stereo WAV (left = customer, right = agent, `backend/data/recordings/`) and the provider's own recording as a backup.
@@ -109,6 +109,33 @@ Two lines are always kept free for inbound callers while campaigns run. Both **I
 - **Toll-fraud guard.** Only Indian `+91` numbers can be stored or dialed unless `ALLOW_INTERNATIONAL=true`.
 - **Data safety.** CSV exports are protected against spreadsheet formula injection; recording downloads send provider credentials only to that provider's own hosts; uploads and audio frames are size-capped.
 - Keep real keys only in `backend/.env` (never in `.env.example`).
+
+### Alerts (who is told when something breaks)
+The backend emails the team and/or posts to a team chat when OpenAI or Sarvam runs out of credit or rejects its key, when 3 calls fail on the provider side within 10 minutes, when a campaign is paused, when the ngrok tunnel is offline at dial time, and when the backend starts again after it stopped without a clean shutdown (a closed terminal, a crash, the PC switched off). Each alert goes at most once every 30 minutes, never carries customer details, and never delays a call. Set it up in `backend/.env` (`ALERT_EMAIL_TO` with `SMTP_*`, and/or `ALERT_WEBHOOK_URL`; see `.env.example`), restart the backend, then send a test with `POST /api/alerts/test` (or from `http://localhost:8100/docs`). Every alert is kept in the `alerts` table (`GET /api/alerts`). A PC that is off or asleep can't alert by itself: that needs an outside uptime check.
+
+### Staying up without anyone at the PC (supervisor)
+`ops\install-tasks.ps1` (elevated Windows PowerShell; try `-WhatIf` first) makes Heer's backend and ngrok tunnel start at boot, before anyone logs in, and keeps them running: two Task Scheduler tasks (`\Heer\Heer backend`, `\Heer\Heer tunnel`) run `ops\heer-supervisor.ps1`, which restarts a part that exits (within seconds) or stops answering its health check (3 checks, 30 s apart), never starts a second copy, and alerts the team when a part fails to start 3 times in a row or the tunnel had to be restarted. It also sets "never sleep / never hibernate" on mains power (the old values are saved in `backend\data\power-before-heer.json`). `ops\uninstall-tasks.ps1` undoes all of it. Logs: `backend\data\logs\supervisor-backend.log`, `supervisor-tunnel.log`, and the parts' own console output next to them. `start-all.bat` still works and skips whatever already runs, so with the tasks installed it only starts the dashboard. `ops\check-supervisor.py` re-checks the supervisor on port 8101 with throwaway data (a copy of the project without `backend\.env`).
+
+### Deploying a new version safely (releases)
+The live Heer never runs a folder that is being edited, and an update cuts no call (audit T-5):
+- **Releases:** `ops\deploy.ps1 -Source <a checkout>` copies the code git knows (no `.env`, no data, no tests) to
+  `D:\Heer-releases\<id>` (id = the git commit, plus `-dirty-<hash>` with uncommitted changes), checks that the backend
+  code loads and builds the dashboard there. `D:\Heer-live` is a junction to the release that runs; the supervisor tasks
+  start the backend, tunnel and dashboard from it. Data and keys never move: the release's `RELEASE.json` names them
+  (`D:\GP3 Voice Agent\backend\data` and `backend\.env`; the shared `backend\.venv` and `frontend\node_modules` are linked,
+  so releases and `node_modules` must be on the same drive).
+- **Deploy:** add `-DryRun` first (builds and checks, changes nothing live). Then without it: new calls pause
+  (`POST /api/admin/drain`), the script waits until no call is in progress (up to 15 minutes, else it calls the update off
+  and nothing changes), switches `D:\Heer-live`, restarts the backend cleanly through the supervisor and waits until
+  `/api/health` names the new release. If the new release doesn't come up within 3 minutes it goes back to the old one by
+  itself. Finally the dashboard restarts from the new release.
+- **Rollback:** `D:\Heer-live\ops\rollback.ps1` (the release before the last deploy, or `-To <id>`); `deploy.ps1 -List` shows
+  the releases; every deploy and rollback is in `D:\Heer-releases\history.log`.
+- **First time:** `ops\deploy.ps1 -Source <checkout>` only builds the first release and creates `D:\Heer-live`; then install
+  the supervisor tasks from there (`D:\Heer-live\ops\install-tasks.ps1`, elevated). From then on the backend reports its
+  release on `/api/health` and refuses to start without its database (a wrong data folder can't start an empty Heer).
+- `ops\check-deploy.py` rehearses all of it on spare ports with throwaway data (a deploy during a call, a broken release,
+  the automatic rollback, `rollback.ps1`, the dashboard).
 
 ---
 
@@ -165,17 +192,19 @@ Two lines are always kept free for inbound callers while campaigns run. Both **I
 All lines and timings are editable in **Settings**. The agent talks like a warm Indian tele-caller: always feminine Hindi forms (बोल रही हूँ, समझ गई), everyday Hinglish instead of formal Hindi, a short natural reaction before answering ("अच्छा", "जी", "समझ गई"), key details repeated back, and never "ओह / OK / got it". It mirrors the customer's language, stays on your business topic, never invents prices or MOQs (offers an expert call-back), uses no personal name unless you set one, and says honestly it is an AI assistant if asked.
 
 ### Reply speed (target under 1.5 s)
-Measured with your real Sarvam key; the LLM figure is the expected range until your OpenAI key is added.
+Measured on 354 answered replies, 24 Nov – 1 Dec 2026, from the `timing on …` log lines: time after the customer's voice ends, median (P95 in brackets). An earlier table here (~0.9–1.2 s) came from benchmarks of older models and did not hold on real calls.
 
-| Step | Time |
+| Step | Median (P95) |
 |---|---|
-| Customer stops → final transcript (Saaras v3, 350 ms pause) | ~0.40 s |
-| Hand-off to the brain | 0.04 s |
-| GPT-4o-mini first words (prompt cache + pre-warmed connection, first clause sent early) | ~0.3–0.6 s |
-| First voice audio (Bulbul v3 on a pre-opened socket) | **0.17 s** measured |
-| **Total** | **~0.9–1.2 s** + ~0.2 s phone network |
+| Speech recognition reports the end of speech (Saaras v4, 350 ms of quiet) | 0.65 s (1.00 s) |
+| Final transcript | 0.85 s (1.18 s) |
+| Reply starts | 0.91 s (1.62 s) |
+| AI first word (checks before the reply + gpt-4.1-mini) | 2.08 s (3.30 s) |
+| First audio from the voice (Bulbul v4 on a ready socket) = **her answer heard** | **2.65 s (3.86 s)** |
 
-Every call shows its real average response time on the call summary, and **Analytics** charts it per day against the 1.5 s target.
+The phone network in both directions comes on top (not measured). While the answer is written a filler ("हम्म", "जी") plays, at a median 1.40 s.
+
+Every call page shows the **wait for answer**: the median, over the call's replies, of the time from the customer's voice ending to her answer being heard (replies they cut off included). **Analytics** charts the daily median against the 1.5 s target. Calls recorded before this measure existed only have the old one, which started at speech recognition's end of speech (about 0.65 s later; median 1.93 s for the same period); it stays visible as "old measure". For the full picture, including up-time and sentences thrown away as noise, run `backend\.venv\Scripts\python.exe backend\tools\baseline_report.py --since 2026-11-24` (read-only; it writes `report.md` and `report.json`).
 
 ### Lead scoring after each call (3–5 s)
 The rules are the **Knowledge base → Lead scoring** section (editable by the team; the review agent never changes them).

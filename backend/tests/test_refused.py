@@ -210,6 +210,7 @@ def test_our_lines_pass_every_check_unchanged(line, english):
         _guard, _no_repeat_pitch, _last_check = CallSession._guard, CallSession._no_repeat_pitch, CallSession._last_check
         _no_long_numbers, _real_kit_price = CallSession._no_long_numbers, CallSession._real_kit_price
         _her_questions = CallSession._her_questions
+        _allowed_numbers, _facts_numbers = CallSession._allowed_numbers, None  # (what _guard asks since N-3)
 
     s = S()
     s.english = english

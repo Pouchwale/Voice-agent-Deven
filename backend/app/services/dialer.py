@@ -17,17 +17,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid as uuidlib
-from collections import defaultdict
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from collections import defaultdict, deque
+from datetime import timedelta
 
 from sqlalchemy import func, or_, select
 
-from ..config import get_settings
 from ..db import SessionLocal, utcnow
 from ..models import ACTIVE_CALL_STATUSES, Call, Campaign, CampaignLead, Lead
 from ..schemas import campaign_out
+from . import alerts, compliance
 from .agent_config import load_agent_settings
 from .call_manager import CallError, manager
 from .campaign_stats import calls_placed, outcome_counts
@@ -35,12 +35,15 @@ from .events import bus
 from .repo import run_db
 
 log = logging.getLogger("dialer")
-settings = get_settings()
 GLOBAL_MAX_CONCURRENT = 10        # phone calls at once, both directions (inbound may use all of them)
 INBOUND_RESERVE = 2               # lines campaigns leave free for customers calling in (when inbound is on)
 INBOUND_COOLDOWN = timedelta(minutes=30)  # never cold-call someone who has just called us
 PROVIDER_ERROR_PAUSE = 3          # consecutive provider errors before a campaign pauses
 PROVIDER_RETRY_DELAY = timedelta(minutes=2)
+# An outage hits every campaign at once: this many provider errors within the window, in any campaigns, pause all of
+# them (one per campaign could otherwise keep each under its own limit while the list as a whole is dialed into it).
+OUTAGE_ERRORS = 3
+OUTAGE_WINDOW_SEC = 600.0
 
 # (campaign_id, item_id, lead_id, planned call uuid, the item's previous last_call_uuid)
 Planned = tuple[int, int, int, str, str | None]
@@ -77,13 +80,8 @@ def publish_campaign(campaign_id: int) -> dict | None:
 
 
 def in_call_window(cfg: dict) -> bool:
-    try:
-        now = datetime.now(ZoneInfo(settings.timezone)).strftime("%H:%M")
-    except Exception:  # noqa: BLE001  (tzdata missing on some Windows installs)
-        now = (datetime.utcnow() + timedelta(hours=5, minutes=30)).strftime("%H:%M")
-    start = cfg.get("call_window_start") or "00:00"
-    end = cfg.get("call_window_end") or "23:59"
-    return start <= now <= end if start <= end else (now >= start or now <= end)
+    """Inside the calling days and the calling window now (services/compliance.py): for every campaign (audit T-12)."""
+    return compliance.calling_now(cfg)
 
 
 class Dialer:
@@ -92,6 +90,7 @@ class Dialer:
         self._wake = asyncio.Event()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._provider_errors: dict[int, int] = defaultdict(int)  # campaign_id -> consecutive count
+        self._recent_errors: deque[float] = deque()  # (monotonic) provider errors in any campaign, for OUTAGE_ERRORS
 
     def start(self) -> None:
         if self.on_call_done not in manager.done_hooks:
@@ -202,7 +201,8 @@ class Dialer:
                     c.status = "completed"
                     c.completed_at = now
                     continue
-                if (c.respect_call_window and not window_ok) or budget <= 0:
+                # every campaign keeps to the calling window and days ("Calls any time" no longer exists: audit T-12)
+                if not window_ok or budget <= 0:
                     continue
                 active = db.scalar(select(func.count()).select_from(Call).where(
                     Call.campaign_id == c.id, Call.status.in_(ACTIVE_CALL_STATUSES))) or 0
@@ -222,6 +222,7 @@ class Dialer:
                     lead = db.get(Lead, it.lead_id)
                     if lead is None or lead.status == "dnc":
                         it.status = "skipped"
+                        it.skip_reason = "dnc" if lead is not None else "not_found"
                         continue
                     previous = it.last_call_uuid
                     it.status = "dialing"
@@ -236,6 +237,8 @@ class Dialer:
         cfg = load_agent_settings()
         if not cfg.get("outbound_enabled", True):
             return  # switched off: campaigns stay 'running' and carry on once it is switched back on
+        if manager.draining is not None:
+            return  # an update is coming (audit T-5): nothing new is dialed; the new release carries on
         reserve = INBOUND_RESERVE if cfg.get("inbound_enabled", True) else 0
         todo = await run_db(self._plan, in_call_window(cfg), reserve)
         touched = set()
@@ -248,7 +251,10 @@ class Dialer:
                 await manager.start_phone_call(lead_id, campaign_id=campaign_id, call_uuid=call_uuid)
             except CallError as e:
                 log.warning("campaign %s lead %s: %s", campaign_id, lead_id, e)
-                if e.reason == "outbound_off":  # not a problem with the list: no pause, no attempt used
+                if e.reason in ("outbound_off", "draining"):  # not a problem with the list: no pause, no attempt used
+                    await run_db(self._requeue, todo[i:])
+                    break
+                if e.reason in compliance.WINDOW_CODES:  # the window closed while dialing: again later, no attempt used
                     await run_db(self._requeue, todo[i:])
                     break
                 if e.reason in ("superseded", "canceled"):
@@ -258,9 +264,12 @@ class Dialer:
                 elif e.status_code == 400:  # configuration problem: don't burn the list
                     await run_db(self._set_item, item_id, {"status": "pending", "attempts_delta": -1,
                                                            "last_call_uuid": previous}, call_uuid)
-                    await run_db(self._pause, campaign_id, f"paused: {e}")
-                elif e.status_code in (404, 409):  # lead deleted / Do-Not-Call
-                    await run_db(self._set_item, item_id, {"status": "skipped"}, call_uuid)
+                    name = await run_db(self._pause, campaign_id, f"paused: {e}")
+                    if name is not None:
+                        self._alert_paused(campaign_id, name, f"was paused: {e}")
+                elif e.status_code in (404, 409):  # lead deleted / Do-Not-Call / no consent (compliance)
+                    await run_db(self._set_item, item_id, {"status": "skipped", "skip_reason": e.reason or "refused"},
+                                 call_uuid)
                 # 502 (provider/dial failure): the call row exists and the done-hook already
                 # settled this item (retry, provider-error back-off or failed)
             except Exception:  # noqa: BLE001
@@ -311,13 +320,47 @@ class Dialer:
             db.commit()
 
     @staticmethod
-    def _pause(campaign_id: int, why: str = "") -> None:
+    def _pause(campaign_id: int, why: str = "") -> str | None:
+        """Pause a running campaign; returns its name when this paused it (None: it was not running)."""
         with SessionLocal() as db:
             c = db.get(Campaign, campaign_id)
             if c and c.status == "running":
                 c.status = "paused"
+                name = c.name
                 db.commit()
                 log.warning("campaign %s %s", campaign_id, why)
+                return name
+        return None
+
+    @staticmethod
+    def _pause_running(why: str) -> list[tuple[int, str]]:
+        """Pause every running campaign; returns their ids and names."""
+        with SessionLocal() as db:
+            running = db.scalars(select(Campaign).where(Campaign.status == "running")).all()
+            paused = [(c.id, c.name) for c in running]
+            for c in running:
+                c.status = "paused"
+            db.commit()
+        if paused:
+            log.warning("campaigns %s %s", [cid for cid, _ in paused], why)
+        return paused
+
+    @staticmethod
+    def _alert_paused(campaign_id: int, name: str, what: str) -> None:
+        """A paused campaign waits for a person (audit P-4): tell the team, once per campaign per repeat window."""
+        alerts.alert("campaign_paused", f'Campaign "{name}" {what.rstrip(". ")}. Its remaining leads wait until '
+                                        "someone resumes it on the Campaigns page.", key=f"campaign_paused:{campaign_id}")
+
+    def _outage(self) -> bool:
+        """A provider error was just counted: True when OUTAGE_ERRORS of them fell within OUTAGE_WINDOW_SEC."""
+        now = time.monotonic()
+        self._recent_errors.append(now)
+        while self._recent_errors and now - self._recent_errors[0] > OUTAGE_WINDOW_SEC:
+            self._recent_errors.popleft()
+        if len(self._recent_errors) < OUTAGE_ERRORS:
+            return False
+        self._recent_errors.clear()
+        return True
 
     @staticmethod
     def _settle(call_uuid: str, outcome: str) -> tuple[int | None, bool]:
@@ -372,11 +415,28 @@ class Dialer:
         if cid:
             if provider_error:
                 self._provider_errors[cid] += 1
-                if self._provider_errors[cid] >= PROVIDER_ERROR_PAUSE:
+                if self._outage():
+                    self._provider_errors.clear()
+                    why = (f"paused after {OUTAGE_ERRORS} provider errors within {OUTAGE_WINDOW_SEC / 60:.0f} minutes "
+                           "(check Settings > Test providers)")
+                    paused = await run_db(self._pause_running, why)
+                    for paused_id, _ in paused:
+                        if paused_id != cid:
+                            await run_db(publish_campaign, paused_id)
+                    if paused:  # one alert for all of them: the same outage stopped every list
+                        names = ", ".join(f'"{name}"' for _, name in paused)
+                        one = len(paused) == 1
+                        alerts.alert("campaign_paused",
+                                     f"{'Campaign' if one else 'Campaigns'} {names} {'was' if one else 'were'} {why}. "
+                                     f"{'Its' if one else 'Their'} remaining leads wait until someone resumes "
+                                     f"{'it' if one else 'them'} on the Campaigns page.",
+                                     key="campaigns_paused_outage")
+                elif self._provider_errors[cid] >= PROVIDER_ERROR_PAUSE:
                     self._provider_errors[cid] = 0
-                    await run_db(self._pause, cid,
-                                 f"paused after {PROVIDER_ERROR_PAUSE} provider errors in a row "
-                                 "(check Settings > Test providers)")
+                    why = f"paused after {PROVIDER_ERROR_PAUSE} provider errors in a row (check Settings > Test providers)"
+                    name = await run_db(self._pause, cid, why)
+                    if name is not None:
+                        self._alert_paused(cid, name, f"was {why}")
             elif outcome == "connected":
                 self._provider_errors[cid] = 0
             await run_db(publish_campaign, cid)

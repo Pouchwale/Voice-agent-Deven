@@ -53,7 +53,7 @@ const NAV: NavItem[] = [
   { id: "learned-rules", label: "Learned rules", icon: GraduationCap },
   { id: "silence", label: "Silence & hang-up", icon: Hourglass },
   { id: "feel", label: "Conversation feel", icon: Sparkles },
-  { id: "window", label: "Campaign window", icon: Clock },
+  { id: "window", label: "Calling window", icon: Clock },
   { id: "team-hours", label: "Team working hours", icon: CalendarClock },
   { id: "review-agent", label: "Review agent", icon: ClipboardCheck },
   { id: "ai-brain", label: "AI brain", icon: Brain },

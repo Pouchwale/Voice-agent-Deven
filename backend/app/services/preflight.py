@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from ..config import get_settings
-from . import sarvam
+from . import alerts, sarvam
 
 log = logging.getLogger("preflight")
 settings = get_settings()
@@ -44,19 +44,47 @@ NO_TUNNEL = "The ngrok tunnel is not running. Run start-all.bat, then call again
 # Written on a call that ended in an error while the voice provider had no credit (shown on the call's page).
 NO_CREDIT_ON_CALL = ("The voice service (Sarvam) had no credits left, so the agent could not speak. "
                      "Add credits in the Sarvam dashboard.")
+# Phone calls are held while the AI model refuses every request (no credit, a rejected key): a call would reach the
+# customer and end after their first line. Cleared by a person (Settings -> Test providers) or by a reply that works.
+NO_AI = "Calls are on hold because the AI model can't answer. {why}"
 
 _CREDIT_REFUSAL = re.compile(r"\bSarvam TTS 402\b|insufficient_quota|quota_exceeded|credits exhausted|"
                              r"no credits available", re.I)
 
 _voice_suspect: str | None = None  # why the next phone call asks the voice provider before it dials
 _link_trusted_until = 0.0          # (monotonic) the public link is not asked again before this
+_ai_down: str | None = None        # why phone calls are held: the AI provider refused for lack of credit or a bad key
 
 
 def reset() -> None:
     """Forget everything learnt so far (tests)."""
-    global _voice_suspect, _link_trusted_until
+    global _voice_suspect, _link_trusted_until, _ai_down
     _voice_suspect = None
     _link_trusted_until = 0.0
+    _ai_down = None
+
+
+# ---------------------------------------------------------------------- the AI provider
+def ai_down(why: str) -> None:
+    """The AI provider refused in a way no retry fixes (no credit, a rejected key): hold phone calls until a person checks
+    again. No request is sent to find out when it is back: that would cost money on every dial (audit N-8)."""
+    global _ai_down
+    if _ai_down is None:
+        log.error("phone calls are on hold: %s", why)
+        alerts.alert("openai_down", f"{why} Phone calls are on hold until then.", key="openai_down")
+    _ai_down = why
+
+
+def ai_ok(why: str) -> None:
+    """The AI answered again (Test providers, or a reply on any call): phone calls may be placed."""
+    global _ai_down
+    if _ai_down is not None:
+        log.warning("phone calls may be placed again: %s", why)
+    _ai_down = None
+
+
+def ai_down_reason() -> str | None:
+    return _ai_down
 
 
 # ---------------------------------------------------------------------- voice provider credit
@@ -114,6 +142,7 @@ async def voice_has_no_credit() -> bool | None:
         return None
     if status == NO_CREDIT_STATUS:
         suspect_voice("it answered that the account has no credit")  # whoever asked: the next call asks again
+        alerts.alert("sarvam_down", f"{NO_CREDIT} Phone calls are refused until then.", key="sarvam_down")
         return True
     if status < 300:
         if _voice_suspect is not None:
@@ -171,6 +200,8 @@ async def _link_blocker() -> str | None:
         return None
     if code.upper() == TUNNEL_OFFLINE:
         log.error("phone call refused: the tunnel for %s is not running (%s)", base, code)
+        alerts.alert("tunnel_offline", f"{NO_TUNNEL} Phone calls can't connect, inbound callers can't reach Heer.",
+                     key="tunnel_offline")
         return NO_TUNNEL  # never remembered: the next attempt asks again
     if status != 200:
         log.warning("public link check answered HTTP %s %s: calls are not held back for that", status, code)
@@ -182,6 +213,8 @@ async def _link_blocker() -> str | None:
 async def call_blockers() -> list[str]:
     """Definite reasons a phone call dialed now would be picked up as a silent line, in the words shown on
     the dashboard. Empty when there is none, and also when a check could not tell. Never raises."""
+    if _ai_down is not None:  # known without asking anyone: the AI refused for credit or its key
+        return [NO_AI.format(why=_ai_down)]
     try:
         found = await asyncio.gather(_voice_blocker(), _link_blocker(), return_exceptions=True)
     except asyncio.CancelledError:

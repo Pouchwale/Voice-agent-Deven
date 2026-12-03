@@ -158,10 +158,14 @@ def import_csv(file: UploadFile = File(...), db: Session = Depends(get_db)):
             continue
         existing.add(phone)
         data = lead_csv.lead_fields(row, mapping)
+        if data["consent_problem"] and len(errors) < 20:
+            errors.append(f"Row {line}: consent date '{data['consent_problem']}' not understood (use YYYY-MM-DD or "
+                          f"DD/MM/YYYY, not in the future); imported without consent")
         now = utcnow()
         rows.append({"name": data.get("name") or "", "phone": phone, "company": data.get("company"),
                      "city": data.get("city"), "email": data.get("email"),
                      "source": data.get("source") or "CSV import", "notes": data.get("notes"),
+                     "consent_source": data["consent_source"], "consent_at": data["consent_at"],
                      "extra": data["extra"], "status": "new", "interest": "unknown", "attempts": 0,
                      "created_at": now, "updated_at": now})
     for i in range(0, len(rows), 2000):  # one transaction, chunked inserts

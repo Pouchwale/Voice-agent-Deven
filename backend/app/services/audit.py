@@ -40,7 +40,8 @@ NAMES_MAX = 200          # names listed for a bulk delete
 MUTATING = ("POST", "PUT", "PATCH", "DELETE")
 # Requests that change nothing (or must never be recorded: the sign-in form carries the password).
 SKIP_PREFIXES = ("/api/auth/",)
-SKIP_PATHS = frozenset({"/api/settings/preview-voice", "/api/settings/test-providers", "/api/campaigns/csv/preview"})
+SKIP_PATHS = frozenset({"/api/settings/preview-voice", "/api/settings/test-providers", "/api/campaigns/csv/preview",
+                        "/api/alerts/test"})
 IST = timezone(timedelta(hours=5, minutes=30))
 _ACTIVE_CALL = ("queued", "initiated", "ringing", "in_progress")
 
@@ -394,9 +395,29 @@ def _call_lead_before(ctx: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _call_started(ctx: dict[str, Any]) -> dict[str, Any] | None:
-    lead_id = _int(_dict(ctx["body"]).get("lead_id"))
+    body = _dict(ctx["body"])
+    lead_id = _int(body.get("lead_id"))
+    reason = str(body.get("callback_reason") or "").strip()
+    if reason:  # a call-back the customer asked for (it may go outside the calling window): the reason is kept
+        return _entry(f"Started a call-back to {_lead_label(ctx['before'], lead_id)} (asked for: {reason[:200]})",
+                      "call", _dict(ctx["response"]).get("uuid"))
     return _entry(f"Started a call to {_lead_label(ctx['before'], lead_id)}", "call",
                   _dict(ctx["response"]).get("uuid"))
+
+
+def _drain_started(ctx: dict[str, Any]) -> dict[str, Any] | None:
+    reason = str(_dict(ctx["body"]).get("reason") or "").strip()
+    waiting = _int(_dict(ctx["response"]).get("active_calls")) or 0
+    return _entry(f"Paused new calls for an update{f' ({reason[:150]})' if reason else ''}"
+                  + (f": waiting for {_plural(waiting, 'call')} in progress" if waiting else ""))
+
+
+def _drain_ended(ctx: dict[str, Any]) -> dict[str, Any] | None:
+    return _entry("Allowed new calls again (the update was called off)")
+
+
+def _restarted(ctx: dict[str, Any]) -> dict[str, Any] | None:
+    return _entry(f"Restarted Heer for an update (it was running release {_dict(ctx['response']).get('release')})")
 
 
 def _call_hung_up(ctx: dict[str, Any]) -> dict[str, Any] | None:
@@ -510,6 +531,11 @@ SPECS: tuple[Spec, ...] = (
          _inbound_connected),
     Spec("DELETE", "/api/inbound/setup", "inbound", "inbound.disconnect", "Disconnected inbound calls",
          _inbound_disconnected),
+    # an update (ops/deploy.ps1 sends X-Actor "deploy script"; audit T-5)
+    Spec("POST", "/api/admin/drain", "calls", "admin.drain", "Paused new calls for an update", _drain_started,
+         body=True),
+    Spec("DELETE", "/api/admin/drain", "calls", "admin.resume", "Allowed new calls again", _drain_ended),
+    Spec("POST", "/api/admin/restart", "calls", "admin.restart", "Restarted Heer for an update", _restarted),
 )
 
 

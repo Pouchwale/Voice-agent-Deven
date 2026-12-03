@@ -10,12 +10,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from . import models  # noqa: F401  (register tables)
+from . import release
 from .config import get_settings
 from .db import Base, engine
-from .routers import (activity, analytics, auth, calls, campaigns, dashboard, inbound, inbound_stats, leads, live,
-                      review, settings as settings_router, telephony)
+from .routers import (activity, admin, alerts as alerts_router, analytics, auth, calls, campaigns, dashboard, inbound,
+                      inbound_stats, leads, live, review, settings as settings_router, telephony)
 from .security import AccessGuard
-from .services import inbound_audio, inbound_sync, steady_voice
+from .services import alerts, inbound_audio, inbound_sync, steady_voice
 from .services.agent_config import load_agent_settings
 from .services.audit import AuditMiddleware
 from .services.analysis import RETRY_AFTER_SEC, analyze_call
@@ -137,6 +138,19 @@ def _migrate() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     bus.bind_loop(asyncio.get_running_loop())
+    # which code, which data (audit T-5): first in the log, and no start at all on a missing database
+    for line in release.startup_lines(engine.url.database):
+        log.info(line)
+    problem = release.database_problem(engine.url.database)
+    if problem:
+        log.critical("refusing to start: %s. The data folder is probably wrong (HEER_DATA_DIR, or data_dir in the "
+                     "release's RELEASE.json); nothing was created or changed.", problem)
+        raise RuntimeError(f"refusing to start: {problem}")
+    # read before this run logs anything: was the last stop clean, and when was the backend last seen alive?
+    stopped_cleanly = alerts.previous_stop_was_clean()
+    last_seen = alerts.last_log_time(get_settings().recordings_dir.parent / "logs" / "backend.log")
+    supervisor_note = alerts.take_supervisor_note()  # why ops/heer-supervisor.ps1 had to start it again, if it did
+    alerts.mark_running()  # removed again by a clean shutdown below
     Base.metadata.create_all(engine)
     _add_columns()
     recovered, to_analyze = manager.recover_on_startup()
@@ -160,10 +174,18 @@ async def lifespan(app: FastAPI):
     missing = manager.provider_problems(phone=True)
     if missing:
         log.warning("Not ready for phone calls: %s", "; ".join(missing))
+    if not stopped_cleanly:  # a closed terminal, a crash, the PC switched off (audit T-1, P-4)
+        alerts.alert("unclean_restart",
+                     "Heer's backend has started again after stopping without a clean shutdown"
+                     + (f" (last sign of life in the log: {last_seen})" if last_seen else "")
+                     + ". Calls could not be made or answered in between. "
+                     + (supervisor_note or "If nobody restarted it on purpose, check the PC (sleep, power, the "
+                                           "terminal windows)."), severity="warning")
     yield
     await inbound_sync.stop()
     await dialer.stop()
     await manager.shutdown()
+    alerts.mark_clean_shutdown()
 
 
 app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
@@ -182,7 +204,7 @@ app.add_middleware(
 
 for r in (auth.router, leads.router, calls.router, campaigns.router, dashboard.router, analytics.router,
           settings_router.router, live.router, inbound.router, inbound_stats.router, review.router,
-          activity.router):
+          activity.router, alerts_router.router, admin.router):
     app.include_router(r)
 # Plivo and Vobiz share one webhook / media-stream router (same protocol); URLs use the active provider's prefix.
 for prefix in ("/plivo", "/vobiz"):
@@ -191,4 +213,5 @@ for prefix in ("/plivo", "/vobiz"):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok"}
+    """Up, which release (audit T-5: a deploy waits for the new release id here), and whether an update drains it."""
+    return {"status": "ok", **release.health(), "draining": manager.draining is not None}

@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { Switch } from "@/components/ui/Switch";
 import { cn } from "@/lib/cn";
 import { formatDuration } from "@/lib/format";
-import type { SectionProps } from "./model";
+import { ALL_DAYS, LEGAL_END, LEGAL_START, type SectionProps } from "./model";
 import { NumberField, SettingsSection, TimeField } from "./SettingsSection";
 
 /** Removable word chips + an input that adds on Enter (commas stay: "जी, समझ गई" is one filler). */
@@ -152,6 +152,18 @@ export function ConversationSection({ form, set, errors }: SectionProps) {
           checked={form.mood_matching ?? true}
           onChange={(v) => set("mood_matching", v)}
         />
+        <Switch
+          label="Hear voices over noise"
+          description="On: each sentence is measured against the background noise as it is right now, so a customer talking over a fan or traffic is answered. A TV or a voice far away is still ignored. Off: the older check, which dropped some real answers when the line was noisy."
+          checked={form.noise_gate_v2 ?? true}
+          onChange={(v) => set("noise_gate_v2", v)}
+        />
+        <Switch
+          label="Numbers only from our facts"
+          description="On: a price, size, thickness, percentage, weight or delivery time she says must come from the Knowledge base, her script or the customer's own words. Any other number is replaced by “our expert will tell you”. Off: only rupee amounts and discounts are checked, as before."
+          checked={form.guard_numbers_traceable ?? true}
+          onChange={(v) => set("guard_numbers_traceable", v)}
+        />
       </div>
       <div className="grid gap-4 border-t border-line pt-5 sm:grid-cols-[200px_1fr] sm:items-end">
         <NumberField
@@ -237,16 +249,48 @@ export function TeamHoursSection({ form, set, errors }: SectionProps) {
   );
 }
 
+/** Every outbound call keeps to these days and hours: Call now, campaigns and call-backs (backend
+ * services/compliance.py, audit T-12). Consent is checked only while "Consent required" is on. */
 export function CampaignWindowSection({ form, set, errors }: SectionProps) {
+  const days = form.call_days ?? ALL_DAYS;
+  const toggle = (day: number) =>
+    set("call_days", days.includes(day) ? days.filter((d) => d !== day) : [...days, day].sort((a, b) => a - b));
   return (
     <SettingsSection
       id="window"
-      title="Campaign window"
-      subtitle="Campaigns only dial inside this window (IST). Manual calls and browser tests ignore it."
+      title="Calling window"
+      subtitle={`Every outbound call keeps to these days and hours (IST): Call now, campaigns and call-backs. Never before ${LEGAL_START} or after ${LEGAL_END}. A call-back the customer asked for may go outside the days and hours with its reason written, never outside ${LEGAL_START} to ${LEGAL_END}. Browser tests ignore it.`}
       icon={<Clock />}
       tone="subtle"
     >
-      <div className="grid gap-4 sm:grid-cols-2">
+      <fieldset>
+        <legend className="field-label">Calling days</legend>
+        <div className="mt-1 flex flex-wrap gap-2" role="group" aria-label="Calling days">
+          {WEEKDAYS.map((name, day) => {
+            const on = days.includes(day);
+            return (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggle(day)}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-[13px] font-medium",
+                  on ? "border-primary-tint-strong bg-primary-tint text-primary" : "border-line bg-white text-muted hover:bg-canvas",
+                )}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+        {errors.call_days ? (
+          <p className="mt-1.5 text-[13px] text-fg" role="alert">
+            {errors.call_days}
+          </p>
+        ) : null}
+      </fieldset>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <TimeField
           label="Start (IST)"
           value={form.call_window_start}
@@ -258,6 +302,25 @@ export function CampaignWindowSection({ form, set, errors }: SectionProps) {
           value={form.call_window_end}
           onChange={(v) => set("call_window_end", v)}
           error={errors.call_window_end}
+        />
+      </div>
+      <div className="mt-5 grid gap-4 border-t border-line pt-5 sm:grid-cols-[1fr_200px]">
+        <Switch
+          label="Consent required"
+          description="On: only leads with a recorded consent to be called are phoned, while it is recent enough. Record it on the lead or with a CSV column such as “consent date” and “consent source”. Leave off until the rule is confirmed: no lead has consent recorded yet, so on would stop every call."
+          checked={form.require_consent ?? false}
+          onChange={(v) => set("require_consent", v)}
+        />
+        <NumberField
+          label="Consent valid for"
+          unit="days"
+          min={1}
+          max={365}
+          step={1}
+          value={form.consent_valid_days ?? 7}
+          onChange={(v) => set("consent_valid_days", v)}
+          error={errors.consent_valid_days}
+          hint="An older consent no longer counts."
         />
       </div>
     </SettingsSection>

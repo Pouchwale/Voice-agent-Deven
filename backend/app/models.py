@@ -41,6 +41,9 @@ class Lead(Base):
     extra: Mapped[Any] = mapped_column(JSONText, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+    # consent to be called (audit T-12): where it came from and when; checked only while Settings require_consent is on
+    consent_source: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    consent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
     calls: Mapped[list["Call"]] = relationship(back_populates="lead", order_by="desc(Call.id)")
 
@@ -78,6 +81,7 @@ class CampaignLead(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     last_call_uuid: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    skip_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)  # why it was skipped: dnc, no_consent, ...
 
     campaign: Mapped[Campaign] = relationship(back_populates="items")
     lead: Mapped[Lead] = relationship()
@@ -153,7 +157,10 @@ class TranscriptTurn(Base):
     text: Mapped[str] = mapped_column(Text)
     offset_ms: Mapped[int] = mapped_column(Integer, default=0)  # ms since call start
     interrupted: Mapped[bool] = mapped_column(Boolean, default=False)
-    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)  # agent: user-end -> first audio
+    # agent: speech recognition's end of speech -> first audio sent (the old measure, kept for older calls)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # agent: the customer's voice ended -> her answer starts playing (what they wait; cut-off replies included)
+    heard_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     call: Mapped[Call] = relationship(back_populates="turns")
@@ -263,3 +270,19 @@ class ReviewSuggestion(Base):
     decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     applied_value: Mapped[Any] = mapped_column(JSONText, nullable=True)  # what was saved (may be edited)
     change_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the settings history entry
+
+
+class Alert(Base):
+    """A message sent to the team about something that needs a person (services/alerts.py), kept for the record:
+    what, when, through which channels, and whether it arrived."""
+
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    kind: Mapped[str] = mapped_column(String(40))               # openai_down, sarvam_down, campaign_paused, ...
+    severity: Mapped[str] = mapped_column(String(10), default="error")  # error | warning | info
+    text: Mapped[str] = mapped_column(Text)
+    channels: Mapped[str] = mapped_column(String(60), default="")  # the channels tried, e.g. "email,webhook"
+    delivered: Mapped[bool] = mapped_column(Boolean, default=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)  # why a channel failed, or no channel set

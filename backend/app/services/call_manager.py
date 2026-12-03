@@ -15,6 +15,7 @@ import logging
 import re
 import time
 import uuid as uuidlib
+from collections import deque
 from datetime import timedelta
 from typing import Any, AsyncIterator, Awaitable, Callable
 
@@ -27,8 +28,8 @@ from ..config import get_settings
 from ..db import SessionLocal, UTCDateTime, utcnow
 from ..defaults import DEFAULT_AGENT_SETTINGS
 from ..models import ACTIVE_CALL_STATUSES, Call, CampaignLead, Lead, TranscriptTurn
-from ..schemas import call_list_out, lead_out
-from . import inbound_audio, preflight, steady_voice, telephony
+from ..schemas import call_list_out, iso as _iso, lead_out
+from . import alerts, compliance, inbound_audio, preflight, steady_voice, telephony
 from .agent_config import load_agent_settings
 from .analysis import RETRY_AFTER_SEC, analyze_call
 from .events import bus, spawn
@@ -56,12 +57,17 @@ OUTBOUND_GREETING_WAIT = 4.0                 # outbound greetings were synthesis
 MEMORY_WAIT = 1.5
 CALLBACK_WINDOW = timedelta(days=7)          # our call returns a missed inbound call this recent
 _OUR_SIDE_HANGUP = {"4010", "7011", "8011"}  # stream ended / answer URL unreachable / invalid XML
+ERROR_ALERT_COUNT = 3                        # calls ending in a provider error, on any line (campaign, manual, inbound),
+ERROR_ALERT_WINDOW_SEC = 600.0               # within this window: the team gets an alert (audit P-4)
 
 FAILED_SUMMARY = "Call failed on our side — call back"
 HUNG_UP_SUMMARY = "Caller hung up before the agent answered"
 RESTART_SUMMARY = "Call dropped (server restarted) — call back"
 OFFLINE_SUMMARY = "Missed while the agent was offline — call back"
 SUPERSEDED_SUMMARY = "Cancelled: the customer called us at the same moment"
+# While an update drains the backend (audit T-5): what Call now / a browser test says, and the missed call's summary.
+DRAIN_MESSAGE = "Heer is being updated: new calls are paused for a few minutes. Try again shortly."
+DRAIN_SUMMARY = "Missed inbound call — Heer was being updated (new calls were paused for a few minutes)"
 RATE_LIMIT_SUMMARY = (f"Missed inbound call — rejected: more than {INBOUND_RATE_LIMIT} calls from this number "
                       "in 10 minutes")
 _UNAVAILABLE_SUMMARY = {
@@ -75,7 +81,8 @@ class CallError(Exception):
         super().__init__(message)
         self.status_code = status_code
         self.retryable = retryable  # provider-side problem: retry later, don't count the attempt
-        # what the dialer needs to know: outbound_off | not_found | dnc | lead_busy | superseded | canceled
+        # what the dialer needs to know: outbound_off | not_found | dnc | lead_busy | superseded | canceled, or a
+        # compliance refusal: outside_window | outside_days | outside_legal_hours | no_consent | consent_expired
         self.reason = reason
 
 
@@ -230,6 +237,18 @@ async def settled(task: asyncio.Future | None, timeout: float) -> Any:
         return None
 
 
+def session_outcome(user_words: int, end_reason: str | None, agent_audio_ms: int, failure, replies_ok: int) -> str:
+    """How a finished phone call counts for its campaign item (dialer._settle).
+
+    provider_error (retried later, the attempt not counted): the call ended in an error and the customer heard nothing
+    from us, or it failed on our side before they heard any answer, even if they had spoken. During an OpenAI outage
+    every call ended after the customer's first line and counted as "connected", so the dialer marked each lead done
+    after one broken call (audit 2026-12-02, N-8). connected: they spoke and the call didn't fail before an answer."""
+    if end_reason == "error" and (agent_audio_ms == 0 or (failure is not None and replies_ok == 0)):
+        return "provider_error"
+    return "connected" if user_words > 0 else "no_answer"
+
+
 class CallManager:
     def __init__(self) -> None:
         self.sessions: dict[str, CallSession] = {}
@@ -237,15 +256,28 @@ class CallManager:
         self.done_hooks: list[DoneHook] = []
         self._finished: set[str] = set()
         self._analyzed: set[str] = set()
+        self._error_times: deque[float] = deque()  # (monotonic) calls that ended in a provider error, for the alert
         self.hangup_received: set[str] = set()
         self.hangup_codes: dict[str, str] = {}  # call -> the code in the provider's hang-up message
         self._watchdog_task: asyncio.Task | None = None
+        # An update is coming (POST /api/admin/drain, ops/deploy.ps1): no new calls; {"since", "reason"} or None
+        self.draining: dict | None = None
         # Provider CallUUID -> [lock, users]: one answer / hangup handler at a time per inbound call
         self._inbound_locks: dict[str, list] = {}
         # Provider CallUUID -> (monotonic time, payload): hangups that arrived before their answer request
         self._early_hangups: dict[str, tuple[float, dict]] = {}
 
     # ------------------------------------------------------------------ helpers
+    @staticmethod
+    def _compliance(lead_id: int, cfg: dict, purpose: str, callback_reason: str | None) -> compliance.Decision:
+        """services/compliance.py on this lead, now (reads the lead only: nothing is written)."""
+        with SessionLocal() as db:
+            lead = db.get(Lead, lead_id)
+            if lead is None:
+                raise CallError("Lead not found", 404, reason="not_found")
+            decision = compliance.check(lead, cfg, purpose=purpose, callback_reason=callback_reason)
+        return compliance.logged(decision, lead_id, purpose)
+
     def provider_problems(self, phone: bool = True) -> list[str]:
         problems = []
         if not settings.openai_ready:
@@ -269,6 +301,37 @@ class CallManager:
         if not settings.public_base_url.startswith("https://"):
             out.append("PUBLIC_BASE_URL is not https")
         return out
+
+    # ------------------------------------------------------------------ drain (audit T-5: an update cuts no call)
+    def start_drain(self, reason: str = "") -> None:
+        """No new calls from now on: the dialer waits, Call now and browser tests are refused, inbound callers hear
+        the unavailable message (a missed call to call back). Calls in progress go on to their normal end."""
+        if self.draining is None:
+            self.draining = {"since": utcnow(), "reason": reason.strip()[:200]}
+            log.warning("drain started%s: no new calls; %d call(s) in progress", f" ({reason.strip()})" if
+                        reason.strip() else "", self.active_count())
+
+    def stop_drain(self) -> None:
+        if self.draining is not None:
+            self.draining = None
+            log.warning("drain ended: calls are allowed again")
+
+    def drain_state(self) -> dict:
+        with SessionLocal() as db:
+            rows = db.execute(select(Call.uuid, Call.direction, Call.channel, Call.status, Call.started_at)
+                              .where(Call.status.in_(ACTIVE_CALL_STATUSES)).order_by(Call.id)).all()
+        d = self.draining
+        return {"draining": d is not None, "since": _iso(d["since"]) if d else None, "reason": d["reason"] if d else None,
+                "active_calls": len(rows),
+                "calls": [{"uuid": r.uuid, "direction": r.direction or "outbound", "channel": r.channel,
+                           "status": r.status, "started_at": _iso(r.started_at)} for r in rows]}
+
+    def restart_problem(self) -> str | None:
+        """Why a restart for an update must wait, or None (drained and no call in progress)."""
+        if self.draining is None:
+            return "Pause new calls first (POST /api/admin/drain), then restart once no call is in progress."
+        n = self.active_count()
+        return f"{n} call(s) still in progress: restart once they have ended." if n else None
 
     def active_count(self, campaign_id: int | None = None) -> int:
         with SessionLocal() as db:
@@ -321,10 +384,20 @@ class CallManager:
 
     # ------------------------------------------------------------------ phone (outbound)
     async def start_phone_call(self, lead_id: int, campaign_id: int | None = None,
-                               call_uuid: str | None = None) -> dict:
+                               call_uuid: str | None = None, *, callback_reason: str | None = None) -> dict:
+        """callback_reason: a call-back the customer asked for, in a few words (may go outside the calling window and
+        days, never outside the outer bounds: services/compliance.py)."""
         cfg = load_agent_settings()
         if not cfg.get("outbound_enabled", True):
             raise CallError("Outbound calling is turned off in Settings.", 400, reason="outbound_off")
+        if self.draining is not None:
+            raise CallError(DRAIN_MESSAGE, 409, reason="draining")
+        # Every outbound path passes here: the compliance check comes before any row is written and before any provider
+        # is asked anything (audit T-12: "Call now" never checked the calling window).
+        purpose = "campaign" if campaign_id else ("callback" if (callback_reason or "").strip() else "manual")
+        decision = await run_db(self._compliance, lead_id, cfg, purpose, callback_reason)
+        if not decision.allowed:
+            raise CallError(decision.message, 409, reason=decision.code)
         problems = self.provider_problems(phone=True)
         if problems:
             raise CallError("Cannot place call: " + "; ".join(problems))
@@ -514,6 +587,8 @@ class CallManager:
                                   direction: str = "outbound") -> tuple[dict, dict]:
         """A test call in the browser. direction "inbound" rehearses a customer calling US (stored as an
         inbound row, still channel 'browser', so it never counts in KPIs)."""
+        if self.draining is not None:
+            raise CallError(DRAIN_MESSAGE, 409, reason="draining")
         problems = self.provider_problems(phone=False)
         if problems:
             raise CallError("Cannot start test call: " + "; ".join(problems))
@@ -638,6 +713,8 @@ class CallManager:
                 log.warning("inbound from %s rejected: %d calls in the last 10 minutes", caller["from_number"], recent)
                 return "lines_busy", RATE_LIMIT_SUMMARY, "busy"
         reply = "reject" if cfg.get("inbound_off_action") == "reject" else "message"
+        if self.draining is not None:  # an update is coming: the call could be cut half-way (audit T-5)
+            return "inbound_off", DRAIN_SUMMARY, reply
         if not cfg.get("inbound_enabled", True):
             return "inbound_off", _UNAVAILABLE_SUMMARY["inbound_off"], reply
         blockers = self.inbound_blockers()
@@ -872,12 +949,9 @@ class CallManager:
     async def session_finished(self, session: CallSession) -> None:
         if self.sessions.get(session.uuid) is session:
             del self.sessions[session.uuid]
-        if session.user_words > 0:
-            outcome = "connected"
-        elif session.end_reason == "error" and session.agent_audio_ms == 0:
-            outcome = "provider_error"  # our failure, the customer heard nothing: retry, don't count
-        else:
-            outcome = "no_answer"
+        failure = getattr(session, "failure", None)
+        outcome = session_outcome(session.user_words, session.end_reason, session.agent_audio_ms, failure,
+                                  getattr(session, "replies_ok", 0))
 
         def lead_update() -> None:
             with SessionLocal() as db:
@@ -894,10 +968,27 @@ class CallManager:
 
         await run_db(lead_update)
         if session.end_reason == "error":
-            # a voice provider without credit ends calls exactly like this: the next phone call asks it first
-            preflight.suspect_voice(f"call {session.uuid} ended with an error")
-            spawn(self._explain_error_end(session.uuid))
+            if failure is None or failure.provider.startswith("sarvam"):
+                # a voice provider without credit ends calls exactly like this: the next phone call asks it first
+                preflight.suspect_voice(f"call {session.uuid} ended with an error")
+                spawn(self._explain_error_end(session.uuid))
+            else:
+                # the AI or our own code failed, not the voice: asking the voice provider proves nothing (audit N-8);
+                # the call's page says what failed (written before the scoring starts, which may fail for the same reason)
+                await self._note_failure(session.uuid, failure.message)
+            if failure is not None and failure.stops_the_provider:  # no credit or a rejected key: a person must act
+                provider = "openai" if failure.provider == "openai" else "sarvam"
+                alerts.alert(f"{provider}_down", f"{failure.message} A call has just ended because of it.",
+                             key=f"{provider}_down")
         spawn(self._analyze_then_hooks(session.uuid, outcome))
+
+    async def _note_failure(self, call_uuid: str, note: str) -> None:
+        try:
+            out = await run_db(self._note_error, call_uuid, note)
+            if out:
+                bus.publish({"type": "call.update", "call": out})
+        except Exception:  # noqa: BLE001
+            log.exception("could not note why %s ended with an error", call_uuid)
 
     async def _explain_error_end(self, call_uuid: str) -> None:
         """A call that ended with an error gets its reason written on it when the reason can be proven at
@@ -945,11 +1036,28 @@ class CallManager:
         self._finished.add(call_uuid)
         if len(self._finished) > 5000:
             self._finished = set(list(self._finished)[-1000:])
+        if outcome == "provider_error":
+            self._count_provider_error()
         for hook in self.done_hooks:
             try:
                 await hook(call_uuid, outcome)
             except Exception:  # noqa: BLE001
                 log.exception("done hook failed")
+
+    def _count_provider_error(self) -> None:
+        """ERROR_ALERT_COUNT calls ending in a provider error within ERROR_ALERT_WINDOW_SEC tell the team (audit P-4). The
+        dialer's breaker pauses campaigns on a similar count, but nothing else watches manual and inbound calls."""
+        now = time.monotonic()
+        self._error_times.append(now)
+        while self._error_times and now - self._error_times[0] > ERROR_ALERT_WINDOW_SEC:
+            self._error_times.popleft()
+        if len(self._error_times) >= ERROR_ALERT_COUNT:
+            count = len(self._error_times)
+            self._error_times.clear()
+            alerts.alert("provider_errors",
+                         f"{count} calls ended in a provider error within {ERROR_ALERT_WINDOW_SEC / 60:.0f} minutes. "
+                         "Settings > Test providers shows which service fails; each call's page says what failed.",
+                         key="provider_errors")
 
     async def finish_unanswered(self, call_uuid: str, status: str, end_reason: str, error: str | None = None,
                                 duration: float | None = None, outcome: str | None = None,

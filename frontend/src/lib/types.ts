@@ -77,6 +77,9 @@ export interface Lead {
   attempts: number;
   last_called_at: string | null;
   last_summary: string | null;
+  /** Where and when the person agreed to be called (audit T-12). Optional: absent from an older backend. */
+  consent_source?: string | null;
+  consent_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -131,14 +134,18 @@ export interface TranscriptTurn {
   text: string;
   offset_ms: number; // ms since call start (use for timestamps + seek in recording)
   interrupted: boolean; // agent turn cut off by customer barge-in
-  latency_ms: number | null; // agent response latency
+  latency_ms: number | null; // old measure: speech recognition's end of speech -> first audio
+  heard_ms: number | null; // the customer's voice ended -> her answer heard (newer agent turns)
   created_at: string;
 }
 
 export type Sentiment = "positive" | "neutral" | "negative";
 
 export interface CallMetrics {
-  avg_latency_ms?: number;
+  avg_latency_ms?: number; // old measure (from speech recognition's end of speech)
+  heard_ms_p50?: number; // the wait for her answer: median over the call's replies (newer calls)
+  heard_ms_p95?: number;
+  heard_turns?: number;
   turns?: number;
   user_words?: number;
   agent_words?: number;
@@ -165,6 +172,8 @@ export interface CallMetrics {
       | "colour"
       | "moq_reason"
       | "smell"
+      /** A price, size, percentage or time that is in none of her facts (Settings: guard_numbers_traceable). */
+      | "untraceable_number"
       | "asked_again"
       | "busy_question"
       | "wrong_number"
@@ -250,6 +259,7 @@ export interface Campaign {
   concurrency: number;
   max_attempts: number;
   retry_delay_min: number;
+  /** No longer used: every campaign keeps to the calling window and days (Settings). Kept for older records. */
   respect_call_window: boolean;
   created_at: string;
   started_at: string | null;
@@ -305,9 +315,19 @@ export interface AgentSettings {
   listening_sounds?: boolean; // soft "हम्म" / "जी" in the pauses of a long customer sentence
   natural_variation?: boolean; // slightly different pace per reply, short breaths between sentences
   mood_matching?: boolean; // shorter and calmer with a busy / irritated customer, warmer with a friendly one
+  /** Phone calls: judge how loud a sentence is against the noise as it is now (audit S-2). Off = the older check. */
+  noise_gate_v2?: boolean;
+  /** A price, size, percentage, weight or time she says must be in her facts or the customer's words (audit N-3). */
+  guard_numbers_traceable?: boolean;
   max_call_sec: number;
-  call_window_start: string; // "HH:MM" IST, campaigns only
+  /** "HH:MM" IST, inside 09:00-21:00: every outbound call (Call now, campaigns, call-backs) keeps to it. */
+  call_window_start: string;
   call_window_end: string;
+  /** Days outbound calls may go out (0 = Monday .. 6 = Sunday). Optional: absent from an older backend. */
+  call_days?: number[];
+  /** On: only leads with a recorded consent no older than consent_valid_days are phoned. */
+  require_consent?: boolean;
+  consent_valid_days?: number;
   /** When our sales team works (0 = Monday .. 6 = Sunday): Heer promises call-backs "today" or "next working day". */
   team_days: number[];
   team_hours_start: string; // "HH:MM" IST
@@ -584,6 +604,7 @@ export interface CampaignCreate {
   concurrency?: number;
   max_attempts?: number;
   retry_delay_min?: number;
+  /** Ignored by the backend now: every campaign keeps to the calling window (audit T-12). */
   respect_call_window?: boolean;
 }
 
@@ -605,6 +626,8 @@ export interface CampaignItem {
   /** When a pending number will be retried (null = as soon as a line is free). */
   next_attempt_at: string | null;
   result: CampaignResult;
+  /** Why a skipped number was skipped: dnc | no_consent | consent_expired | not_found | refused. */
+  skip_reason?: string | null;
   last_call: CampaignItemCall | null;
 }
 
@@ -759,8 +782,12 @@ export interface Analytics {
     warm: number;
     cold: number;
     qualified: number;
-    avg_latency_ms: number | null;
+    avg_latency_ms: number | null; // old measure, kept for older calls
     p90_latency_ms: number | null;
+    p50_heard_ms: number | null; // the wait for her answer (voice end -> heard), median over replies
+    p95_heard_ms: number | null;
+    heard_turns: number; // replies with the new measure in range (0 = only older calls)
+    heard_under_target_pct: number | null;
     inbound: number; // inbound calls in range (dialed/connected/funnel above are OUTBOUND only)
     inbound_answered: number;
     inbound_missed: number;
@@ -785,7 +812,7 @@ export interface Analytics {
   objections: { tag: string; label: string; count: number }[];
   qualification: { question: string; answered: number; partial: number; not_asked: number }[];
   campaigns: { id: number; name: string; dialed: number; connected: number; hot: number; warm: number; cold: number; avg_rating: number | null }[];
-  latency_by_day: { date: string; avg_ms: number | null }[];
+  latency_by_day: { date: string; avg_ms: number | null; p50_heard_ms: number | null }[];
 }
 
 export interface AnalyticsParams {

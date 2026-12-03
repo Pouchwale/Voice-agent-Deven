@@ -39,6 +39,8 @@ model Lead {
   extra        String?                             // JSON
   createdAt    DateTime       @default(now()) @map("created_at")
   updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at")
+  consentSource String?       @map("consent_source") // where the person agreed to be called (audit T-12)
+  consentAt    DateTime?      @map("consent_at")     // when; checked only while Settings require_consent is on
   calls        Call[]
   campaigns    CampaignLead[]
 
@@ -76,6 +78,7 @@ model CampaignLead {
   attempts      Int       @default(0)
   nextAttemptAt DateTime? @map("next_attempt_at")
   lastCallUuid  String?   @map("last_call_uuid")
+  skipReason    String?   @map("skip_reason") // why it was skipped: dnc | no_consent | consent_expired | ...
   campaign      Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   lead          Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
 
@@ -141,6 +144,7 @@ model TranscriptTurn {
   offsetMs    Int      @default(0) @map("offset_ms")
   interrupted Boolean  @default(false)
   latencyMs   Int?     @map("latency_ms")
+  heardMs     Int?     @map("heard_ms") // the customer's voice ended -> her answer heard (newer calls)
   createdAt   DateTime @default(now()) @map("created_at")
   call        Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
 
@@ -246,4 +250,18 @@ model ReviewSuggestion {
 
   @@index([status, id], map: "ix_review_suggestions_status")
   @@map("review_suggestions")
+}
+
+// An alert sent to the team about something that needs a person (backend services/alerts.py), kept for the record.
+model Alert {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now()) @map("created_at")
+  kind      String // openai_down | sarvam_down | provider_errors | campaign_paused | tunnel_offline | unclean_restart | test
+  severity  String   @default("error") // error | warning | info
+  text      String
+  channels  String   @default("") // the channels tried, e.g. "email,webhook"
+  delivered Boolean  @default(false)
+  error     String?  // why a channel failed, or "no alert channel is set"
+
+  @@map("alerts")
 }

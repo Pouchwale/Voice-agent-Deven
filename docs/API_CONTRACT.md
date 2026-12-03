@@ -45,6 +45,9 @@ interface Lead {
   attempts: number;                // OUR dial attempts (inbound calls never change it)
   last_called_at: string | null;   // last contact in either direction (inbound calls set it, missed ones too)
   last_summary: string | null;
+  // consent to be called (audit T-12): where and when the person agreed; checked only while Settings require_consent is
+  // on. Set with POST/PATCH /api/leads or a CSV column ("consent source", "consent date": YYYY-MM-DD or DD/MM/YYYY, IST)
+  consent_source: string | null; consent_at: string | null;
   created_at: string; updated_at: string;
 }
 
@@ -76,7 +79,8 @@ interface TranscriptTurn {
   id: number; role: "agent" | "user" | "system"; text: string;
   offset_ms: number;            // ms since call start (use for timestamps + seek in recording)
   interrupted: boolean;         // agent turn cut off by customer barge-in
-  latency_ms: number | null;    // agent response latency
+  latency_ms: number | null;    // old measure: speech recognition's end of speech -> first audio
+  heard_ms: number | null;      // the customer's voice ended -> her answer heard (newer agent turns; cut-off ones too)
   created_at: string;
 }
 
@@ -85,7 +89,9 @@ interface CallDetail extends CallListItem {
   qualification: QualificationItem[] | null;
   key_points: string[] | null; objections: string[] | null;
   metrics: {
-    avg_latency_ms?: number; turns?: number; user_words?: number; agent_words?: number; agent_audio_ms?: number;
+    avg_latency_ms?: number;  // old measure (older calls)
+    heard_ms_p50?: number; heard_ms_p95?: number; heard_turns?: number;  // the wait for her answer, over the call's replies
+    turns?: number; user_words?: number; agent_words?: number; agent_audio_ms?: number;
     objection_tags?: string[];
     call_reason?: CallReason | null;         // inbound calls
     promised_to_customer?: string | null;    // what WE promised them (e.g. "Expert calls tomorrow 11 am with a quote")
@@ -95,10 +101,11 @@ interface CallDetail extends CallListItem {
     asked_not_to_be_called?: boolean;        // the analysis: "never call again" (not "later") -> the lead became "dnc"
     deletion_request?: boolean;              // asked us to delete their recording / number (heard on the call or found
                                              // by the analysis): a person decides, nothing is deleted automatically
-    guard?: { turn: number; kind: "money" | "discount" | "order" | "colour" | "moq_reason" | "smell" | "asked_again" | "busy_question" | "wrong_number" | "company_name" | "small_order" | "refused_product" | "repeated" | "repeated_handover" | "same_answer" | "kept_asking" | "early_goodbye";
+    guard?: { turn: number; kind: "money" | "discount" | "order" | "colour" | "moq_reason" | "smell" | "untraceable_number" | "asked_again" | "busy_question" | "wrong_number" | "company_name" | "small_order" | "refused_product" | "repeated" | "repeated_handover" | "same_answer" | "kept_asking" | "early_goodbye";
               said: string; spoken: string }[];
                                              // sentences changed or left out before the voice: the reply guard's (moq_reason:
-                                             // cut short), a question about something settled, a goodbye nobody asked for,
+                                             // cut short; untraceable_number: a price, size, percentage or time in none of
+                                             // her facts, Settings guard_numbers_traceable), a question about something settled, a goodbye nobody asked for,
                                              // "our expert will ..." again (left out, or said in other words). "kept_asking":
                                              // our own closing message, short reply or goodbye (`said`: "closing" | "short" |
                                              // "goodbye") to a customer who keeps asking for the same thing
@@ -109,6 +116,9 @@ interface CallDetail extends CallListItem {
                word: string; pause_ms?: number }[];
                                              // her small sounds; "pause" = the silence between a filler and her answer
     kept_going?: number;                     // times the call went on when it would have ended without the customer wanting it
+    discarded?: { at_ms: number; why: "near-silent" | "no voice"; text: string; level: number; voice?: number }[];
+                                             // phone calls: transcripts not answered (at most 50), with the loudness that
+                                             // decided it and how voice-like it was (0-1); the review agent sees them
   } | null;
   error: string | null;
   recording_url: string | null;     // relative: "/api/calls/{uuid}/recording" -> prefix with API base
@@ -120,7 +130,8 @@ interface Page<T> { items: T[]; total: number; page: number; page_size: number; 
 
 interface Campaign {
   id: number; name: string; status: "draft" | "running" | "paused" | "completed";
-  concurrency: number; max_attempts: number; retry_delay_min: number; respect_call_window: boolean;
+  concurrency: number; max_attempts: number; retry_delay_min: number;
+  respect_call_window: boolean;    // no longer used: every campaign keeps to the calling window and days (kept for old rows)
   created_at: string; started_at: string | null; completed_at: string | null;
   counts: { total: number; pending: number; dialing: number; done: number; failed: number; skipped: number };
   interest_counts: { unknown: number; cold: number; warm: number; hot: number };
@@ -152,7 +163,11 @@ interface AgentSettings {
   fillers_enabled: boolean; filler_words: string[]; filler_delay_ms: number;
   pronunciations: string[];        // "written = spoken" rules for the voice only, e.g. "PouchWale = पाउचवाले"
   barge_in_enabled: boolean; max_call_sec: number;
-  call_window_start: string; call_window_end: string;   // "HH:MM" IST, campaigns only
+  // ---- calling window: EVERY outbound call (Call now, campaigns, call-backs; services/compliance.py, audit T-12) ----
+  call_window_start: string; call_window_end: string;   // "HH:MM" IST, inside 09:00-21:00, end after start (422 else)
+  call_days: number[];             // days calls may go out, 0 = Monday .. 6 = Sunday, at least one; default all 7
+  require_consent: boolean;        // on: only leads with consent_at no older than consent_valid_days; default false
+  consent_valid_days: number;      // 1-365, default 7
   // when our sales team works (IST): Heer promises call-backs and quotes "today" inside these, else the next working
   // day (worked out per call by code); she herself still calls (window above) and answers every day
   team_days: number[];             // 0 = Monday .. 6 = Sunday, at least one; default [0,1,2,3,4]
@@ -228,7 +243,28 @@ interface Voice { id: string; name: string; gender: "female" | "male"; }
 ## REST endpoints
 
 ### Health / system
-- `GET /api/health` → `{ status: "ok" }`
+- `GET /api/health` → `{ status: "ok"; release: string; kind: "release" | "checkout" | "unknown"; sha: string | null;
+  dirty: boolean | null; started_at: string; supervised: boolean; draining: boolean }` (audit T-5: which code runs.
+  `release` = the release folder's id (`<git sha 12>` or `<sha 12>-dirty-<content hash 8>`, from its RELEASE.json) or, in a
+  development checkout, the git commit plus `-dirty` with uncommitted changes; `supervised` = started by
+  `ops\heer-supervisor.ps1`; `draining` = new calls are paused for an update. ops/deploy.ps1 waits for the new `release`.)
+- Startup (no endpoint): the first log lines name the release and every path (data folder, database, keys file, and
+  where each came from: `HEER_DATA_DIR` / `HEER_ENV_FILE`, the release's RELEASE.json, or next to the code). Outside a
+  development checkout (a release, or `HEER_DATA_DIR` set) a missing or empty database file stops the start ("refusing to
+  start: ..."): nothing is created.
+
+### Updates (local only: this computer, no proxy headers; anything else gets 403. Used by ops/deploy.ps1 and ops/rollback.ps1)
+- `GET /api/admin/drain` → `{ draining: boolean; since: string | null; reason: string | null; active_calls: number;
+  calls: { uuid; direction; channel; status; started_at }[] }`
+- `POST /api/admin/drain` body `{ reason?: string }` → the same. From now on: campaigns wait (no attempt used), Call now and
+  browser tests get 409 "Heer is being updated: new calls are paused for a few minutes. Try again shortly.", inbound
+  callers hear the unavailable message (or the busy tone, as for inbound-off) and are listed as missed calls
+  (`end_reason "inbound_off"`, summary "Missed inbound call — Heer was being updated ..."). Calls in progress go on.
+- `DELETE /api/admin/drain` → the same (calls allowed again).
+- `POST /api/admin/restart` → `{ ok: true; release; supervised }`, only while drained with no call in progress (409
+  otherwise) and when the supervisor started this backend (409 otherwise: nothing would start it again; `?unsupervised=true`
+  overrides). Writes `planned_restart.txt` in the data folder, then shuts down cleanly half a second later; the supervisor
+  starts it again at once from `D:\Heer-live`. Drain, resume and restart are in the activity log (area `calls`).
 - `GET /api/settings/system` → `SystemInfo`
 
 ### Dashboard
@@ -315,7 +351,12 @@ interface LeadTimeline {
   (never what the team typed; never from browser tests).
 
 ### Calls
-- `POST /api/calls` body `{ lead_id: number }` → `CallListItem` (starts a real phone call via the active provider, Plivo or Vobiz).
+- `POST /api/calls` body `{ lead_id: number; callback_reason?: string }` → `CallListItem` (starts a real phone call via the active provider, Plivo or Vobiz).
+  Compliance check first (`services/compliance.py`, audit T-12), before any row is written or any provider is asked:
+  409 Do-Not-Call; 409 outside the calling days or window ("Outside the calling window (09:30 to 19:30 IST). Calls go out
+  every day, 09:30 to 19:30 IST."); 409 no consent / consent too old while `require_consent` is on. `callback_reason`
+  (max 200 characters: a call-back the customer asked for) lets the call go outside the calling days and window, never
+  outside 09:00-21:00 IST; the activity log keeps the reason. Every decision is written to the backend log ("compliance: ...").
   400 with `detail` if the phone provider / AI is not configured, or **"Outbound calling is turned off in Settings."** when
   `outbound_enabled` is false; 404 unknown lead; 409 Do-Not-Call lead or a lead already on a live call (either direction).
   Also 400 **"Cannot place call: …"** when the pre-dial check (`services/preflight.py`) proves the customer would pick up
@@ -421,11 +462,16 @@ interface InboundSetup {
   dialing follows file order. 400 when no callable number is left; nothing is saved then.
 - `GET /api/campaigns/{id}?result=&page=1&page_size=500` → `Campaign & { items: CampaignItem[]; items_total: number; page: number; page_size: number }`
   where `CampaignItem = { lead: Lead; status: "pending" | "dialing" | "done" | "failed" | "skipped"; attempts: number; last_call_uuid: string | null;
-  next_attempt_at: string | null; result: keyof Campaign["outcomes"]; last_call: { status: CallStatus; end_reason: EndReason; started_at; answered_at; ended_at; duration_sec } | null }`.
+  next_attempt_at: string | null; result: keyof Campaign["outcomes"];
+  skip_reason: "dnc" | "no_consent" | "consent_expired" | "not_found" | "refused" | null;   // set on skipped items only
+  last_call: { status: CallStatus; end_reason: EndReason; started_at; answered_at; ended_at; duration_sec } | null }`.
   `result` filter: `waiting | ongoing (= ringing + talking) | ringing | talking | picked_up | no_answer | busy | failed | skipped`; items in dial order.
 - `POST /api/campaigns/{id}/start` → `Campaign` (400 "Outbound calling is turned off in Settings." while outbound is off)
 - `POST /api/campaigns/{id}/pause` → `Campaign`
 - `DELETE /api/campaigns/{id}` → `{ ok: true }`
+- Dialer and the calling window: every campaign dials only inside the calling days and window (Settings); outside them
+  its items wait, no attempt used. An item refused at dial time because the window just closed goes back to pending with
+  its attempt refunded; one refused for Do-Not-Call or consent is `skipped` with its `skip_reason`.
 - Dialer rules with inbound calling:
   - Outbound off: running campaigns stay `running` but place no calls; they resume by themselves when it is switched
     back on (an item caught mid-dial is re-queued without using an attempt; the campaign is never paused for it).
@@ -530,8 +576,29 @@ type ActivityEntry = {
 - `GET /api/activity/export.csv` → the whole log, oldest first (`id, time_ist, person, area, action, what, details`).
 - Entries are written by the backend when a POST / PUT / PATCH / DELETE under `/api/` succeeds (2xx) and changed
   something. Failed requests, requests that change nothing, `/api/auth/*`, `/api/settings/preview-voice`,
-  `/api/settings/test-providers` and `/api/campaigns/csv/preview` leave no entry. There is no endpoint that edits or
-  deletes an entry.
+  `/api/settings/test-providers`, `/api/campaigns/csv/preview` and `/api/alerts/test` leave no entry. There is no
+  endpoint that edits or deletes an entry.
+
+### Alerts (messages to the team when something needs a person; read-only record)
+```ts
+type AlertEntry = {
+  id: number; created_at: string;
+  kind: "openai_down" | "sarvam_down" | "provider_errors" | "campaign_paused" | "tunnel_offline" | "unclean_restart" | "test";
+  severity: "error" | "warning" | "info";
+  text: string;                      // what happened and what to do; never customer names, numbers or words
+  channels: string;                  // the channels tried, e.g. "email,webhook" ("" = none set)
+  delivered: boolean;                // at least one channel took it
+  error: string | null;              // why a channel failed, or "no alert channel is set"
+};
+```
+- `GET /api/alerts?limit=50` (limit 1..200) → `{ channels: ("email" | "webhook")[]; items: AlertEntry[] }`, newest first.
+- `POST /api/alerts/test` → `{ channels: string[]; results: { email?: string; webhook?: string } }` (each `"sent"` or
+  `"failed: <reason>"`), or `{ channels: []; results: {}; detail: string }` when no channel is set or alerts are off.
+- The backend sends alerts by itself, each subject at most once per `ALERT_REPEAT_MIN` (30 minutes): OpenAI or Sarvam
+  out of credit or a key rejected; 3 calls ending in a provider error within 10 minutes (any line: campaign, manual,
+  inbound); a campaign paused by its breaker, an outage or a pre-dial refusal; the ngrok tunnel offline when a call was
+  about to be dialed; the backend starting after it stopped without a clean shutdown. Delivery runs in the background
+  (10 s per channel) and never delays or ends a call.
 
 ### Call review (the review agent)
 Reviews finished phone calls in which the customer spoke (outbound, plus inbound when `review_include_inbound`),
@@ -672,7 +739,9 @@ interface Analytics {
     conversations: number;                                        // customer actually spoke (status completed, user_words > 0)
     talk_minutes: number; avg_duration_sec: number | null; avg_rating: number | null;
     hot: number; warm: number; cold: number; qualified: number;
-    avg_latency_ms: number | null; p90_latency_ms: number | null; // customer stops talking -> agent voice starts
+    avg_latency_ms: number | null; p90_latency_ms: number | null; // old measure: speech recognition's end of speech -> first audio
+    p50_heard_ms: number | null; p95_heard_ms: number | null;     // the wait for her answer: voice end -> answer heard (newer calls)
+    heard_turns: number; heard_under_target_pct: number | null;   // replies with that measure; % heard within 1.5 s
     inbound: number; inbound_answered: number; inbound_missed: number;   // inbound = answered + missed (ended calls only)
   };
   // OUTBOUND, nested (never widens): dialed ⊇ picked up ⊇ had a conversation ⊇ warm or hot ⊇ hot
@@ -688,7 +757,7 @@ interface Analytics {
   objections: { tag: string; label: string; count: number }[];             // sorted desc; tags: price, moq, existing_supplier, timeline, not_interested, call_later, need_details, other
   qualification: { question: string; answered: number; partial: number; not_asked: number }[];
   campaigns: { id: number; name: string; dialed: number; connected: number; hot: number; warm: number; cold: number; avg_rating: number | null }[];
-  latency_by_day: { date: string; avg_ms: number | null }[];
+  latency_by_day: { date: string; avg_ms: number | null; p50_heard_ms: number | null }[];  // old average + new median per day
 }
 ```
 End-reason labels: agent_ended "Agent ended", user_hangup "Customer hung up", connection_lost "Connection lost (our
@@ -719,3 +788,10 @@ called in)", offline "Missed (agent offline)", none "Unknown".
 - `ALLOW_INTERNATIONAL` (default false): foreign callers are logged (`caller_type "international"`) but get no lead.
 - `PUBLIC_BASE_URL` must be https for inbound calls to be answered by the AI; the agent answers only while this
   computer, the backend and the tunnel are running.
+
+## Configuration (backend `.env`) for alerts
+- `ALERTS_ENABLED` (default true): false = nothing is sent; alerts are only logged.
+- Email: `ALERT_EMAIL_TO` (comma-separated), `ALERT_EMAIL_FROM` (default `SMTP_USER`), `SMTP_HOST`, `SMTP_PORT`
+  (587 = STARTTLS, 465 = TLS from the start), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS` (default true).
+- Team chat: `ALERT_WEBHOOK_URL` (a Google Chat or Slack incoming webhook; posts `{"text": ...}`).
+- `ALERT_REPEAT_MIN` (default 30): the same alert is not sent again within this many minutes.

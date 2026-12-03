@@ -168,8 +168,9 @@ export function CampaignCard({
             </Chip>
           </li>
           <li>
-            <Chip size="xs" color={c.respect_call_window ? "neutral" : "white"} icon={<Clock aria-hidden />}>
-              {c.respect_call_window ? "Calling window on" : "Calls any time"}
+            {/* every campaign keeps to the calling window and days in Settings (audit T-12): no "Calls any time" */}
+            <Chip size="xs" color="neutral" icon={<Clock aria-hidden />}>
+              Calling window
             </Chip>
           </li>
         </ul>

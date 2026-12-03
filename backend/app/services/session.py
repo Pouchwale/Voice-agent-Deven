@@ -42,11 +42,14 @@ from typing import Any, AsyncIterator, Awaitable, Callable, NamedTuple
 
 from ..config import get_settings
 from . import agent_config, call_memory, end_reader, pressing, repo, steady_voice
-from .audio import CallRecorder, EnergyVAD, Resampler, pcm_rms, rms_level, scale_volume, voiced_share
+from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
+                    voiced_share)
 from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
                       nothing_more, only_agrees, only_thanks, read_later, says_bye, talks_on, turns_us_down,
                       wants_to_end_call, wants_to_stop, without_asked_it, wrong_number)
 from .events import bus, spawn
+from . import preflight
+from .provider_errors import Failure, ProviderFailure, classify
 from .hearing import put_right
 from .line_reader import products_said, worth_reading
 from .line_talk import cant_hear as didnt_get_it
@@ -66,11 +69,12 @@ from .prompts import (ANSWER_THEN_WAIT_NOTE, CHECK_IN_LINES, COMPANY_INTRO_NOTE,
                       spoke_hindi, static_system_prompt)
 from .hindi_words import WORDS
 from .sarvam import RealtimeSTT, TTSStream, english_text_cfg, forget_clip, tts_rest
-from .knowledge import BUSINESS_KEYS, exact_address, moq_rule, sample_kit_text, section_text, special_types
+from .knowledge import (BUSINESS_KEYS, exact_address, facts_text, moq_rule, sample_kit_text, section_text,
+                        special_types)
 from .phone_line import GIVE_UP_SEC, NEVER_SEC, PhoneLine
 from .refused import (NOTE as REFUSED_NOTE, Drug, just_heard, names_drug, new_product, refusal, refused_drug, refuses,
                       rule_on, says_more_products, says_no)
-from .reply_guard import SAFE_LINES, guard_sentence
+from .reply_guard import SAFE_LINES, AllowedNumbers, allowed_numbers, guard_sentence
 from .shipping_price import fix_shipping_amount, kit_shipping_amount
 
 log = logging.getLogger("session")
@@ -273,6 +277,12 @@ NO_VOICE_MIN_FRAMES = 8
 # Noise became a single word in every clip. More than two words are somebody speaking: on call 104 (2026-12-01) the
 # customer's "regular pouch से।" was 19% voice-like, and was thrown away.
 NOISE_MAX_WORDS = 2
+# noise_gate_v2 (audit 2026-12-02, S-2): words this many, this clearly a voice and at least this share of the customer's
+# usual loudness are theirs, however quiet (a soft-spoken customer, a phone held further away): never background.
+KEEP_WORDS = 3
+KEEP_VOICE_SHARE = 0.5
+KEEP_REF_RATIO = 0.6
+MAX_DISCARDS_KEPT = 50  # transcripts not answered (background or noise) kept in a call's metrics, for the review agent
 # Their sound stopped a reply she hadn't begun to say, and then turned out to be noise: within this time their words are
 # answered after all. On call 104 a question got no answer for 10 s, until "मेरी आवाज़ आ रही है आपको?".
 ANSWER_AGAIN_SEC = 6.0
@@ -287,6 +297,9 @@ _NO_ACK = re.compile(unicodedata.normalize("NFC",  # to a worry, a problem or a 
 
 ERROR_LINE = "माफ़ कीजिए, line पर थोड़ी problem आ रही है। हमारी team आपको जल्दी call back करेगी। धन्यवाद!"
 CUT_LINE = "माफ़ कीजिए, आपकी बात थोड़ी cut हो गई। क्या आप दोबारा बता सकते हैं?"
+# Replies that failed one after another before the call ends with ERROR_LINE: after one failure she asks them to say it
+# again (CUT_LINE); a second failure in a row means asking again won't help (audit N-8: CUT_LINE used to repeat).
+MAX_FAILED_REPLIES = 2
 
 
 # Listening sounds ("हम्म", "जी" while the customer talks): only in a real pause of a long sentence, softly, and
@@ -311,14 +324,6 @@ def _turn_key(text: str) -> str:
     """What a customer turn says, ignoring case, punctuation and the spelling variants speech recognition
     flips between in a partial and its final transcript (आवाज / आवाज़, हां / हाँ)."""
     return " ".join(_norm_words(text)).replace("़", "").replace("ँ", "ं")
-
-
-_OUT_OF_CREDIT = re.compile(r"credit|quota|insufficient|402", re.I)
-
-
-def out_of_credit(err: BaseException | str) -> bool:
-    """The voice / speech provider refused for lack of credit (Sarvam: 402 "No credits available")."""
-    return bool(_OUT_OF_CREDIT.search(str(err)))
 
 
 class _Prefetch:
@@ -380,6 +385,15 @@ def english_voice_cfg(cfg: dict) -> dict:
 
 def _norm_words(text: str) -> list[str]:
     return [w for w in _PUNCT.split(text.lower()) if w]
+
+
+def background_v2(level: int, words: int, share: float, ref: int | None, min_level: int) -> bool:
+    """noise_gate_v2 (audit S-2): a transcript is background only when its voice is near-silent (a TV far away, a
+    whisper across the room: under min_level) and it is not clearly this customer: KEEP_WORDS words or more, at least
+    KEEP_VOICE_SHARE voice-like and at least KEEP_REF_RATIO of how loud they usually are."""
+    if level >= min_level:
+        return False
+    return not (words >= KEEP_WORDS and share >= KEEP_VOICE_SHARE and ref is not None and level >= KEEP_REF_RATIO * ref)
 
 
 def sounds_unfinished(text: str) -> bool:
@@ -1584,6 +1598,14 @@ def silence_started(now: float, voice_end: float, speech_end: float, agent_end: 
     return min(now, max(end, agent_end))
 
 
+def nearest_rank(values: list[int], q: float) -> int | None:
+    """The q-quantile (0-1) of the values by nearest rank: the same method as the analytics report (reporting._pct)."""
+    if not values:
+        return None
+    v = sorted(values)
+    return v[min(len(v) - 1, int(round(q * (len(v) - 1))))]
+
+
 # =====================================================================
 # Transports
 # =====================================================================
@@ -1695,7 +1717,13 @@ class CallSession:
         self._last_reply_had_filler = False  # fillers on back-to-back replies sound like a tic
         self._recent_fillers: deque[str] = deque(maxlen=2)  # never the same filler twice in a row
         self._filler_texts: dict[str, str] = {}
-        self.latencies: list[int] = []
+        self.latencies: list[int] = []     # the old measure: speech recognition's end of speech -> first audio sent
+        self.heard_waits: list[int] = []   # their voice ended -> her answer heard, every reply that was heard (_heard_wait)
+        # what failed on this call, if anything (provider_errors.classify): the call's end, the campaign item and the
+        # dialer depend on it (call_manager.session_finished)
+        self.failure: Failure | None = None
+        self._failures_in_a_row = 0          # replies that failed one after another (MAX_FAILED_REPLIES)
+        self.replies_ok = 0                  # replies the customer heard: an answer, not only a greeting
         self._pending_since = 0.0          # when pending_user got its first unanswered line
         self._last_stt_speech = 0.0        # last time STT itself heard speech (ground truth vs. line noise)
         self._cancelled_reply: asyncio.Task | None = None  # interrupted reply still cleaning up
@@ -1736,6 +1764,10 @@ class CallSession:
         self._last_final_at = 0.0
         self._last_level = 0  # how loud the previous transcript was
         self.background_ignored = 0  # near-silent "speech" never answered (a TV far away, a whisper)
+        self.noise_tracker = NoiseTracker()  # the line's noise as it is now (noise_gate_v2)
+        self._voice_levels_v2: deque[int] = deque(maxlen=12)  # the customer's usual loudness, measured the v2 way
+        self._last_level_v2 = 0
+        self.discards: list[dict[str, Any]] = []  # transcripts not answered as background or noise (call metrics)
 
         # language: English once asked (locked) or after two English turns in a row (auto: ends on Hindi)
         self._lang_auto = False
@@ -1744,6 +1776,7 @@ class CallSession:
         self.no_calls = False  # they said "don't call me": no call-back offers for the rest of the call
         self.deletion_request = False  # they asked us to delete their recording / number: the dashboard flags the call
         self.guard_events: list[dict[str, Any]] = []  # sentences the reply guard / the last check changed
+        self._facts_numbers: AllowedNumbers | None = None  # the numbers in her facts for this call (N-3, _guard)
         self.kept_going = 0  # times the call went on when it would have ended without the customer wanting it
         self._last_line = False  # the last words before a hang-up nobody can stop (time is up): not cut off
         # lines whose number was read twice (_check_order), by (their line, what Heer had said before it)
@@ -2489,6 +2522,40 @@ class CallSession:
         levels = sorted(self._voice_levels)
         return levels[len(levels) // 2]
 
+    # ------------------------------------------------------------------ noise gate, version 2 (audit S-2)
+    def _noise_gate_v2(self) -> bool:
+        """Settings > "Hear voices over noise" (noise_gate_v2, on by default): the measurement below decides what is
+        background. Off: the older one decides, as before. Barge-in always uses the older one (_too_far_to_barge)."""
+        return bool(self.cfg.get("noise_gate_v2", True))
+
+    def _voice_level_v2(self, now: float) -> int:
+        """Like _voice_level (the same stretches of audio, the same "same breath" rule), but measured against the noise
+        as it is now (NoiseTracker) and counting the frames 3 dB above it, instead of the frames above twice a floor
+        that steady noise only ever raises: on call 44 that made "ठीक है ठीक है 1000 पीसेस" level 0."""
+        noise = self.noise_tracker.level(now)
+        for since in (self._words_since(now), max(now - VOICE_BEFORE_SEC, self._last_final_at)):
+            level = voice_level(self._frame_levels, since, noise, min_rms=VOICED_RMS)
+            if level is not None:
+                return level
+        same_words = now - self._last_final_at < SAME_BREATH_SEC and self._turn_first_audio < self._last_final_at
+        return self._last_level_v2 if same_words else 0
+
+    def _voice_ref_v2(self) -> int | None:
+        """How loud this customer usually is, measured the v2 way (median of their turns), or None before their first."""
+        if not self._voice_levels_v2:
+            return None
+        levels = sorted(self._voice_levels_v2)
+        return levels[len(levels) // 2]
+
+    def _note_discard(self, why: str, text: str, level: int, share: float | None) -> None:
+        """A transcript not answered (near-silent, or no voice in it): kept in the call's metrics, so the review agent
+        sees words that never reached the transcript (S-2)."""
+        if len(self.discards) < MAX_DISCARDS_KEPT:
+            entry: dict[str, Any] = {"at_ms": self.offset_ms(), "why": why, "text": text[:200], "level": int(level)}
+            if share is not None:
+                entry["voice"] = round(float(share), 2)
+            self.discards.append(entry)
+
     def _voice_behind(self, now: float) -> tuple[float, int]:
         """voiced_share of the audio behind the transcript arriving now (the same stretch _voice_level reads)."""
         since = self._words_since(now)
@@ -2531,6 +2598,7 @@ class CallSession:
                 self.greeting_pcm = await tts_rest(self.greeting_text, self.cfg, self.t.out_rate)
         except Exception as e:  # noqa: BLE001
             # The customer would hear silence: end now instead of logging a greeting nobody heard.
+            self.failure = classify(e, "sarvam_tts")
             log.error("greeting TTS failed on %s: %s", self.uuid, e)
             await self.t.send_event({"type": "error", "detail": f"Voice (TTS) failed: {e}"})
             await self.end("error")
@@ -2578,6 +2646,7 @@ class CallSession:
         self._recent_pcm.append((time.monotonic(), pcm))
         level = pcm_rms(pcm)
         self._frame_levels.append((time.monotonic(), level))
+        self.noise_tracker.add(self._frame_levels[-1][0], level)
         voiced = level > max(VOICED_RMS, int(self.vad.noise_floor * 2))
         if voiced:
             self._last_voiced_at = time.monotonic()
@@ -2756,20 +2825,35 @@ class CallSession:
             if text != heard:
                 log.info("heard on %s: %r, put right: %r", self.uuid, heard, text)
             level = self._voice_level(now)
-            noise, share = (False, 0.0) if self._is_background(level) else self._no_voice(now)
+            gate_v2 = self._filter_on() and self._noise_gate_v2()
+            if gate_v2:  # S-2: against the noise as it is now; a clear sentence as loud as this customer is kept
+                # never below the older measure: in noise that rises and falls (traffic) its floor follows the noise's
+                # average, while the quiet tenth counts the noise's peaks as voice (WS5 matrix: a soft "हाँ जी" in
+                # traffic measured 850 the new way, over 900 the old way; on steady noise the old way gave 0)
+                level2 = max(level, self._voice_level_v2(now))
+                share, active = self._voice_behind(now)
+                background = background_v2(level2, len(_norm_words(text)), share, self._voice_ref_v2(),
+                                           settings.min_voice_level)
+                noise = not background and active >= NO_VOICE_MIN_FRAMES and share <= NO_VOICE_SHARE
+            else:
+                level2 = level
+                background = self._is_background(level)
+                noise, share = (False, 0.0) if background else self._no_voice(now)
             noise = noise and len(_norm_words(text)) <= NOISE_MAX_WORDS
             began, self._segment_from = self._segment_from, 0.0
-            self._last_final_at, self._last_level = now, level
-            if self._is_background(level):
+            self._last_final_at, self._last_level, self._last_level_v2 = now, level, level2
+            if background:
                 # near-silent: shown live (so the team sees why), never answered, not saved as their words
                 self.background_ignored += 1
-                log.info("near-silent speech ignored on %s (level %d): %s", self.uuid, level, text)
+                self._note_discard("near-silent", text, level2, share if gate_v2 else None)
+                log.info("near-silent speech ignored on %s (level %d): %s", self.uuid, level2, text)
                 await self._emit_transcript("user", f"(background voice, ignored) {text}", True)
                 await self._answer_after_all(now)
                 return
             if noise:
                 # loud, but nothing in it sounds like a voice: traffic or other noise the recogniser made a word of
                 self.noise_ignored += 1
+                self._note_discard("no voice", text, level2, share)
                 log.info("no voice behind it on %s (%.0f%% voice-like): ignored as noise: %s", self.uuid, share * 100,
                          text)
                 await self._emit_transcript("user", f"(noise, no voice in it, ignored) {text}", True)
@@ -2780,6 +2864,8 @@ class CallSession:
                 return  # not their answer: shown live, not saved as their words; the agent's reply starts again
             if self._filter_on():
                 self._voice_levels.append(level)
+                if gate_v2:
+                    self._voice_levels_v2.append(level2)
             self.last_user_activity = self._last_words_at = now
             self.silence_stage = 0
             self.user_words += len(text.split())
@@ -2809,6 +2895,7 @@ class CallSession:
             log.error("STT failure on %s: %s", self.uuid, data)
             await self.t.send_event({"type": "error", "detail": data.get("message", "STT error")})
             if self.stt and self.stt.failed:
+                self.failure = classify(data, "sarvam_stt")
                 await self._speak_clip_and_end("error", "error")
 
     async def _answer_after_all(self, now: float) -> None:
@@ -3031,7 +3118,8 @@ class CallSession:
         tts.on_sentence_end = on_sentence_end
         filler_task: asyncio.Task | None = None
         end_call = False
-        voice_down = False
+        close_call = False  # a failure no repeat can fix: the ready-made ERROR_LINE and the end
+        ai_used = False     # this reply's words came from the AI (a code-written line needs no AI)
         spoken: list[str] = []
         use_rest = False
         try:
@@ -3099,10 +3187,12 @@ class CallSession:
                 return await self._send_tts(tts, connect_task, part, use_rest, turn)
 
             async def reply_text() -> AsyncIterator[tuple[str, str]]:
+                nonlocal ai_used
                 if ours:
                     yield ours, flat.feed(ours)
                 elif not rules.press.alone:
-                    async for token in self._reply_tokens(messages, turn, prefetch):
+                    async for token in self._ai_reply(messages, turn, prefetch):
+                        ai_used = True
                         yield token, flat.feed(token)
                 yield "", flat.flush()
 
@@ -3113,7 +3203,7 @@ class CallSession:
                     end_call |= ended
                     sentence = self._no_long_numbers(sentence)
                     sentence = self._real_kit_price(sentence, user_text, spoken)
-                    sentence = self._guard(sentence, spoken, turn)
+                    sentence = self._guard(sentence, spoken, turn, notes)
                     sentence = self._no_repeat_pitch(sentence, user_text, spoken, history_len)
                     sentence = no_wow(sentence)
                     if rules.ending.unsure and is_goodbye(sentence, first_reply=rules.first):
@@ -3129,7 +3219,7 @@ class CallSession:
             end_call |= ended or strip_end_token(raw)[1]
             tail = self._no_long_numbers(tail)
             tail = self._real_kit_price(tail, user_text, spoken)
-            tail = self._guard(tail, spoken, turn)
+            tail = self._guard(tail, spoken, turn, notes)
             tail = self._no_repeat_pitch(tail, user_text, spoken, history_len)
             tail = no_wow(tail)
             if rules.ending.unsure and (end_call or is_goodbye(tail, first_reply=rules.first)):
@@ -3168,23 +3258,33 @@ class CallSession:
                             self.uuid, tts.error or "no audio", len(missing))
                 for s in missing:
                     await self._play_rest(s, turn)
+            if spoken:
+                self.replies_ok += 1
+                self._failures_in_a_row = 0
+                if ai_used and preflight.ai_down_reason() is not None:
+                    preflight.ai_ok(f"a reply worked on call {self.uuid}")
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001
-            log.exception("respond failed on %s", self.uuid)
-            if out_of_credit(e):
-                # the voice can't speak any more this call: say the ready-made "line problem, we'll call back"
-                # line (synthesised at the start) and hang up, instead of going half-silent
-                voice_down = True
-                await self.t.send_event({"type": "error", "detail": "Voice provider out of credit (Sarvam): add "
-                                                                    "credits in the Sarvam dashboard."})
-            else:
-                if not spoken:
-                    fallback = ENGLISH_LINES["cut"] if self.english else CUT_LINE
-                    spoken.append(fallback)
-                    with contextlib.suppress(Exception):
-                        await self._play_rest(fallback, turn)
-                await self.t.send_event({"type": "error", "detail": f"AI reply failed: {str(e)[:120]}"})
+            # which provider failed comes from where it failed (_ai_reply, _play_rest), never from the error's words:
+            # an OpenAI quota error used to be read as the voice out of credit (audit N-8)
+            failure = e.failure if isinstance(e, ProviderFailure) else classify(e, "internal")
+            self.failure = failure
+            self._failures_in_a_row += 1
+            log.exception("respond failed on %s: %s", self.uuid, failure.message)
+            if failure.provider == "openai" and failure.stops_the_provider:
+                preflight.ai_down(failure.message)  # no phone call is dialed until a person checks again
+            await self.t.send_event({"type": "error", "detail": failure.message})
+            if failure.stops_the_provider or self._failures_in_a_row >= MAX_FAILED_REPLIES:
+                # nothing she says can work now (no credit, a rejected key), or it failed twice in a row: the
+                # ready-made "line problem, our team will call you back" line (made at the start of the call) and the
+                # end, instead of going half-silent or asking them to repeat again
+                close_call = True
+            elif not spoken:
+                fallback = ENGLISH_LINES["cut"] if self.english else CUT_LINE
+                spoken.append(fallback)
+                with contextlib.suppress(Exception):
+                    await self._play_rest(fallback, turn)
         finally:
             if filler_task:
                 filler_task.cancel()
@@ -3214,20 +3314,24 @@ class CallSession:
                     self.history.append({"role": "assistant", "content": said})
                 self.agent_words += len(text.split())
                 latency = int((self._turn_first_audio - self._turn_user_end) * 1000) if self._turn_first_audio else None
+                heard = self._heard_wait(*heard_after)  # (cut-off replies too: they waited that long all the same)
                 if latency is not None and not cut:
                     self.latencies.append(latency)
                     self._log_turn_timing(turn, *heard_after)
+                if heard is not None:
+                    self.heard_waits.append(heard)
                 db_id = await repo.run_db(
                     lambda: repo.add_turn(self.call_id, "agent", text, self.offset_ms(), interrupted=cut,
-                                          latency_ms=latency)
+                                          latency_ms=latency, heard_ms=heard)
                 )
                 # an interrupted turn is fully recorded here; interrupt() must not mark it again
                 self._agent_turn_db_id = None if cut else db_id
                 await self._emit_transcript("agent", text, True, interrupted=cut)
                 self._keep_notes(user_text, history_len)
 
-        if voice_down and not self.ending:
-            log.error("voice provider out of credit on %s: ending the call politely", self.uuid)
+        if close_call and not self.ending:
+            log.error("%s on %s: ending the call politely", self.failure.message if self.failure else "failure",
+                      self.uuid)
             spawn(self._speak_clip_and_end("error", "error"))  # its own task: this reply is finished
             return
         if turn != self._active_turn or self.ending:
@@ -3239,6 +3343,20 @@ class CallSession:
             said = self._agent_turn_text
             self._await_reaction = bool(said) and not end_call and "?" not in said and "？" not in said
             await self._after_agent_turn(end_call=end_call)
+
+    async def _ai_reply(self, messages: list[dict], turn: int,
+                        prefetch: _Prefetch | None = None) -> AsyncIterator[str]:
+        """The AI's reply tokens (_reply_tokens). Anything that goes wrong in them is the AI provider's failure, and is
+        raised tagged with it: the provider is known from where the failure happened, never guessed from its words."""
+        try:
+            async for tok in self._reply_tokens(messages, turn, prefetch):
+                yield tok
+        except asyncio.CancelledError:
+            raise
+        except ProviderFailure:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise ProviderFailure(classify(e, "openai")) from e
 
     async def _reply_tokens(self, messages: list[dict], turn: int,
                             prefetch: _Prefetch | None = None) -> AsyncIterator[str]:
@@ -3436,22 +3554,38 @@ class CallSession:
         context = f"{user_text} {spoken[-1] if spoken else ''}"
         return fix_shipping_amount(sentence, kit_shipping_amount(sample_kit_text(self.cfg)), context)
 
-    def _guard(self, sentence: str, spoken: list[str], turn: int) -> str:
+    def _guard(self, sentence: str, spoken: list[str], turn: int, notes: list[str] | None = None) -> str:
         """The last safety net before her voice (reply_guard.py): no rupee amount but the sample kit's charge, no discount,
-        no order claimed as confirmed. A caught sentence becomes a true line (dropped if this reply already said it), is
-        logged, and is kept in the call's metrics for the call-review agent."""
+        no order claimed as confirmed, no number said as a price, size or time that comes from nowhere (notes: the code's
+        notes for this turn, whose numbers she may say). A caught sentence becomes a true line (dropped if this reply
+        already said it), is logged, and is kept in the call's metrics for the call-review agent."""
         if not sentence:
             return sentence
         theirs = [str(m.get("content") or "") for m in self.history if m.get("role") == "user"]
         safe, kind = guard_sentence(sentence, kit_amount=kit_shipping_amount(sample_kit_text(self.cfg)),
                                     english=self.english, theirs=" ".join(theirs),
                                     begun=bool(spoken) and not _ends_a_sentence(spoken[-1]),
-                                    smell_asked=bool(theirs) and about_smell(theirs[-1]))
+                                    smell_asked=bool(theirs) and about_smell(theirs[-1]),
+                                    allowed=self._allowed_numbers(notes, spoken))
         if kind is None:
             return sentence
         log.warning("session %s: reply guard (%s) replaced %r", self.uuid, kind, sentence[:160])
         self.guard_events.append({"turn": turn, "kind": kind, "said": sentence[:200], "spoken": safe})
         return "" if safe in spoken else safe
+
+    def _allowed_numbers(self, notes: list[str] | None, spoken: list[str]) -> AllowedNumbers | None:
+        """Audit N-3 (Settings: guard_numbers_traceable): the numbers she may say as a price, size, percentage, weight or
+        time span (reply_guard.AllowedNumbers): the customer's words on this call, and her facts for this call
+        (knowledge.facts_text), the code's notes for this turn and her own words so far (which passed this check when
+        she said them). None: the check is off."""
+        if not self.cfg.get("guard_numbers_traceable", True):
+            return None
+        if self._facts_numbers is None:
+            self._facts_numbers = allowed_numbers(ours=facts_text(self.cfg))
+        theirs = [str(m.get("content") or "") for m in self.history if m.get("role") == "user"]
+        hers = [str(m.get("content") or "") for m in self.history if m.get("role") == "assistant"]
+        return self._facts_numbers | allowed_numbers(theirs="\n".join(theirs), ours="\n".join([*hers, *(notes or []),
+                                                                                                *spoken]))
 
     def _reply_rules(self, user_text: str, upto: int, notes: list[str], language: str | None) -> _ReplyRules:
         """The rules the last check holds this reply to, all from the customer's words and what is settled."""
@@ -3727,7 +3861,12 @@ class CallSession:
             await self._agent_audio(pcm[i:i + step], turn, count_first=count_first)
 
     async def _play_rest(self, text: str, turn: int) -> None:
-        pcm = self._steady_clip(text) or await tts_rest(text, self._voice_cfg(), self.t.out_rate)
+        try:
+            pcm = self._steady_clip(text) or await tts_rest(text, self._voice_cfg(), self.t.out_rate)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise ProviderFailure(classify(e, "sarvam_tts")) from e  # the voice failed, whatever its words say
         await self._play_pcm(pcm, turn)
 
     def _note_cut(self, sentences: list[str], ends: list[float], start: float, cut_at: float, question: str) -> str:
@@ -3741,6 +3880,19 @@ class CallSession:
         self._cut_answer = {"question": question, "heard": heard, "rest": missed}
         log.info("reply cut off on %s: heard %r, not heard %r", self.uuid, heard[-60:], rest[:60])
         return f"{heard} …" if heard else ""
+
+    def _heard_wait(self, voice_end: float, speech_end: float, _final_at: float = 0.0) -> int | None:
+        """How long the customer waited for this reply, in ms: from their voice ending (our own audio; speech
+        recognition's end of speech when our audio missed it, as on the timing line) to the moment her answer starts
+        playing, after a filler if one played. None when they heard nothing of it.
+
+        This is what the dashboard calls the wait for an answer. The older latency_ms starts at speech recognition's
+        end-of-speech event, which comes about 0.65 s after the voice stops, and the call's average left out replies
+        that were cut off: it showed a median of 1.93 s where customers waited 2.65 s (audit 2026-12-02, L-2)."""
+        base = voice_end or speech_end
+        if not base or not self._turn_first_audio or not self._turn_heard_from:
+            return None
+        return max(0, round((self._turn_heard_from - base) * 1000))
 
     def _log_turn_timing(self, turn: int, voice_end: float, speech_end: float, final_at: float) -> None:
         """One line per answered turn in the local log: where the silence before the reply went, in ms after the
@@ -4088,10 +4240,14 @@ class CallSession:
         }
         if self.latencies:
             metrics["avg_latency_ms"] = int(sum(self.latencies) / len(self.latencies))
+        if self.heard_waits:  # what the customer waited (see _heard_wait): the call page and the reports show this
+            metrics.update({"heard_ms_p50": nearest_rank(self.heard_waits, 0.5),
+                            "heard_ms_p95": nearest_rank(self.heard_waits, 0.95), "heard_turns": len(self.heard_waits)})
         metrics.update({
             "settings_rev": self.settings_rev, "barge_ins": self.barge_ins, "replies_held": self.replies_held,
             "quick_replies": self.quick_replies, "background_ignored": self.background_ignored,
             "noise_ignored": self.noise_ignored,
+            "discarded": self.discards,  # what was not answered, and why (S-2; review/evidence.py)
             "false_starts": self.false_starts,
             "early_replies": self.prefetch_used, "language": self.language_pref or "default",
             "mood": self.mood or "neutral",

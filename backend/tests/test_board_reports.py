@@ -46,7 +46,7 @@ def _call(db, lead: Lead, *, answered: bool, interest: str = "unknown", rating=N
                                    offset_ms=0),
                     TranscriptTurn(call_id=c.id, role="user", text="हाँ जी, हमें stand-up pouch चाहिए", offset_ms=3000),
                     TranscriptTurn(call_id=c.id, role="agent", text="अच्छा जी, कितनी quantity चाहिए?", offset_ms=5000,
-                                   latency_ms=1100)])
+                                   latency_ms=1100, heard_ms=3000 if interest == "hot" else 2400)])
     return c
 
 
@@ -97,7 +97,11 @@ def test_analytics_numbers(client, data):
     t = a["totals"]
     assert (t["dialed"], t["connected"], t["conversations"]) == (4, 3, 2)
     assert (t["hot"], t["warm"], t["cold"]) == (1, 1, 1)
-    assert t["avg_latency_ms"] == 1100 and t["p90_latency_ms"] == 1100
+    assert t["avg_latency_ms"] == 1100 and t["p90_latency_ms"] == 1100  # the old measure, unchanged
+    # the wait for her answer (voice end -> heard): median and P95 of the two answered replies, none under 1.5 s
+    assert (t["p50_heard_ms"], t["p95_heard_ms"], t["heard_turns"], t["heard_under_target_pct"]) == (2400, 3000, 2, 0.0)
+    day_waits = [d["p50_heard_ms"] for d in a["latency_by_day"] if d["p50_heard_ms"] is not None]
+    assert day_waits and set(day_waits) <= {2400, 3000}
     assert [f["count"] for f in a["funnel"]] == [4, 3, 2, 2, 1]
     assert (t["inbound"], t["inbound_answered"], t["inbound_missed"]) == (0, 0, 0)  # all four calls were outbound
     assert all(d["inbound"] == 0 for d in a["by_day"])
@@ -121,6 +125,7 @@ def test_reports_csv_and_pdf(client, data):
     assert hot["lead_name"] == "राहुल शर्मा" and "हमें stand-up pouch" in hot["transcript"]
     assert "Quantity: 5000 (answered)" in hot["qualification"] and hot["objection_tags"] == "price"
     assert {x["direction"] for x in rows} == {"outbound"} and all(x["customer_number"] == x["phone"] for x in rows)
+    assert "wait_p50_ms" in rows[0] and "wait_p95_ms" in rows[0]  # the per-call wait next to the old average
 
     leads = list(csv.DictReader(io.StringIO(client.get("/api/reports/leads.csv").content.decode("utf-8-sig"))))
     assert {l["stage"] for l in leads} == {"new", "no_answer", "cold", "warm", "hot"}

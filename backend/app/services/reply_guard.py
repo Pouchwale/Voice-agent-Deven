@@ -16,6 +16,10 @@ call, sentence by sentence, before the text reaches the voice:
   taken out where it can be.
 - moq_reason: a reason for our minimum ("..., क्योंकि print quality अच्छी रहती है", call 99). We weren't given one, so the
   sentence is cut before it and only the minimum is said.
+- untraceable_number (Settings: guard_numbers_traceable): a number said as a price, a size, a thickness, a percentage, a
+  weight or volume, or a number of days, weeks, months or years, that is in none of her facts for this call, the
+  customer's words, the code's notes for this turn or what she has said before. The checks above need a rupee or a
+  discount word: "एक pouch लगभग साढ़े तीन का पड़ेगा" and "80 से 120 micron" passed them (audit 2026-12-02, N-3: 0 of 7).
 
 A caught sentence is cut short (moq_reason) or replaced with a short line that is true in every case (or dropped when that line was already
 said in this reply), and the call keeps a record of it (session metrics "guard"), which the call-review agent sees.
@@ -23,9 +27,10 @@ said in this reply), and the call keeps a record of it (session metrics "guard")
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 from . import no_smell
-from .numbers import hindi_number, spoken_numbers
+from .numbers import SPOKEN_NUMBER, hindi_number, numbers_in, spoken_numbers, spoken_values, unglue
 from .shipping_price import _NUM_WORD
 
 # Any amount of money, per piece included ("दो रुपये per piece", "₹2/pc", "पचास पैसे"), lakhs and crores too.
@@ -75,6 +80,12 @@ SAFE_LINES = {
     # "आठ हज़ार pieces का order note कर लिया" to a changed quantity: what they said is noted, no order is
     "noted": ("जी, note कर लिया।", "Right, I have noted that."),
     "smell": no_smell.SAFE,
+    # a size, thickness, weight or percentage that is in none of her facts (untraceable_number)
+    "spec": ("Exact size और specifications हमारे expert आपके product के हिसाब से बता देंगे।",
+             "Our expert will tell you the exact size and specifications for your product."),
+    # a number of days, weeks, months or years that is in none of her facts (untraceable_number)
+    "time": ("Exact time हमारी team आपकी quantity और design देखकर confirm कर देगी।",
+             "Our team will confirm the exact timing once they see your quantity and design."),
 }
 _ONES = "zero one two three four five six seven eight nine".split()
 _TEENS = {10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen", 15: "fifteen", 16: "sixteen",
@@ -122,16 +133,143 @@ def _pack_price(m: re.Match) -> int | None:
     return found[0] if found and len(found) == 1 else None
 
 
+# ---------------------------------------------------------------------- numbers that must be traceable (N-3)
+# A number is a claim when it comes with a unit, or as a price. Units (after the number, or after the second number of a
+# range "80 से 120 micron" or a size "6 by 9 inch"):
+_SPEC_UNIT = (r"microns?|माइक्रोन|mic(?![a-z])|[µμ]m|gsm|जीएसएम|mm|मिमी|millimet(?:er|re)s?|मिलीमीटर|cm|सेमी|सेंटीमीटर|"
+              r"centimet(?:er|re)s?|inch(?:es)?|इंच|feet|foot|ft(?![a-z])|फीट|kgs?|किलो(?:ग्राम)?|kilo(?:gram)?s?|"
+              r"g(?![a-z])|gms?|gram(?:me)?s?|ग्राम|ml|एमएल|मिली(?:लीटर)?|lit(?:re|er)s?|लीटर|ltrs?")
+_PERCENT_UNIT = r"%|per\s*cent|परसेंट|प्रतिशत"
+_TIME_UNIT = (r"(?:working\s+)?days?|दिन(?:ों)?|weeks?|हफ़?्ते|हफ़?्ता|सप्ताह|months?|महीने|महीनों|महीना|years?|साल|वर्ष")
+_RANGE_TO = r"(?:\s*(?:-|–|—|×|\*)\s*|\s+(?:से|to|या|or|x|by|बाय)\s+)"
+_NUMBER_RUN = rf"(?<![\wऀ-ॣ०-ॿ])(?:{SPOKEN_NUMBER})"  # (a word start: the "चार" in "अचार" is no number)
+_WITH_UNIT = re.compile(rf"(?P<n>{_NUMBER_RUN}(?:{_RANGE_TO}{_NUMBER_RUN})?)\s*(?:(?P<spec>{_SPEC_UNIT})|"
+                        rf"(?P<pct>{_PERCENT_UNIT})|(?P<time>{_TIME_UNIT}))(?![\wऀ-ॣ])", re.IGNORECASE)
+# A price: "4 per pouch", "per piece 3.5", "साढ़े तीन का पड़ेगा", "total पाँच हज़ार", "rate 4 लगेगा"
+_PER_ITEM = (r"per\s+(?:piece|pc|pcs|pouch(?:es)?|bag|unit|pack(?:et)?|sachet)|each|a\s+piece|/\s*(?:pc|pcs|piece|pouch)|"
+             r"प्रति\s*(?:piece|pouch|पीस|पाउच)|(?:हर|एक)\s+(?:piece|pouch|पीस|पाउच)\s+(?:का|के|की)")
+_PRICE_VERB = r"(?:(?:का|के|की)\s+)?(?:पड़ेगा|पड़ेंगे|पड़ेगी|पड़ता|पड़ती|पड़ते|बैठेगा|बैठेगी|बैठता|बैठती|बैठेंगे)|costs?"
+_PRICE_WORD = (r"rates?|prices?|pricing|costs?|charges?|total|amount|खर्च[ाे]?|दाम|कीमत|रेट|प्राइस|कॉस्ट|टोटल")
+_COMES_TO = r"लगेगा|लगेंगे|लगेगी|आएगा|आएंगे|आएगी|will\s+be|would\s+be|comes?\s+to"
+_QUANTITY_AFTER = re.compile(r"\s*(?:pieces?|pcs|पीस|pouch(?:es)?|पाउच|units?|designs?|डिज़ाइन|variants?|colou?rs?|"
+                             r"sizes?|types?|options?|skus?|bags?|packets?|samples?|बजे|o'?clock|am\b|pm\b)", re.IGNORECASE)
+_LESS = re.compile(r"कम|less|off\b|cheaper|सस्त|reduc|कटौती|lower", re.IGNORECASE)
+_ARTICLE = {"एक", "one", "a"}
+_ALSO_A_VERB = {"दो"}  # "बता दो", "कर दो": a number only with a price right after it
+
+
+def _values(run: str) -> tuple[float, ...]:
+    """The values of one number claim: a number, a range ("80 से 120") or a size ("6 by 9")."""
+    out: list[float] = []
+    for part in re.split(rf"{_RANGE_TO}", run, flags=re.IGNORECASE):
+        found = spoken_values([w for w in re.split(r"[\s-]+", part.strip()) if w]) if part.strip() else None
+        out += found or []
+    return tuple(out)
+
+
+def number_claims(sentence: str) -> list[tuple[str, tuple[float, ...]]]:
+    """The numbers in a sentence that claim something, each with the line that replaces it: "money" (a price), "spec"
+    (a size, thickness, weight or volume, or a plain percentage), "discount" (a percentage off) or "time" (days, weeks,
+    months, years). Amounts with a rupee word are left to the money check; "एक pouch" ("एक" as "a"), counts without a
+    unit ("दो designs") and times of day are no claims."""
+    text = unglue(sentence)
+    claims: list[tuple[str, tuple[float, ...]]] = []
+    taken: list[tuple[int, int]] = [m.span() for m in _ANY_AMOUNT.finditer(text)]
+    for m in _WITH_UNIT.finditer(text):
+        if any(a <= m.start() < b for a, b in taken):
+            continue
+        taken.append(m.span())
+        if m["time"]:
+            kind = "time"
+        elif m["pct"]:
+            kind = "discount" if _LESS.search(text[m.end():m.end() + 40]) else "spec"
+        else:
+            kind = "spec"
+        claims.append((kind, _values(m["n"])))
+    for m in re.finditer(_NUMBER_RUN, text, re.IGNORECASE):
+        if any(a <= m.start() < b for a, b in taken):
+            continue
+        before, after = text[max(0, m.start() - 30):m.start()], text[m.end():m.end() + 30]
+        if _QUANTITY_AFTER.match(after):
+            continue
+        word = m.group(0).strip().lower()
+        right_after = re.match(rf"\s*(?:{_PRICE_VERB}|{_PER_ITEM})", after, re.IGNORECASE)
+        if word in _ARTICLE | _ALSO_A_VERB and not right_after:
+            continue  # "एक pouch", "one piece" (a, not a number); "बता दो" (a verb)
+        price = (right_after
+                 or re.match(rf"\s*\S+\s+(?:{_PER_ITEM}|{_PRICE_VERB})", after, re.IGNORECASE)
+                 or re.search(rf"(?:{_PER_ITEM})\s*(?:\S+\s+)?$", before, re.IGNORECASE)
+                 or re.search(rf"(?:{_PRICE_WORD})\s+(?:\S+\s+){{0,2}}$", before, re.IGNORECASE)
+                 or ((re.match(rf"\s*(?:\S+\s+){{0,2}}(?:{_COMES_TO})", after, re.IGNORECASE)
+                      or re.search(rf"(?:{_COMES_TO}|is|are)\s+(?:(?:about|around|roughly|approximately|nearly|"
+                                   rf"just|only)\s+)?$", before, re.IGNORECASE))  # "Total cost will be about 18000"
+                     and re.search(rf"{_PER_ITEM}|{_PRICE_WORD}", text, re.IGNORECASE)))
+        if price:
+            claims.append(("money", _values(m.group(0))))
+    return claims
+
+
+# Her facts and her own words allow a number only as the kind of claim they make with it, and all the numbers of a line
+# or sentence that makes one ("Sizes: 4x6, 5x7, 6x9 inches" makes every one a size). Found on the past calls: "turnaround
+# दो से तीन हफ़्ते" passed a check by value alone, because "बस दो minute" (her opening line) and "3-side seal" (a pouch's
+# name) hold a 2 and a 3; neither claims days or weeks. By value alone the minimum (1,000 pieces) would allow "1000 gram".
+_LINES = re.compile(r"\n+|(?<=[।?!])\s+|(?<=\.)\s+(?=\S)")
+
+
+def _among(value: float, values: frozenset[float]) -> bool:
+    return any(abs(value - v) < 1e-6 for v in values)
+
+
+@dataclass(frozen=True)
+class AllowedNumbers:
+    """The numbers she may claim on a call (N-3): the customer's own, in any claim; those of her facts, the code's notes
+    and her own earlier words, as the kind of claim ("spec", "time", "money", "discount") they are made in there."""
+    theirs: frozenset[float] = frozenset()
+    claimed: frozenset[tuple[str, float]] = frozenset()
+
+    def allows(self, kind: str, value: float) -> bool:
+        return _among(value, self.theirs) or any(k == kind and abs(v - value) < 1e-6 for k, v in self.claimed)
+
+    def __or__(self, other: AllowedNumbers) -> AllowedNumbers:
+        return AllowedNumbers(self.theirs | other.theirs, self.claimed | other.claimed)
+
+
+def _claimed(text: str) -> frozenset[tuple[str, float]]:
+    """(kind, value) for every claim in the text, and for every number of a line or sentence that makes claims of a kind."""
+    out = {(kind, v) for kind, values in number_claims(text) for v in values}
+    for line in _LINES.split(text):
+        kinds = {kind for kind, _ in number_claims(line)}
+        out |= {(kind, v) for kind in kinds for v in numbers_in(line)}
+    return frozenset(out)
+
+
+def allowed_numbers(*, theirs: str = "", ours: str = "") -> AllowedNumbers:
+    """The numbers in the customer's words (`theirs`) and in her facts, the code's notes and her own words (`ours`)."""
+    return AllowedNumbers(frozenset(numbers_in(theirs)) if theirs else frozenset(),
+                          _claimed(ours) if ours else frozenset())
+
+
+def untraceable_claim(sentence: str, allowed: AllowedNumbers) -> str | None:
+    """The safe line ("money", "discount", "spec" or "time") for the first number this sentence claims that `allowed`
+    doesn't allow, or None."""
+    for kind, values in number_claims(sentence):
+        if not all(allowed.allows(kind, v) for v in values):
+            return kind
+    return None
+
+
 def guard_sentence(sentence: str, *, kit_amount: int | None, english: bool = False, theirs: str = "",
-                   begun: bool = False, smell_asked: bool = False) -> tuple[str, str | None]:
+                   begun: bool = False, smell_asked: bool = False,
+                   allowed: AllowedNumbers | None = None) -> tuple[str, str | None]:
     """(the sentence to speak, the kind of claim caught or None). A caught sentence is replaced whole by a true line.
     theirs: everything the customer has said (a pack they named by its price may be said back). begun: it goes on a
-    sentence she has started. smell_asked: they had just asked about smell."""
+    sentence she has started. smell_asked: they had just asked about smell. allowed: the numbers she may claim (N-3;
+    None = that check is off)."""
     if not sentence or not sentence.strip():
         return sentence, None
     said = no_smell.without_smell(sentence, english, begun, smell_asked)
     if said != sentence:
-        safe, other = guard_sentence(said, kit_amount=kit_amount, english=english, theirs=theirs)
+        safe, other = guard_sentence(said, kit_amount=kit_amount, english=english, theirs=theirs, allowed=allowed)
         return safe, other or "smell"
     kind = None
     reason = _MOQ_REASON.match(sentence.strip())
@@ -154,6 +292,10 @@ def guard_sentence(sentence: str, *, kit_amount: int | None, english: bool = Fal
             if not _is_kit_charge(m.group(0), forms) and not (pack and _pack_price(pack) in {
                     _pack_price(x) for x in _OWN_PACK.finditer(theirs)} - {None}):
                 kind = "money"
+    if kind is None and allowed is not None:
+        line = untraceable_claim(sentence, allowed)
+        if line is not None:
+            return SAFE_LINES[line][1 if english else 0], "untraceable_number"
     if kind is None:
         return sentence, None
     return SAFE_LINES[kind][1 if english else 0], kind

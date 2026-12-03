@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Segmented, SelectField, type Option } from "@/components/ui/Select";
-import { Slider, Switch } from "@/components/ui/Switch";
+import { Slider } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { api, errorMessage, keys } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -72,7 +72,6 @@ function CreateCampaignForm({ onClose, selectedIds, initialFilter, onCreated }: 
   const [concurrency, setConcurrency] = useState(2);
   const [maxAttempts, setMaxAttempts] = useState(4); // the team: 4 tries per number (2026-11-30)
   const [retryDelay, setRetryDelay] = useState("30");
-  const [respectWindow, setRespectWindow] = useState(true);
   const [busy, setBusy] = useState<"draft" | "start" | null>(null);
 
   const retryNum = Number(retryDelay);
@@ -93,7 +92,6 @@ function CreateCampaignForm({ onClose, selectedIds, initialFilter, onCreated }: 
       concurrency,
       max_attempts: maxAttempts,
       retry_delay_min: Math.round(retryNum),
-      respect_call_window: respectWindow,
     };
     if (source === "selected" && hasSelection) {
       body.lead_ids = selectedIds;
@@ -321,14 +319,9 @@ function CreateCampaignForm({ onClose, selectedIds, initialFilter, onCreated }: 
             error={retryError}
             hint="Wait this long before calling a lead again."
           />
-          <div className="rounded-xl border border-line p-4">
-            <Switch
-              checked={respectWindow}
-              onChange={setRespectWindow}
-              label="Respect calling window"
-              description="Uses the window from Settings (IST). Calls pause outside it."
-            />
-          </div>
+          <p className="rounded-xl border border-line p-4 text-[13px] text-muted">
+            Calls keep to the calling days and hours in Settings (IST) and wait outside them.
+          </p>
         </div>
         {/* allow Enter to submit */}
         <button type="submit" className="hidden" aria-hidden tabIndex={-1} />

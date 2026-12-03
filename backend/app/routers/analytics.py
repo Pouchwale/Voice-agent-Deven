@@ -52,7 +52,8 @@ def calls_csv(from_: str | None = Query(None, alias="from"), to: str | None = No
     headers = ["call_id", "date_time_ist", "direction", "caller_type", "lead_name", "phone", "customer_number",
                "company", "city", "campaign", "channel", "status", "end_reason", "duration_sec", "interest", "rating",
                "qualified", "sentiment", "call_reason", "summary", "next_action", "callback_time", "key_points",
-               "objections", "objection_tags", "qualification", "avg_response_ms", "recording_url"]
+               "objections", "objection_tags", "qualification", "avg_response_ms", "wait_p50_ms", "wait_p95_ms",
+               "recording_url"]
     if include_transcripts:
         headers.append("transcript")
     rows = []
@@ -71,6 +72,7 @@ def calls_csv(from_: str | None = Query(None, alias="from"), to: str | None = No
                c.sentiment or "", metrics.get("call_reason") or "", c.summary or "", c.next_action or "",
                c.callback_time or "", "; ".join(map(str, c.key_points or [])), "; ".join(map(str, c.objections or [])),
                ", ".join(map(str, metrics.get("objection_tags") or [])), qual, metrics.get("avg_latency_ms", ""),
+               metrics.get("heard_ms_p50", ""), metrics.get("heard_ms_p95", ""),
                f"/api/calls/{c.uuid}/recording" if (c.recording_path or c.recording_url) else ""]
         if include_transcripts:
             row.append("\n".join(f"[{t.offset_ms // 60000:02d}:{t.offset_ms // 1000 % 60:02d}] "

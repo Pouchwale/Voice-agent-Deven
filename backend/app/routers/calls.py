@@ -29,7 +29,7 @@ settings = get_settings()
 @router.post("", status_code=201)
 async def start_call(body: CallCreate):
     try:
-        return await manager.start_phone_call(body.lead_id)
+        return await manager.start_phone_call(body.lead_id, callback_reason=body.callback_reason)
     except CallError as e:
         raise HTTPException(e.status_code, str(e)) from e
 

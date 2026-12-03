@@ -27,6 +27,10 @@ os.environ["PLIVO_FROM_NUMBER"] = "+918000000001"
 os.environ["OPENAI_MODEL"] = "gpt-4o-mini"
 os.environ["SARVAM_STT_MODEL"] = "saaras:v3-realtime"
 os.environ["SARVAM_STT_KEYTERMS"] = ""
+# Alerts reach real people: a test never sends through the channels set in backend/.env (tests/test_alerts.py uses fakes).
+os.environ["ALERT_EMAIL_TO"] = ""
+os.environ["SMTP_HOST"] = ""
+os.environ["ALERT_WEBHOOK_URL"] = ""
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -54,6 +58,17 @@ def _short_hangup_wait(monkeypatch):
     from app.services import call_manager
 
     monkeypatch.setattr(call_manager, "HANGUP_MESSAGE_WAIT_SEC", 0.3)
+
+
+@pytest.fixture(autouse=True)
+def _calling_hours(monkeypatch):
+    """Outbound calls go out only inside the calling days and window (services/compliance.py): every test runs on
+    Wednesday 2 Dec 2026, 11:00 IST, whatever the real clock says. A test that needs another time sets its own."""
+    from datetime import datetime
+
+    from app.services import compliance
+
+    monkeypatch.setattr(compliance, "ist_now", lambda: datetime(2026, 12, 2, 11, 0, tzinfo=compliance.IST))
 
 
 @pytest.fixture()
