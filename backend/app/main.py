@@ -140,6 +140,7 @@ async def lifespan(app: FastAPI):
     # read before this run logs anything: was the last stop clean, and when was the backend last seen alive?
     stopped_cleanly = alerts.previous_stop_was_clean()
     last_seen = alerts.last_log_time(get_settings().recordings_dir.parent / "logs" / "backend.log")
+    supervisor_note = alerts.take_supervisor_note()  # why ops/heer-supervisor.ps1 had to start it again, if it did
     alerts.mark_running()  # removed again by a clean shutdown below
     Base.metadata.create_all(engine)
     _add_columns()
@@ -168,8 +169,9 @@ async def lifespan(app: FastAPI):
         alerts.alert("unclean_restart",
                      "Heer's backend has started again after stopping without a clean shutdown"
                      + (f" (last sign of life in the log: {last_seen})" if last_seen else "")
-                     + ". Calls could not be made or answered in between. If nobody restarted it on purpose, "
-                       "check the PC (sleep, power, the terminal windows).", severity="warning")
+                     + ". Calls could not be made or answered in between. "
+                     + (supervisor_note or "If nobody restarted it on purpose, check the PC (sleep, power, the "
+                                           "terminal windows)."), severity="warning")
     yield
     await inbound_sync.stop()
     await dialer.stop()

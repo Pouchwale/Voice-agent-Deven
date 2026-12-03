@@ -97,6 +97,16 @@ async def send_test() -> dict[str, str]:
     return await _deliver("test", "info", "Test alert from Heer: if you can read this, alerts reach you here.")
 
 
+async def send_now(kind: str, text: str, severity: str = "error") -> dict[str, str] | None:
+    """Deliver at once and wait: for another process (backend/tools/send_alert.py, run by the supervisor when the backend
+    itself can't send anything because it does not start). None when alerts are switched off."""
+    if not settings.alerts_enabled:
+        log.warning("ALERT (not sent: ALERTS_ENABLED is off) %s: %s", kind, text)
+        return None
+    log.warning("ALERT %s: %s", kind, text)
+    return await _deliver(kind, severity, text)
+
+
 async def _deliver(kind: str, severity: str, text: str) -> dict[str, str]:
     results: dict[str, str] = {}
     subject, body = _compose(kind, text)
@@ -198,6 +208,27 @@ def mark_running() -> None:
         running_flag().write_text(datetime.now(IST).isoformat(timespec="seconds"), encoding="utf-8")
     except OSError as e:
         log.warning("running flag not written (the next start can't tell a crash from a clean stop): %s", e)
+
+
+def supervisor_note_path() -> Path:
+    """Written by ops/heer-supervisor.ps1 just before it starts the backend again: why it had to (WS4a)."""
+    return settings.recordings_dir.parent / "supervisor_note.txt"
+
+
+def take_supervisor_note() -> str | None:
+    """The supervisor's note about the last restart, read once (the file is removed either way)."""
+    path = supervisor_note_path()
+    try:
+        note = " ".join(path.read_text(encoding="utf-8-sig", errors="replace").split())[:300]
+    except OSError:
+        return None
+    try:
+        path.unlink()
+    except OSError as e:
+        log.warning("supervisor note not removed: %s", e)
+    if note and not note.endswith("."):
+        note += "."
+    return note or None
 
 
 def mark_clean_shutdown() -> None:
