@@ -35,7 +35,7 @@ import re
 import unicodedata
 import time
 from abc import ABC, abstractmethod
-from collections import deque
+from collections import Counter, deque
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable, NamedTuple
@@ -283,6 +283,18 @@ KEEP_WORDS = 3
 KEEP_VOICE_SHARE = 0.5
 KEEP_REF_RATIO = 0.6
 MAX_DISCARDS_KEPT = 50  # transcripts not answered (background or noise) kept in a call's metrics, for the review agent
+# Roadmap B1: what happened to each customer line, one of these per line (call metrics "lines" and "line_counts"):
+#   answered / joined: her reply to it began playing (joined: the line went into a later line's reply);
+#   reaction: a "हाँ" while she talks, never a turn; over_greeting: said over her greeting and not clear, she waits;
+#   quick_reply: a ready clip answered it ("Hello?"); repeated_hello: the same hello again, already being answered;
+#   near_silent / no_voice: the noise gate dropped it; false_start: a "हाँ" that cut her reply as it began (the reply
+#   starts again); empty: speech recognition closed it with no words; no_final: speech began and no transcript came;
+#   unanswered: still waiting for a reply when the call ended; after_end: said after the call had begun to end.
+LINE_DISPOSITIONS = ("answered", "joined", "reaction", "over_greeting", "quick_reply", "repeated_hello", "near_silent",
+                     "no_voice", "false_start", "empty", "no_final", "unanswered", "after_end")
+MAX_LINES_KEPT = 400   # lines kept in the metrics (the counts cover every line)
+MAX_TRACE_KEPT = 200   # replies kept in the speech trace
+NO_FINAL_SEC = 8.0     # speech began and nothing more came from speech recognition for this long: no transcript is coming
 # Their sound stopped a reply she hadn't begun to say, and then turned out to be noise: within this time their words are
 # answered after all. On call 104 a question got no answer for 10 s, until "मेरी आवाज़ आ रही है आपको?".
 ANSWER_AGAIN_SEC = 6.0
@@ -1768,6 +1780,14 @@ class CallSession:
         self._voice_levels_v2: deque[int] = deque(maxlen=12)  # the customer's usual loudness, measured the v2 way
         self._last_level_v2 = 0
         self.discards: list[dict[str, Any]] = []  # transcripts not answered as background or noise (call metrics)
+        # roadmap B1: every customer line and what happened to it (LINE_DISPOSITIONS), and the timing of every reply
+        self.lines: list[dict[str, Any]] = []
+        self._open_line: dict[str, Any] | None = None  # speech has begun; its transcript hasn't come yet
+        self._waiting_lines: list[int] = []  # the lines of the words waiting for a reply (pending_user's lines)
+        self._reply_lines: list[int] = []    # the lines the reply being prepared answers, until it is heard
+        self._reply_turn = -1                # that reply's turn
+        self._reply_heard = False            # its first audio has played
+        self.speech_trace: list[dict[str, Any]] = []
 
         # language: English once asked (locked) or after two English turns in a row (auto: ends on Hindi)
         self._lang_auto = False
@@ -2556,6 +2576,44 @@ class CallSession:
                 entry["voice"] = round(float(share), 2)
             self.discards.append(entry)
 
+    # ------------------------------------------------------------------ customer lines (roadmap B1)
+    def _ms(self, t: float) -> int | None:
+        """A monotonic time as ms into the call (None for "never")."""
+        return int((t - self.t0) * 1000) if t else None
+
+    def _line_begins(self, now: float) -> dict[str, Any]:
+        """The customer line their speech belongs to: opened by speech recognition's first sign of it."""
+        if self._open_line is None:
+            self._open_line = {"n": len(self.lines) + 1, "at_ms": self._ms(now), "what": None}
+            self.lines.append(self._open_line)
+        return self._open_line
+
+    def _line_is(self, line: dict[str, Any] | None, what: str, text: str = "") -> None:
+        """What happened to a line (LINE_DISPOSITIONS). A later outcome replaces an earlier one: a reply cancelled
+        before it made a sound gives its lines to the next reply."""
+        if line is None:
+            return
+        line["what"] = what
+        if text:
+            line["text"], line["words"] = text[:120], len(text.split())
+
+    def _line_n(self, n: int) -> dict[str, Any] | None:
+        return self.lines[n - 1] if 0 < n <= len(self.lines) else None
+
+    def _settle_lines(self) -> None:
+        """Her reply to the waiting lines began playing: the last line is answered, the ones before it were joined into
+        it (one reply to what they said in several breaths)."""
+        ids, self._reply_lines = self._reply_lines, []
+        for i, n in enumerate(ids):
+            line = self._line_n(n)
+            if line is None:
+                continue
+            if i == len(ids) - 1:
+                line["what"] = "answered"
+                line.pop("into", None)
+            else:
+                line["what"], line["into"] = "joined", ids[-1]
+
     def _voice_behind(self, now: float) -> tuple[float, int]:
         """voiced_share of the audio behind the transcript arriving now (the same stretch _voice_level reads)."""
         since = self._words_since(now)
@@ -2775,11 +2833,15 @@ class CallSession:
 
     async def _on_stt(self, kind: str, data: dict) -> None:
         if self.ending:
+            if kind == "final" and str(data.get("text") or "").strip():  # (roadmap B1: even these are counted)
+                line, self._open_line = self._line_begins(time.monotonic()), None
+                self._line_is(line, "after_end", str(data["text"]).strip())
             return
         now = time.monotonic()
         if kind in ("speech_start", "partial", "final"):
             self._last_stt_speech = now
         if kind == "speech_start":
+            self._line_begins(now)
             self.user_speaking = True
             self._stt_speech_start_at = now
             self._segment_from = self._segment_from or now
@@ -2799,6 +2861,7 @@ class CallSession:
             text = self._heard(data.get("text", ""))
             if not text:
                 return
+            self._line_begins(now)
             self.last_user_activity = now
             self.silence_stage = 0
             self._last_words_at = now
@@ -2819,7 +2882,10 @@ class CallSession:
             text = self._heard(heard)
             self.user_speaking = False
             self._last_partial = ""
+            line, self._open_line = self._line_begins(now), None  # this transcript closes the line (roadmap B1)
+            line["final_ms"] = self._ms(now)
             if not text:
+                self._line_is(line, "empty")
                 await self._answer_after_all(now)
                 return
             if text != heard:
@@ -2845,6 +2911,7 @@ class CallSession:
             if background:
                 # near-silent: shown live (so the team sees why), never answered, not saved as their words
                 self.background_ignored += 1
+                self._line_is(line, "near_silent", text)
                 self._note_discard("near-silent", text, level2, share if gate_v2 else None)
                 log.info("near-silent speech ignored on %s (level %d): %s", self.uuid, level2, text)
                 await self._emit_transcript("user", f"(background voice, ignored) {text}", True)
@@ -2853,6 +2920,7 @@ class CallSession:
             if noise:
                 # loud, but nothing in it sounds like a voice: traffic or other noise the recogniser made a word of
                 self.noise_ignored += 1
+                self._line_is(line, "no_voice", text)
                 self._note_discard("no voice", text, level2, share)
                 log.info("no voice behind it on %s (%.0f%% voice-like): ignored as noise: %s", self.uuid, share * 100,
                          text)
@@ -2861,7 +2929,9 @@ class CallSession:
                 return
             self._unsaid = None  # real words: they are answered together with what they said before
             if await self._false_start(text, now):
+                self._line_is(line, "false_start", text)
                 return  # not their answer: shown live, not saved as their words; the agent's reply starts again
+            self._line_is(line, "unanswered", text)  # (for now: what follows decides)
             if self._filter_on():
                 self._voice_levels.append(level)
                 if gate_v2:
@@ -2873,20 +2943,25 @@ class CallSession:
             # fire-and-forget: a slow DB write must never delay the reply or the STT reader
             spawn(repo.run_db(repo.add_turn, self.call_id, "user", text, self.offset_ms()))
             if self._repeated_hello(text, now):
+                self._line_is(line, "repeated_hello")
                 return  # the same "Hello? Hello?" (split in two by STT) while we already answer it
             if self._try_quick_reply(text, now):
+                self._line_is(line, "quick_reply")
                 return  # "Hello? Hello?": answered at once, in our voice, without the LLM
             if self._is_ignorable_backchannel(text, now):
+                self._line_is(line, "reaction")
                 return  # "haan" / "ji" while the agent talks: logged, not answered, no interruption
             if (self._said_over_greeting(began, now) and not clear_at_the_start(text)
                     and not is_backchannel(text, greeting=True)):  # (a "हाँ" in its last second is their answer)
                 log.info("said over the greeting on %s, not clear: she waits for them: %s", self.uuid, text)
+                self._line_is(line, "over_greeting")
                 self._opening_wait = True
                 return
             self._opening_wait = False
             if not self.pending_user:
                 self._pending_since = now
             self.pending_user.append(text)
+            self._waiting_lines.append(line["n"])  # unanswered until her reply to it is heard
             # a voice too quiet to cut the agent off (someone nearby, or a soft-spoken customer) waits for
             # the agent's sentence to end instead of interrupting it, and so does a reaction in her last second
             self._schedule_response(defer=self.agent_audible() and (self._too_far_to_barge(now)
@@ -2963,6 +3038,7 @@ class CallSession:
         self.last_user_activity = now
         self.silence_stage = 0
         self.pending_user.insert(0, reply["user"])
+        self._waiting_lines[:0] = list(reply.get("lines") or [])  # (roadmap B1: the new reply answers them again)
         self._pending_since = now
         self._retry_next = True
         self._start_response()
@@ -3033,6 +3109,9 @@ class CallSession:
         text = self._take_pending()
         if not text or self.ending:
             return
+        # the lines this reply answers: settled when it is heard, given back if it is cancelled before (roadmap B1)
+        self._reply_lines, self._waiting_lines = self._waiting_lines, []
+        self._reply_turn, self._reply_heard = -1, False
         now = time.monotonic()
         # measure from when the customer actually stopped talking (server VAD), not from now
         self._turn_user_end = self._last_speech_end if 0 < now - self._last_speech_end < 4 else now
@@ -3042,6 +3121,7 @@ class CallSession:
 
     # ------------------------------------------------------------------ respond
     async def _respond(self, user_text: str) -> None:
+        lines = self._reply_lines  # (roadmap B1: taken now; a newer reply gets its own list)
         prev = self._cancelled_reply
         if prev is not None and not prev.done():
             # let the interrupted reply save its (cut) text first, so the history stays in order
@@ -3050,6 +3130,8 @@ class CallSession:
         self._turn_seq += 1
         turn = self._turn_seq
         self._active_turn = turn
+        if lines is self._reply_lines:
+            self._reply_turn = turn  # its first audio settles its lines (_agent_audio)
         if self._retry_next:  # the second try after a false start: if this one is cut too, their word stands
             self._retry_next = False
             self._retry_turn = turn
@@ -3309,7 +3391,7 @@ class CallSession:
                 elif self._turn_first_audio:  # playing now: a cut during playback is noted by interrupt()
                     self._playing = {"turn": turn, "sentences": list(spoken), "ends": ends, "user": user_text,
                                      "start": self._turn_heard_from, "said": text}
-                self._last_reply = {"turn": turn, "user": user_text, "text": said}
+                self._last_reply = {"turn": turn, "user": user_text, "text": said, "lines": list(lines)}
                 if said:
                     self.history.append({"role": "assistant", "content": said})
                 self.agent_words += len(text.split())
@@ -3320,6 +3402,16 @@ class CallSession:
                     self._log_turn_timing(turn, *heard_after)
                 if heard is not None:
                     self.heard_waits.append(heard)
+                if len(self.speech_trace) < MAX_TRACE_KEPT:  # roadmap B1: where the time before this reply went
+                    voice_end, speech_end, final_at = heard_after
+                    self.speech_trace.append({
+                        "turn": turn, "lines": list(lines), "cut": cut, "early": self._turn_early or None,
+                        "voice_end_ms": self._ms(voice_end), "speech_end_ms": self._ms(speech_end),
+                        "final_ms": self._ms(final_at), "start_ms": self._ms(self._turn_started_at),
+                        "first_word_ms": self._ms(self._turn_first_word[0]),
+                        "first_word_from": self._turn_first_word[1] or None, "filler_ms": self._ms(self._turn_filler_at),
+                        "sent_ms": self._ms(self._turn_sent_at), "first_audio_ms": self._ms(self._turn_first_audio),
+                        "heard_from_ms": self._ms(self._turn_heard_from), "heard_ms": heard, "latency_ms": latency})
                 db_id = await repo.run_db(
                     lambda: repo.add_turn(self.call_id, "agent", text, self.offset_ms(), interrupted=cut,
                                           latency_ms=latency, heard_ms=heard)
@@ -3838,6 +3930,9 @@ class CallSession:
         if count_first and not self._turn_first_audio:
             self._turn_first_audio = now
             self._turn_heard_from = start  # when the customer starts hearing this reply (after a filler, if any)
+            if turn == self._reply_turn and not self._reply_heard:  # (not a system line's audio)
+                self._reply_heard = True
+                self._settle_lines()  # roadmap B1: the lines it answers were answered
             if self._filler_end and not self._ack_played and start - self._filler_end > 0.05:
                 self._note_sound("pause", "", pause_ms=int((start - self._filler_end) * 1000))
         if self.state != "speaking":
@@ -3996,6 +4091,11 @@ class CallSession:
         unplayed_ms = max(0, int((self.play_until - time.monotonic()) * 1000))
         self._active_turn = -2  # invalidates audio of the current turn
         task = self._respond_task
+        if task and not task.done() and not self._reply_heard and self._reply_lines:
+            # cancelled before they heard it: its lines wait for the next reply (roadmap B1), here and not in its own
+            # cleanup, which may run after the next reply has already taken the waiting lines
+            self._waiting_lines[:0] = self._reply_lines
+            self._reply_lines = []
         if why in ("speech", "speech_overlap"):
             unsaid = self._reply_user_text if task and not task.done() and not self._turn_first_audio else ""
             self._unsaid = (time.monotonic(), unsaid) if unsaid else None
@@ -4053,6 +4153,11 @@ class CallSession:
                     return
                 if self.user_speaking and now - self.last_user_activity > 6:
                     self.user_speaking = False
+                if (self._open_line is not None and not self.user_speaking
+                        and now - self._last_stt_speech > NO_FINAL_SEC):
+                    # speech began and no transcript came (roadmap B1): a later one starts a line of its own
+                    self._line_is(self._open_line, "no_final")
+                    self._open_line = None
                 if not self.greeted or self.greeting_playing:
                     continue
                 noise_only = now - self._last_stt_speech > 3.0  # energy VAD alone is not speech
@@ -4151,6 +4256,9 @@ class CallSession:
                     await self._after_agent_turn(end_call=False)  # answers what they said under her voice
                 elif heard and not (self.user_speaking or self.responding()):  # "hello?": they are there
                     self.pending_user.clear()
+                    for n in self._waiting_lines:  # roadmap B1: the ready "hello" clip below answers them
+                        self._line_is(self._line_n(n), "quick_reply")
+                    self._waiting_lines = []
                     self.respond_after_playback = False
                     await self._speak_system("en_hello_reply" if self.english else "hello_reply",
                                              HELLO_REPLY["english" if self.english else "hindi"])
@@ -4258,6 +4366,15 @@ class CallSession:
         })
         if self.sounds:
             metrics["sounds"] = self.sounds
+        # roadmap B1: every customer line with what happened to it, and where the time before each reply went
+        if self._open_line is not None and self._open_line["what"] is None:
+            self._line_is(self._open_line, "no_final")
+        for line in self.lines:
+            if line["what"] is None:
+                line["what"] = "unanswered"
+        metrics.update({"lines": self.lines[:MAX_LINES_KEPT],
+                        "line_counts": dict(Counter(line["what"] for line in self.lines)),
+                        "speech_trace": self.speech_trace})
         if self.phone_line is not None:  # the phone line itself: how often it went down, the longest gap in their sound
             metrics.update({"line_drops": self.phone_line.drops, "line_packets": self.phone_line.packets,
                             "line_gap_ms": int(self.phone_line.longest_gap * 1000)})
