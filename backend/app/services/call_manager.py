@@ -230,6 +230,18 @@ async def settled(task: asyncio.Future | None, timeout: float) -> Any:
         return None
 
 
+def session_outcome(user_words: int, end_reason: str | None, agent_audio_ms: int, failure, replies_ok: int) -> str:
+    """How a finished phone call counts for its campaign item (dialer._settle).
+
+    provider_error (retried later, the attempt not counted): the call ended in an error and the customer heard nothing
+    from us, or it failed on our side before they heard any answer, even if they had spoken. During an OpenAI outage
+    every call ended after the customer's first line and counted as "connected", so the dialer marked each lead done
+    after one broken call (audit 2026-12-02, N-8). connected: they spoke and the call didn't fail before an answer."""
+    if end_reason == "error" and (agent_audio_ms == 0 or (failure is not None and replies_ok == 0)):
+        return "provider_error"
+    return "connected" if user_words > 0 else "no_answer"
+
+
 class CallManager:
     def __init__(self) -> None:
         self.sessions: dict[str, CallSession] = {}
@@ -872,12 +884,9 @@ class CallManager:
     async def session_finished(self, session: CallSession) -> None:
         if self.sessions.get(session.uuid) is session:
             del self.sessions[session.uuid]
-        if session.user_words > 0:
-            outcome = "connected"
-        elif session.end_reason == "error" and session.agent_audio_ms == 0:
-            outcome = "provider_error"  # our failure, the customer heard nothing: retry, don't count
-        else:
-            outcome = "no_answer"
+        failure = getattr(session, "failure", None)
+        outcome = session_outcome(session.user_words, session.end_reason, session.agent_audio_ms, failure,
+                                  getattr(session, "replies_ok", 0))
 
         def lead_update() -> None:
             with SessionLocal() as db:
@@ -894,10 +903,23 @@ class CallManager:
 
         await run_db(lead_update)
         if session.end_reason == "error":
-            # a voice provider without credit ends calls exactly like this: the next phone call asks it first
-            preflight.suspect_voice(f"call {session.uuid} ended with an error")
-            spawn(self._explain_error_end(session.uuid))
+            if failure is None or failure.provider.startswith("sarvam"):
+                # a voice provider without credit ends calls exactly like this: the next phone call asks it first
+                preflight.suspect_voice(f"call {session.uuid} ended with an error")
+                spawn(self._explain_error_end(session.uuid))
+            else:
+                # the AI or our own code failed, not the voice: asking the voice provider proves nothing (audit N-8);
+                # the call's page says what failed (written before the scoring starts, which may fail for the same reason)
+                await self._note_failure(session.uuid, failure.message)
         spawn(self._analyze_then_hooks(session.uuid, outcome))
+
+    async def _note_failure(self, call_uuid: str, note: str) -> None:
+        try:
+            out = await run_db(self._note_error, call_uuid, note)
+            if out:
+                bus.publish({"type": "call.update", "call": out})
+        except Exception:  # noqa: BLE001
+            log.exception("could not note why %s ended with an error", call_uuid)
 
     async def _explain_error_end(self, call_uuid: str) -> None:
         """A call that ended with an error gets its reason written on it when the reason can be proven at

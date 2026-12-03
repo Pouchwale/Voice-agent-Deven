@@ -151,7 +151,8 @@ def _save(call_uuid: str, result: dict[str, Any], status: str, error: str | None
         if not call:
             return None
         call.analysis_status = status
-        call.error = error if error else call.error
+        if error:  # what ended the call (e.g. "OpenAI (the AI model) is out of credit") stays: a scoring failure is added
+            call.error = error if not call.error or error in call.error else f"{call.error} · {error}"
         inbound = call.direction == "inbound"
         metrics = dict(call.metrics) if isinstance(call.metrics, dict) else {}
         try:

@@ -10,7 +10,7 @@ from fastapi.responses import Response
 from ..config import get_settings
 from ..defaults import SETTING_LABELS
 from ..schemas import VoicePreview
-from ..services import inbound_audio, steady_voice, telephony
+from ..services import inbound_audio, preflight, steady_voice, telephony
 from ..services.agent_config import (UndoError, list_history, load_agent_settings, reset_agent_settings,
                                      save_agent_settings, undo_change)
 from ..services.audio import wav_bytes
@@ -143,6 +143,8 @@ async def test_providers():
                 messages=[{"role": "user", "content": "Reply with: OK"}])
             out["openai"] = {"ok": True, "detail": f"{settings.openai_model}: {r.choices[0].message.content!r}",
                              "latency_ms": int((time.monotonic() - t0) * 1000)}
+            # a person checked after OpenAI ran out of credit or refused the key: phone calls may be placed again
+            preflight.ai_ok("Test providers: the AI model answered")
         except Exception as e:  # noqa: BLE001
             out["openai"] = {"ok": False, "detail": str(e)[:200]}
     else:

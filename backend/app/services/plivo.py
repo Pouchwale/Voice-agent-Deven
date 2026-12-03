@@ -38,14 +38,17 @@ PREFIX = "/plivo"   # our webhook / stream URL prefix for Plivo calls (routers/t
 
 
 class PlivoError(RuntimeError):
-    def __init__(self, message: str, status: int | None = None):
+    def __init__(self, message: str, status: int | None = None, *, transport: bool = False):
         super().__init__(message)
         self.status = status
+        self.transport = transport  # Plivo could not be reached at all (our network, DNS, a timeout): no HTTP answer
 
     @property
     def retryable(self) -> bool:
-        """Rate limit / Plivo outage: not the lead's fault, so the attempt should not count."""
-        return self.status is not None and (self.status == 429 or self.status >= 500)
+        """Rate limit, Plivo outage, or our own network that couldn't reach Plivo: not the lead's fault, so the attempt
+        must not count. (A network error used to count as a failed call: an outage of about two hours used up a whole
+        campaign list, audit 2026-12-02 T-2.)"""
+        return self.transport or (self.status is not None and (self.status == 429 or self.status >= 500))
 
 
 def _auth() -> tuple[str, str]:
@@ -165,7 +168,7 @@ async def api(method: str, path: str, *, params: dict | None = None, body: dict 
         async with _client(timeout) as client:
             resp = await client.request(method, _account_url(path), params=params, json=body, auth=_auth())
     except httpx.HTTPError as e:
-        raise PlivoError(f"Plivo could not be reached ({type(e).__name__})") from e
+        raise PlivoError(f"Plivo could not be reached ({type(e).__name__})", transport=True) from e
     if resp.status_code >= 300:
         hint = _HINTS.get(resp.status_code, "")
         raise PlivoError(f"Plivo {method} {path.split('?')[0]} failed ({resp.status_code}"
@@ -201,7 +204,7 @@ async def make_call(call_uuid: str, to_e164: str, max_call_sec: int, caller_name
     try:
         data = await api("POST", "/Call/", body=body, timeout=15)
     except PlivoError as e:
-        raise PlivoError(f"Plivo make-call failed: {e}", e.status) from e
+        raise PlivoError(f"Plivo make-call failed: {e}", e.status, transport=e.transport) from e
     uid = data.get("request_uuid") or data.get("call_uuid") or ""
     if isinstance(uid, list):  # bulk-call shape: one destination here
         uid = uid[0] if uid else ""

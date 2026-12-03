@@ -47,6 +47,8 @@ from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, b
                       nothing_more, only_agrees, only_thanks, read_later, says_bye, talks_on, turns_us_down,
                       wants_to_end_call, wants_to_stop, without_asked_it, wrong_number)
 from .events import bus, spawn
+from . import preflight
+from .provider_errors import Failure, ProviderFailure, classify
 from .hearing import put_right
 from .line_reader import products_said, worth_reading
 from .line_talk import cant_hear as didnt_get_it
@@ -287,6 +289,9 @@ _NO_ACK = re.compile(unicodedata.normalize("NFC",  # to a worry, a problem or a 
 
 ERROR_LINE = "माफ़ कीजिए, line पर थोड़ी problem आ रही है। हमारी team आपको जल्दी call back करेगी। धन्यवाद!"
 CUT_LINE = "माफ़ कीजिए, आपकी बात थोड़ी cut हो गई। क्या आप दोबारा बता सकते हैं?"
+# Replies that failed one after another before the call ends with ERROR_LINE: after one failure she asks them to say it
+# again (CUT_LINE); a second failure in a row means asking again won't help (audit N-8: CUT_LINE used to repeat).
+MAX_FAILED_REPLIES = 2
 
 
 # Listening sounds ("हम्म", "जी" while the customer talks): only in a real pause of a long sentence, softly, and
@@ -311,14 +316,6 @@ def _turn_key(text: str) -> str:
     """What a customer turn says, ignoring case, punctuation and the spelling variants speech recognition
     flips between in a partial and its final transcript (आवाज / आवाज़, हां / हाँ)."""
     return " ".join(_norm_words(text)).replace("़", "").replace("ँ", "ं")
-
-
-_OUT_OF_CREDIT = re.compile(r"credit|quota|insufficient|402", re.I)
-
-
-def out_of_credit(err: BaseException | str) -> bool:
-    """The voice / speech provider refused for lack of credit (Sarvam: 402 "No credits available")."""
-    return bool(_OUT_OF_CREDIT.search(str(err)))
 
 
 class _Prefetch:
@@ -1696,6 +1693,11 @@ class CallSession:
         self._recent_fillers: deque[str] = deque(maxlen=2)  # never the same filler twice in a row
         self._filler_texts: dict[str, str] = {}
         self.latencies: list[int] = []
+        # what failed on this call, if anything (provider_errors.classify): the call's end, the campaign item and the
+        # dialer depend on it (call_manager.session_finished)
+        self.failure: Failure | None = None
+        self._failures_in_a_row = 0          # replies that failed one after another (MAX_FAILED_REPLIES)
+        self.replies_ok = 0                  # replies the customer heard: an answer, not only a greeting
         self._pending_since = 0.0          # when pending_user got its first unanswered line
         self._last_stt_speech = 0.0        # last time STT itself heard speech (ground truth vs. line noise)
         self._cancelled_reply: asyncio.Task | None = None  # interrupted reply still cleaning up
@@ -2531,6 +2533,7 @@ class CallSession:
                 self.greeting_pcm = await tts_rest(self.greeting_text, self.cfg, self.t.out_rate)
         except Exception as e:  # noqa: BLE001
             # The customer would hear silence: end now instead of logging a greeting nobody heard.
+            self.failure = classify(e, "sarvam_tts")
             log.error("greeting TTS failed on %s: %s", self.uuid, e)
             await self.t.send_event({"type": "error", "detail": f"Voice (TTS) failed: {e}"})
             await self.end("error")
@@ -2809,6 +2812,7 @@ class CallSession:
             log.error("STT failure on %s: %s", self.uuid, data)
             await self.t.send_event({"type": "error", "detail": data.get("message", "STT error")})
             if self.stt and self.stt.failed:
+                self.failure = classify(data, "sarvam_stt")
                 await self._speak_clip_and_end("error", "error")
 
     async def _answer_after_all(self, now: float) -> None:
@@ -3031,7 +3035,8 @@ class CallSession:
         tts.on_sentence_end = on_sentence_end
         filler_task: asyncio.Task | None = None
         end_call = False
-        voice_down = False
+        close_call = False  # a failure no repeat can fix: the ready-made ERROR_LINE and the end
+        ai_used = False     # this reply's words came from the AI (a code-written line needs no AI)
         spoken: list[str] = []
         use_rest = False
         try:
@@ -3099,10 +3104,12 @@ class CallSession:
                 return await self._send_tts(tts, connect_task, part, use_rest, turn)
 
             async def reply_text() -> AsyncIterator[tuple[str, str]]:
+                nonlocal ai_used
                 if ours:
                     yield ours, flat.feed(ours)
                 elif not rules.press.alone:
-                    async for token in self._reply_tokens(messages, turn, prefetch):
+                    async for token in self._ai_reply(messages, turn, prefetch):
+                        ai_used = True
                         yield token, flat.feed(token)
                 yield "", flat.flush()
 
@@ -3168,23 +3175,33 @@ class CallSession:
                             self.uuid, tts.error or "no audio", len(missing))
                 for s in missing:
                     await self._play_rest(s, turn)
+            if spoken:
+                self.replies_ok += 1
+                self._failures_in_a_row = 0
+                if ai_used and preflight.ai_down_reason() is not None:
+                    preflight.ai_ok(f"a reply worked on call {self.uuid}")
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001
-            log.exception("respond failed on %s", self.uuid)
-            if out_of_credit(e):
-                # the voice can't speak any more this call: say the ready-made "line problem, we'll call back"
-                # line (synthesised at the start) and hang up, instead of going half-silent
-                voice_down = True
-                await self.t.send_event({"type": "error", "detail": "Voice provider out of credit (Sarvam): add "
-                                                                    "credits in the Sarvam dashboard."})
-            else:
-                if not spoken:
-                    fallback = ENGLISH_LINES["cut"] if self.english else CUT_LINE
-                    spoken.append(fallback)
-                    with contextlib.suppress(Exception):
-                        await self._play_rest(fallback, turn)
-                await self.t.send_event({"type": "error", "detail": f"AI reply failed: {str(e)[:120]}"})
+            # which provider failed comes from where it failed (_ai_reply, _play_rest), never from the error's words:
+            # an OpenAI quota error used to be read as the voice out of credit (audit N-8)
+            failure = e.failure if isinstance(e, ProviderFailure) else classify(e, "internal")
+            self.failure = failure
+            self._failures_in_a_row += 1
+            log.exception("respond failed on %s: %s", self.uuid, failure.message)
+            if failure.provider == "openai" and failure.stops_the_provider:
+                preflight.ai_down(failure.message)  # no phone call is dialed until a person checks again
+            await self.t.send_event({"type": "error", "detail": failure.message})
+            if failure.stops_the_provider or self._failures_in_a_row >= MAX_FAILED_REPLIES:
+                # nothing she says can work now (no credit, a rejected key), or it failed twice in a row: the
+                # ready-made "line problem, our team will call you back" line (made at the start of the call) and the
+                # end, instead of going half-silent or asking them to repeat again
+                close_call = True
+            elif not spoken:
+                fallback = ENGLISH_LINES["cut"] if self.english else CUT_LINE
+                spoken.append(fallback)
+                with contextlib.suppress(Exception):
+                    await self._play_rest(fallback, turn)
         finally:
             if filler_task:
                 filler_task.cancel()
@@ -3226,8 +3243,9 @@ class CallSession:
                 await self._emit_transcript("agent", text, True, interrupted=cut)
                 self._keep_notes(user_text, history_len)
 
-        if voice_down and not self.ending:
-            log.error("voice provider out of credit on %s: ending the call politely", self.uuid)
+        if close_call and not self.ending:
+            log.error("%s on %s: ending the call politely", self.failure.message if self.failure else "failure",
+                      self.uuid)
             spawn(self._speak_clip_and_end("error", "error"))  # its own task: this reply is finished
             return
         if turn != self._active_turn or self.ending:
@@ -3239,6 +3257,20 @@ class CallSession:
             said = self._agent_turn_text
             self._await_reaction = bool(said) and not end_call and "?" not in said and "？" not in said
             await self._after_agent_turn(end_call=end_call)
+
+    async def _ai_reply(self, messages: list[dict], turn: int,
+                        prefetch: _Prefetch | None = None) -> AsyncIterator[str]:
+        """The AI's reply tokens (_reply_tokens). Anything that goes wrong in them is the AI provider's failure, and is
+        raised tagged with it: the provider is known from where the failure happened, never guessed from its words."""
+        try:
+            async for tok in self._reply_tokens(messages, turn, prefetch):
+                yield tok
+        except asyncio.CancelledError:
+            raise
+        except ProviderFailure:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise ProviderFailure(classify(e, "openai")) from e
 
     async def _reply_tokens(self, messages: list[dict], turn: int,
                             prefetch: _Prefetch | None = None) -> AsyncIterator[str]:
@@ -3727,7 +3759,12 @@ class CallSession:
             await self._agent_audio(pcm[i:i + step], turn, count_first=count_first)
 
     async def _play_rest(self, text: str, turn: int) -> None:
-        pcm = self._steady_clip(text) or await tts_rest(text, self._voice_cfg(), self.t.out_rate)
+        try:
+            pcm = self._steady_clip(text) or await tts_rest(text, self._voice_cfg(), self.t.out_rate)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise ProviderFailure(classify(e, "sarvam_tts")) from e  # the voice failed, whatever its words say
         await self._play_pcm(pcm, turn)
 
     def _note_cut(self, sentences: list[str], ends: list[float], start: float, cut_at: float, question: str) -> str:

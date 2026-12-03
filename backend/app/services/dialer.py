@@ -17,8 +17,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid as uuidlib
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -41,6 +42,10 @@ INBOUND_RESERVE = 2               # lines campaigns leave free for customers cal
 INBOUND_COOLDOWN = timedelta(minutes=30)  # never cold-call someone who has just called us
 PROVIDER_ERROR_PAUSE = 3          # consecutive provider errors before a campaign pauses
 PROVIDER_RETRY_DELAY = timedelta(minutes=2)
+# An outage hits every campaign at once: this many provider errors within the window, in any campaigns, pause all of
+# them (one per campaign could otherwise keep each under its own limit while the list as a whole is dialed into it).
+OUTAGE_ERRORS = 3
+OUTAGE_WINDOW_SEC = 600.0
 
 # (campaign_id, item_id, lead_id, planned call uuid, the item's previous last_call_uuid)
 Planned = tuple[int, int, int, str, str | None]
@@ -92,6 +97,7 @@ class Dialer:
         self._wake = asyncio.Event()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._provider_errors: dict[int, int] = defaultdict(int)  # campaign_id -> consecutive count
+        self._recent_errors: deque[float] = deque()  # (monotonic) provider errors in any campaign, for OUTAGE_ERRORS
 
     def start(self) -> None:
         if self.on_call_done not in manager.done_hooks:
@@ -320,6 +326,30 @@ class Dialer:
                 log.warning("campaign %s %s", campaign_id, why)
 
     @staticmethod
+    def _pause_running(why: str) -> list[int]:
+        """Pause every running campaign; returns their ids."""
+        with SessionLocal() as db:
+            running = db.scalars(select(Campaign).where(Campaign.status == "running")).all()
+            for c in running:
+                c.status = "paused"
+            db.commit()
+            ids = [c.id for c in running]
+        if ids:
+            log.warning("campaigns %s %s", ids, why)
+        return ids
+
+    def _outage(self) -> bool:
+        """A provider error was just counted: True when OUTAGE_ERRORS of them fell within OUTAGE_WINDOW_SEC."""
+        now = time.monotonic()
+        self._recent_errors.append(now)
+        while self._recent_errors and now - self._recent_errors[0] > OUTAGE_WINDOW_SEC:
+            self._recent_errors.popleft()
+        if len(self._recent_errors) < OUTAGE_ERRORS:
+            return False
+        self._recent_errors.clear()
+        return True
+
+    @staticmethod
     def _settle(call_uuid: str, outcome: str) -> tuple[int | None, bool]:
         """Update the campaign item of a finished call. Returns (campaign_id, provider_error)."""
         with SessionLocal() as db:
@@ -372,7 +402,14 @@ class Dialer:
         if cid:
             if provider_error:
                 self._provider_errors[cid] += 1
-                if self._provider_errors[cid] >= PROVIDER_ERROR_PAUSE:
+                if self._outage():
+                    self._provider_errors.clear()
+                    for paused in await run_db(self._pause_running,
+                                               f"paused after {OUTAGE_ERRORS} provider errors within "
+                                               f"{OUTAGE_WINDOW_SEC / 60:.0f} minutes (check Settings > Test providers)"):
+                        if paused != cid:
+                            await run_db(publish_campaign, paused)
+                elif self._provider_errors[cid] >= PROVIDER_ERROR_PAUSE:
                     self._provider_errors[cid] = 0
                     await run_db(self._pause, cid,
                                  f"paused after {PROVIDER_ERROR_PAUSE} provider errors in a row "
