@@ -237,6 +237,8 @@ class Dialer:
         cfg = load_agent_settings()
         if not cfg.get("outbound_enabled", True):
             return  # switched off: campaigns stay 'running' and carry on once it is switched back on
+        if manager.draining is not None:
+            return  # an update is coming (audit T-5): nothing new is dialed; the new release carries on
         reserve = INBOUND_RESERVE if cfg.get("inbound_enabled", True) else 0
         todo = await run_db(self._plan, in_call_window(cfg), reserve)
         touched = set()
@@ -249,7 +251,7 @@ class Dialer:
                 await manager.start_phone_call(lead_id, campaign_id=campaign_id, call_uuid=call_uuid)
             except CallError as e:
                 log.warning("campaign %s lead %s: %s", campaign_id, lead_id, e)
-                if e.reason == "outbound_off":  # not a problem with the list: no pause, no attempt used
+                if e.reason in ("outbound_off", "draining"):  # not a problem with the list: no pause, no attempt used
                     await run_db(self._requeue, todo[i:])
                     break
                 if e.reason in compliance.WINDOW_CODES:  # the window closed while dialing: again later, no attempt used

@@ -195,6 +195,12 @@ def main() -> int:
 
     started: list[subprocess.Popen] = []
 
+    def make_db(env: dict) -> None:
+        """A supervised backend refuses to start without its database (WS4b, audit T-5): make the throwaway one."""
+        subprocess.run([python, "-B", "-c", "from app import models; from app.db import Base, engine; "
+                        "Base.metadata.create_all(engine)"], cwd=str(root / "backend"), env=env, check=True,
+                       capture_output=True, timeout=120)
+
     def supervise(data: Path, env: dict, *extra: str) -> subprocess.Popen:
         cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(supervisor_script),
                "-Root", str(root), "-Port", str(PORT), "-DataDir", str(data), "-Python", python,
@@ -224,6 +230,7 @@ def main() -> int:
     try:
         if "backend" in groups:  # ---------------------------------- 1-4: one supervised backend
             data = work / "a"
+            make_db(env_for(data))
             sup = supervise(data, env_for(data))
             def supervisor_saw_healthy(n: int) -> bool:  # the supervisor's own view, not only this script's probe
                 return log_text(data).count("healthy after") >= n
@@ -263,6 +270,7 @@ def main() -> int:
 
         if "port" in groups:  # -------------------------------------- 5: the port is taken
             data = work / "b"
+            make_db(env_for(data))
             blocker = socket.socket()
             blocker.bind(("127.0.0.1", PORT))
             blocker.listen()

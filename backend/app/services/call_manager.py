@@ -28,7 +28,7 @@ from ..config import get_settings
 from ..db import SessionLocal, UTCDateTime, utcnow
 from ..defaults import DEFAULT_AGENT_SETTINGS
 from ..models import ACTIVE_CALL_STATUSES, Call, CampaignLead, Lead, TranscriptTurn
-from ..schemas import call_list_out, lead_out
+from ..schemas import call_list_out, iso as _iso, lead_out
 from . import alerts, compliance, inbound_audio, preflight, steady_voice, telephony
 from .agent_config import load_agent_settings
 from .analysis import RETRY_AFTER_SEC, analyze_call
@@ -65,6 +65,9 @@ HUNG_UP_SUMMARY = "Caller hung up before the agent answered"
 RESTART_SUMMARY = "Call dropped (server restarted) — call back"
 OFFLINE_SUMMARY = "Missed while the agent was offline — call back"
 SUPERSEDED_SUMMARY = "Cancelled: the customer called us at the same moment"
+# While an update drains the backend (audit T-5): what Call now / a browser test says, and the missed call's summary.
+DRAIN_MESSAGE = "Heer is being updated: new calls are paused for a few minutes. Try again shortly."
+DRAIN_SUMMARY = "Missed inbound call — Heer was being updated (new calls were paused for a few minutes)"
 RATE_LIMIT_SUMMARY = (f"Missed inbound call — rejected: more than {INBOUND_RATE_LIMIT} calls from this number "
                       "in 10 minutes")
 _UNAVAILABLE_SUMMARY = {
@@ -257,6 +260,8 @@ class CallManager:
         self.hangup_received: set[str] = set()
         self.hangup_codes: dict[str, str] = {}  # call -> the code in the provider's hang-up message
         self._watchdog_task: asyncio.Task | None = None
+        # An update is coming (POST /api/admin/drain, ops/deploy.ps1): no new calls; {"since", "reason"} or None
+        self.draining: dict | None = None
         # Provider CallUUID -> [lock, users]: one answer / hangup handler at a time per inbound call
         self._inbound_locks: dict[str, list] = {}
         # Provider CallUUID -> (monotonic time, payload): hangups that arrived before their answer request
@@ -296,6 +301,37 @@ class CallManager:
         if not settings.public_base_url.startswith("https://"):
             out.append("PUBLIC_BASE_URL is not https")
         return out
+
+    # ------------------------------------------------------------------ drain (audit T-5: an update cuts no call)
+    def start_drain(self, reason: str = "") -> None:
+        """No new calls from now on: the dialer waits, Call now and browser tests are refused, inbound callers hear
+        the unavailable message (a missed call to call back). Calls in progress go on to their normal end."""
+        if self.draining is None:
+            self.draining = {"since": utcnow(), "reason": reason.strip()[:200]}
+            log.warning("drain started%s: no new calls; %d call(s) in progress", f" ({reason.strip()})" if
+                        reason.strip() else "", self.active_count())
+
+    def stop_drain(self) -> None:
+        if self.draining is not None:
+            self.draining = None
+            log.warning("drain ended: calls are allowed again")
+
+    def drain_state(self) -> dict:
+        with SessionLocal() as db:
+            rows = db.execute(select(Call.uuid, Call.direction, Call.channel, Call.status, Call.started_at)
+                              .where(Call.status.in_(ACTIVE_CALL_STATUSES)).order_by(Call.id)).all()
+        d = self.draining
+        return {"draining": d is not None, "since": _iso(d["since"]) if d else None, "reason": d["reason"] if d else None,
+                "active_calls": len(rows),
+                "calls": [{"uuid": r.uuid, "direction": r.direction or "outbound", "channel": r.channel,
+                           "status": r.status, "started_at": _iso(r.started_at)} for r in rows]}
+
+    def restart_problem(self) -> str | None:
+        """Why a restart for an update must wait, or None (drained and no call in progress)."""
+        if self.draining is None:
+            return "Pause new calls first (POST /api/admin/drain), then restart once no call is in progress."
+        n = self.active_count()
+        return f"{n} call(s) still in progress: restart once they have ended." if n else None
 
     def active_count(self, campaign_id: int | None = None) -> int:
         with SessionLocal() as db:
@@ -354,6 +390,8 @@ class CallManager:
         cfg = load_agent_settings()
         if not cfg.get("outbound_enabled", True):
             raise CallError("Outbound calling is turned off in Settings.", 400, reason="outbound_off")
+        if self.draining is not None:
+            raise CallError(DRAIN_MESSAGE, 409, reason="draining")
         # Every outbound path passes here: the compliance check comes before any row is written and before any provider
         # is asked anything (audit T-12: "Call now" never checked the calling window).
         purpose = "campaign" if campaign_id else ("callback" if (callback_reason or "").strip() else "manual")
@@ -549,6 +587,8 @@ class CallManager:
                                   direction: str = "outbound") -> tuple[dict, dict]:
         """A test call in the browser. direction "inbound" rehearses a customer calling US (stored as an
         inbound row, still channel 'browser', so it never counts in KPIs)."""
+        if self.draining is not None:
+            raise CallError(DRAIN_MESSAGE, 409, reason="draining")
         problems = self.provider_problems(phone=False)
         if problems:
             raise CallError("Cannot start test call: " + "; ".join(problems))
@@ -673,6 +713,8 @@ class CallManager:
                 log.warning("inbound from %s rejected: %d calls in the last 10 minutes", caller["from_number"], recent)
                 return "lines_busy", RATE_LIMIT_SUMMARY, "busy"
         reply = "reject" if cfg.get("inbound_off_action") == "reject" else "message"
+        if self.draining is not None:  # an update is coming: the call could be cut half-way (audit T-5)
+            return "inbound_off", DRAIN_SUMMARY, reply
         if not cfg.get("inbound_enabled", True):
             return "inbound_off", _UNAVAILABLE_SUMMARY["inbound_off"], reply
         blockers = self.inbound_blockers()

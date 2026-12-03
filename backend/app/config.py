@@ -1,15 +1,56 @@
-"""App configuration loaded from environment variables / backend/.env."""
+"""App configuration loaded from environment variables / backend/.env.
+
+Where the data lives (audit 2026-12-02, T-5; WS4b of the P0 plan): the live backend runs code from a release folder
+(D:/Heer-releases/<id>, through the D:/Heer-live junction) while its database, recordings, logs, voice clips and .env
+stay in one data folder. In order: the HEER_DATA_DIR / HEER_ENV_FILE environment variables (the supervisor sets them),
+then data_dir / env_file in the release's RELEASE.json (ops/deploy.ps1 writes them), then backend/data and backend/.env
+next to the code (a development checkout). main.py logs which one was used and, outside a checkout, refuses to start
+without the database file.
+"""
+import json
+import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Any, Mapping
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-BASE_DIR = Path(__file__).resolve().parent.parent  # backend/
-DATA_DIR = BASE_DIR / "data"
+BASE_DIR = Path(__file__).resolve().parent.parent  # backend/ (the junction resolved: the release folder itself)
+RELEASE_FILE = BASE_DIR.parent / "RELEASE.json"     # written by ops/deploy.ps1 into every release; absent in a checkout
+
+
+def read_release(path: Path = RELEASE_FILE) -> dict[str, Any]:
+    """The release manifest ({} in a development checkout, or when it can't be read)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def resolve_paths(environ: Mapping[str, str], base_dir: Path, release: Mapping[str, Any]) -> dict[str, Any]:
+    """data_dir and env_file, each with where it came from: "env" (HEER_DATA_DIR / HEER_ENV_FILE), "release"
+    (RELEASE.json) or "default" (next to the code)."""
+    out: dict[str, Any] = {}
+    for key, var, default in (("data_dir", "HEER_DATA_DIR", base_dir / "data"),
+                              ("env_file", "HEER_ENV_FILE", base_dir / ".env")):
+        if (environ.get(var) or "").strip():
+            out[key], out[f"{key}_from"] = Path(environ[var].strip()), "env"
+        elif str(release.get(key) or "").strip():
+            out[key], out[f"{key}_from"] = Path(str(release[key]).strip()), "release"
+        else:
+            out[key], out[f"{key}_from"] = default, "default"
+    return out
+
+
+RELEASE = read_release()
+PATHS = resolve_paths(os.environ, BASE_DIR, RELEASE)
+DATA_DIR: Path = PATHS["data_dir"]
+ENV_FILE: Path = PATHS["env_file"]
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=str(BASE_DIR / ".env"), env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=str(ENV_FILE), env_file_encoding="utf-8", extra="ignore")
 
     # --- App ---
     app_name: str = "Voice Agent"

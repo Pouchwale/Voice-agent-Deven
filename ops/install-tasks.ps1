@@ -8,11 +8,15 @@ Run it in an ELEVATED Windows PowerShell ("Run as administrator"), with the pers
   1. Sleep: saves the current values in backend\data\power-before-heer.json (written once, never overwritten), then
      on mains power sets "sleep after" and "hibernate after" to never and, on a laptop, "when the lid is closed" to
      do nothing. Battery settings are not touched. -NoPower skips this step.
-  2. Two Task Scheduler tasks, \Heer\Heer backend and \Heer\Heer tunnel, run ops\heer-supervisor.ps1 at start-up
-     (before anyone logs in) and at log-on, as this Windows account without storing its password (S4U). Windows
-     restarts a task that fails, every minute.
-  3. Starts both tasks. A backend or tunnel still running in a start-all.bat window is left alone: its supervisor
-     waits until that window is closed, then takes over within 30 seconds.
+  2. Task Scheduler tasks \Heer\Heer backend, \Heer\Heer tunnel and \Heer\Heer dashboard run ops\heer-supervisor.ps1
+     at start-up (before anyone logs in) and at log-on, as this Windows account without storing its password (S4U).
+     Windows restarts a task that fails, every minute. The dashboard task only when this folder has a built dashboard
+     (a release made by ops\deploy.ps1 has one).
+  3. Starts the tasks. A part still running in a start-all.bat window is left alone: its supervisor waits until that
+     window is closed, then takes over within 30 seconds.
+
+Run it from D:\Heer-live (the junction ops\deploy.ps1 makes, WS4b): the tasks then run whichever release the junction
+points to, with the data folder, keys and Python named in its RELEASE.json. Run from a checkout, they run that folder.
 
 Undo: ops\uninstall-tasks.ps1 (removes the tasks and puts the saved sleep values back).
 start-all.bat keeps working for development: it skips the backend and the tunnel while they already run.
@@ -35,14 +39,23 @@ if (-not $WhatIf -and -not (Test-Admin)) {
 
 # ---------------------------------------------------------------- what the tasks will run
 $supervisor = Join-Path $Root "ops\heer-supervisor.ps1"
-$python = Join-Path $Root "backend\.venv\Scripts\python.exe"
-$envFile = Join-Path $Root "backend\.env"
+$paths = Get-HeerPaths $Root
+$python = $paths.python
+$envFile = $paths.env
+$dataDir = $paths.data
+if ($paths.release) { Write-Host "  release $($paths.release) (data $dataDir)" }
 $problems = @()
 foreach ($f in @($supervisor, $python, $envFile, (Join-Path $Root "ngrok-policy.yml"))) {
     if (-not (Test-Path $f)) { $problems += "missing: $f" }
 }
 $ngrok = (Get-Command ngrok -ErrorAction SilentlyContinue).Source
 if (-not $ngrok) { $problems += "ngrok is not installed for this Windows account" }
+$node = (Get-Command node -ErrorAction SilentlyContinue).Source
+$builtDashboard = Test-Path (Join-Path $Root "frontend\.next\BUILD_ID")
+if (-not ($node -and $builtDashboard)) {
+    $Parts = @($Parts | Where-Object { $_ -ne "dashboard" })
+    Write-Host "  dashboard: not supervised (no built dashboard in $Root\frontend, or no node.exe): start-all.bat starts it"
+}
 $url = ""
 if (Test-Path $envFile) {
     foreach ($line in [System.IO.File]::ReadAllLines($envFile)) {
@@ -60,7 +73,7 @@ if ($NoPower) {
     Write-Host "1. Sleep settings: left as they are (-NoPower)"
 } else {
     Write-Host "1. Sleep settings on mains power"
-    $backup = Join-Path $Root "backend\data\$PowerBackupName"
+    $backup = Join-Path $dataDir $PowerBackupName
     $scheme = Get-ActiveScheme
     $saved = @()
     foreach ($s in Get-SleepSettings) {
@@ -92,8 +105,9 @@ $taskSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopI
     -MultipleInstances IgnoreNew
 $triggers = @((New-ScheduledTaskTrigger -AtStartup), (New-ScheduledTaskTrigger -AtLogOn -User $user))
 foreach ($part in $Parts) {
-    $arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$supervisor`" -Part $part"
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$supervisor`" -Part $part -Root `"$Root`""
     if ($part -eq "tunnel") { $arguments += " -Ngrok `"$ngrok`"" }
+    if ($part -eq "dashboard") { $arguments += " -Node `"$node`"" }
     $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arguments -WorkingDirectory $Root
     $name = Get-TaskName $part
     Invoke-Step "register $TaskPath$name at start-up and log-on: powershell.exe $arguments" {
@@ -105,17 +119,17 @@ foreach ($part in $Parts) {
 
 # ---------------------------------------------------------------- 3. start them
 Write-Host "3. Start"
-$listening = Get-NetTCPConnection -LocalPort 8100 -State Listen -ErrorAction SilentlyContinue
+$listening = Get-NetTCPConnection -LocalPort 8100, 3100 -State Listen -ErrorAction SilentlyContinue
 $tunnelWindow = @(Get-CimInstance Win32_Process -Filter "Name = 'ngrok.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -match 'http 8100\b' })
 if ($listening -or $tunnelWindow.Count) {
-    Write-Host "  The backend and/or tunnel already run in start-all.bat windows. Close those windows when no call is"
+    Write-Host "  Parts of Heer already run in start-all.bat windows. Close those windows when no call is"
     Write-Host "  in progress: the supervisors take over within 30 seconds."
 }
 foreach ($part in $Parts) {
     $name = Get-TaskName $part
     Invoke-Step "start $TaskPath$name" { Start-ScheduledTask -TaskPath $TaskPath -TaskName $name }
 }
-$logs = Join-Path $Root "backend\data\logs"
-Write-Host "Done$(if ($WhatIf) { ' (dry run)' }). Logs: $logs\supervisor-backend.log and supervisor-tunnel.log."
+$logs = Join-Path $dataDir "logs"
+Write-Host "Done$(if ($WhatIf) { ' (dry run)' }). Logs: $logs\supervisor-<part>.log (backend, tunnel, dashboard)."
 Write-Host "Check: Task Scheduler > Task Scheduler Library > Heer. Undo: ops\uninstall-tasks.ps1"

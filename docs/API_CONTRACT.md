@@ -243,7 +243,28 @@ interface Voice { id: string; name: string; gender: "female" | "male"; }
 ## REST endpoints
 
 ### Health / system
-- `GET /api/health` → `{ status: "ok" }`
+- `GET /api/health` → `{ status: "ok"; release: string; kind: "release" | "checkout" | "unknown"; sha: string | null;
+  dirty: boolean | null; started_at: string; supervised: boolean; draining: boolean }` (audit T-5: which code runs.
+  `release` = the release folder's id (`<git sha 12>` or `<sha 12>-dirty-<content hash 8>`, from its RELEASE.json) or, in a
+  development checkout, the git commit plus `-dirty` with uncommitted changes; `supervised` = started by
+  `ops\heer-supervisor.ps1`; `draining` = new calls are paused for an update. ops/deploy.ps1 waits for the new `release`.)
+- Startup (no endpoint): the first log lines name the release and every path (data folder, database, keys file, and
+  where each came from: `HEER_DATA_DIR` / `HEER_ENV_FILE`, the release's RELEASE.json, or next to the code). Outside a
+  development checkout (a release, or `HEER_DATA_DIR` set) a missing or empty database file stops the start ("refusing to
+  start: ..."): nothing is created.
+
+### Updates (local only: this computer, no proxy headers; anything else gets 403. Used by ops/deploy.ps1 and ops/rollback.ps1)
+- `GET /api/admin/drain` → `{ draining: boolean; since: string | null; reason: string | null; active_calls: number;
+  calls: { uuid; direction; channel; status; started_at }[] }`
+- `POST /api/admin/drain` body `{ reason?: string }` → the same. From now on: campaigns wait (no attempt used), Call now and
+  browser tests get 409 "Heer is being updated: new calls are paused for a few minutes. Try again shortly.", inbound
+  callers hear the unavailable message (or the busy tone, as for inbound-off) and are listed as missed calls
+  (`end_reason "inbound_off"`, summary "Missed inbound call — Heer was being updated ..."). Calls in progress go on.
+- `DELETE /api/admin/drain` → the same (calls allowed again).
+- `POST /api/admin/restart` → `{ ok: true; release; supervised }`, only while drained with no call in progress (409
+  otherwise) and when the supervisor started this backend (409 otherwise: nothing would start it again; `?unsupervised=true`
+  overrides). Writes `planned_restart.txt` in the data folder, then shuts down cleanly half a second later; the supervisor
+  starts it again at once from `D:\Heer-live`. Drain, resume and restart are in the activity log (area `calls`).
 - `GET /api/settings/system` → `SystemInfo`
 
 ### Dashboard

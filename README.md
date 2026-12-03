@@ -116,6 +116,27 @@ The backend emails the team and/or posts to a team chat when OpenAI or Sarvam ru
 ### Staying up without anyone at the PC (supervisor)
 `ops\install-tasks.ps1` (elevated Windows PowerShell; try `-WhatIf` first) makes Heer's backend and ngrok tunnel start at boot, before anyone logs in, and keeps them running: two Task Scheduler tasks (`\Heer\Heer backend`, `\Heer\Heer tunnel`) run `ops\heer-supervisor.ps1`, which restarts a part that exits (within seconds) or stops answering its health check (3 checks, 30 s apart), never starts a second copy, and alerts the team when a part fails to start 3 times in a row or the tunnel had to be restarted. It also sets "never sleep / never hibernate" on mains power (the old values are saved in `backend\data\power-before-heer.json`). `ops\uninstall-tasks.ps1` undoes all of it. Logs: `backend\data\logs\supervisor-backend.log`, `supervisor-tunnel.log`, and the parts' own console output next to them. `start-all.bat` still works and skips whatever already runs, so with the tasks installed it only starts the dashboard. `ops\check-supervisor.py` re-checks the supervisor on port 8101 with throwaway data (a copy of the project without `backend\.env`).
 
+### Deploying a new version safely (releases)
+The live Heer never runs a folder that is being edited, and an update cuts no call (audit T-5):
+- **Releases:** `ops\deploy.ps1 -Source <a checkout>` copies the code git knows (no `.env`, no data, no tests) to
+  `D:\Heer-releases\<id>` (id = the git commit, plus `-dirty-<hash>` with uncommitted changes), checks that the backend
+  code loads and builds the dashboard there. `D:\Heer-live` is a junction to the release that runs; the supervisor tasks
+  start the backend, tunnel and dashboard from it. Data and keys never move: the release's `RELEASE.json` names them
+  (`D:\GP3 Voice Agent\backend\data` and `backend\.env`; the shared `backend\.venv` and `frontend\node_modules` are linked,
+  so releases and `node_modules` must be on the same drive).
+- **Deploy:** add `-DryRun` first (builds and checks, changes nothing live). Then without it: new calls pause
+  (`POST /api/admin/drain`), the script waits until no call is in progress (up to 15 minutes, else it calls the update off
+  and nothing changes), switches `D:\Heer-live`, restarts the backend cleanly through the supervisor and waits until
+  `/api/health` names the new release. If the new release doesn't come up within 3 minutes it goes back to the old one by
+  itself. Finally the dashboard restarts from the new release.
+- **Rollback:** `D:\Heer-live\ops\rollback.ps1` (the release before the last deploy, or `-To <id>`); `deploy.ps1 -List` shows
+  the releases; every deploy and rollback is in `D:\Heer-releases\history.log`.
+- **First time:** `ops\deploy.ps1 -Source <checkout>` only builds the first release and creates `D:\Heer-live`; then install
+  the supervisor tasks from there (`D:\Heer-live\ops\install-tasks.ps1`, elevated). From then on the backend reports its
+  release on `/api/health` and refuses to start without its database (a wrong data folder can't start an empty Heer).
+- `ops\check-deploy.py` rehearses all of it on spare ports with throwaway data (a deploy during a call, a broken release,
+  the automatic rollback, `rollback.ps1`, the dashboard).
+
 ---
 
 ## 3. How a call behaves

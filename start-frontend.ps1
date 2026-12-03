@@ -7,6 +7,8 @@ if (-not (Test-Path "node_modules")) { npm install }
 if (-not (Test-Path ".env.local")) { Copy-Item ".env.local.example" ".env.local" -ErrorAction SilentlyContinue }
 if ($Dev) {
     npm run dev
+} elseif ((Test-Path "$PSScriptRoot\RELEASE.json") -and (Test-Path ".next\BUILD_ID")) {
+    npm run start  # a release folder (ops\deploy.ps1) is built once, when it is made: never rebuilt here
 } else {
     # A build can fail on a passing hiccup (files still locked right after login): try up to 3 times.
     for ($try = 1; $try -le 3; $try++) {

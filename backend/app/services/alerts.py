@@ -215,6 +215,12 @@ def supervisor_note_path() -> Path:
     return settings.recordings_dir.parent / "supervisor_note.txt"
 
 
+def planned_restart_path() -> Path:
+    """Written by POST /api/admin/restart just before a clean stop for an update: the supervisor then starts the
+    backend again at once, with nothing to report (WS4b)."""
+    return settings.recordings_dir.parent / "planned_restart.txt"
+
+
 def take_supervisor_note() -> str | None:
     """The supervisor's note about the last restart, read once (the file is removed either way)."""
     path = supervisor_note_path()

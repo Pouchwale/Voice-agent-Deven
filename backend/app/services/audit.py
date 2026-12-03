@@ -405,6 +405,21 @@ def _call_started(ctx: dict[str, Any]) -> dict[str, Any] | None:
                   _dict(ctx["response"]).get("uuid"))
 
 
+def _drain_started(ctx: dict[str, Any]) -> dict[str, Any] | None:
+    reason = str(_dict(ctx["body"]).get("reason") or "").strip()
+    waiting = _int(_dict(ctx["response"]).get("active_calls")) or 0
+    return _entry(f"Paused new calls for an update{f' ({reason[:150]})' if reason else ''}"
+                  + (f": waiting for {_plural(waiting, 'call')} in progress" if waiting else ""))
+
+
+def _drain_ended(ctx: dict[str, Any]) -> dict[str, Any] | None:
+    return _entry("Allowed new calls again (the update was called off)")
+
+
+def _restarted(ctx: dict[str, Any]) -> dict[str, Any] | None:
+    return _entry(f"Restarted Heer for an update (it was running release {_dict(ctx['response']).get('release')})")
+
+
 def _call_hung_up(ctx: dict[str, Any]) -> dict[str, Any] | None:
     before = ctx["before"]
     if not before or before.get("status") not in _ACTIVE_CALL:
@@ -516,6 +531,11 @@ SPECS: tuple[Spec, ...] = (
          _inbound_connected),
     Spec("DELETE", "/api/inbound/setup", "inbound", "inbound.disconnect", "Disconnected inbound calls",
          _inbound_disconnected),
+    # an update (ops/deploy.ps1 sends X-Actor "deploy script"; audit T-5)
+    Spec("POST", "/api/admin/drain", "calls", "admin.drain", "Paused new calls for an update", _drain_started,
+         body=True),
+    Spec("DELETE", "/api/admin/drain", "calls", "admin.resume", "Allowed new calls again", _drain_ended),
+    Spec("POST", "/api/admin/restart", "calls", "admin.restart", "Restarted Heer for an update", _restarted),
 )
 
 

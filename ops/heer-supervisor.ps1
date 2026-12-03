@@ -4,6 +4,13 @@ Heer supervisor: keeps one part of Heer running on this PC (audit 2026-12-02, T-
   -Part backend   the FastAPI backend (uvicorn) on -Port (8100). Healthy = GET /api/health answers 200.
   -Part tunnel    the ngrok tunnel to -Port, started exactly like start-tunnel.ps1 (same URL, same traffic policy).
                   Healthy = the ngrok agent's local API (127.0.0.1:4040) lists the tunnel's URL.
+  -Part dashboard the built dashboard (next start) on -Port (3100). Healthy = GET / answers 200. (WS4b)
+
+-Root is the code: a development checkout, or D:\Heer-live, the junction to the live release (WS4b, audit T-5). The data
+folder, the keys file and the Python to use come from -DataDir / -EnvFile / -Python, else from the release's
+RELEASE.json (written by ops\deploy.ps1), else from the checkout itself (backend\data, backend\.env, backend\.venv). The
+backend and the alert tool get them as HEER_DATA_DIR and HEER_ENV_FILE, so the code folder can change under a running
+supervisor without moving any data.
 
 Forever:
   * starts the part, but never a second copy: while something already listens on the port (backend) or another ngrok
@@ -16,6 +23,8 @@ Forever:
   * tells the team through backend\tools\send_alert.py (the channels in backend\.env) when the part has failed to start
     3 times in a row, and when the tunnel had to be restarted (calls in progress were cut). A backend restart is
     reported by the backend itself once it is up again: it reads <DataDir>\supervisor_note.txt.
+  * starts the backend again at once, with no note and no failure counted, when it stopped for an update
+    (POST /api/admin/restart writes <DataDir>\planned_restart.txt first; ops\deploy.ps1 uses it).
 
 Run by the Task Scheduler tasks that ops\install-tasks.ps1 creates. By hand, for a test on a spare port:
   powershell -NoProfile -ExecutionPolicy Bypass -File ops\heer-supervisor.ps1 -Part backend -Port 8101
@@ -25,11 +34,13 @@ Keep this file ASCII: Windows PowerShell 5.1 reads a file without a byte-order m
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet("backend", "tunnel")][string]$Part = "backend",
+    [ValidateSet("backend", "tunnel", "dashboard")][string]$Part = "backend",
     [string]$Root = (Split-Path -Parent $PSScriptRoot),
     [int]$Port = 8100,
     [string]$DataDir = "",
+    [string]$EnvFile = "",
     [string]$Python = "",
+    [string]$Node = "",
     [string]$Ngrok = "ngrok",
     [string]$Url = "",
     [int[]]$TunnelApiPorts = @(4040, 4041, 4042, 4043, 4044, 4045),
@@ -43,12 +54,36 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
+# a release folder names the data folder, the keys file and the Python to use (RELEASE.json, written by ops\deploy.ps1)
+$Manifest = $null
+$ManifestFile = Join-Path $Root "RELEASE.json"
+if (Test-Path -LiteralPath $ManifestFile) {
+    try { $Manifest = [System.IO.File]::ReadAllText($ManifestFile) | ConvertFrom-Json } catch { $Manifest = $null }
+}
+function Get-ManifestValue([string]$Name) {
+    if ($Manifest -and $Manifest.$Name) { return "$($Manifest.$Name)" }
+    return ""
+}
+if (-not $DataDir) { $DataDir = Get-ManifestValue "data_dir" }
 if (-not $DataDir) { $DataDir = Join-Path $Root "backend\data" }
+if (-not $EnvFile) { $EnvFile = Get-ManifestValue "env_file" }
+if (-not $EnvFile) { $EnvFile = Join-Path $Root "backend\.env" }
+if (-not $Python) { $Python = Get-ManifestValue "python" }
 if (-not $Python) { $Python = Join-Path $Root "backend\.venv\Scripts\python.exe" }
+if ($Part -eq "dashboard" -and -not $PSBoundParameters.ContainsKey("Port")) { $Port = 3100 }
+if ($Part -eq "dashboard" -and -not $Node) {
+    $cmd = Get-Command node -ErrorAction SilentlyContinue
+    if ($cmd) { $Node = $cmd.Source }
+}
+# what the backend and the alert tool read: the data and the keys stay put whichever release folder runs the code
+$env:HEER_DATA_DIR = $DataDir
+$env:HEER_ENV_FILE = $EnvFile
+if ($Part -eq "backend") { $env:HEER_SUPERVISED = "1" }  # a restart for an update needs someone to start it again
 $LogDir = Join-Path $DataDir "logs"
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $LogFile = Join-Path $LogDir "supervisor-$Part.log"
 $NoteFile = Join-Path $DataDir "supervisor_note.txt"
+$PlannedFile = Join-Path $DataDir "planned_restart.txt"
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 $Delays = @(3, 10, 20, 30)
 
@@ -68,9 +103,8 @@ function Format-Span([TimeSpan]$Span) {
 }
 
 function Read-PublicUrl {
-    $envFile = Join-Path $Root "backend\.env"
-    if (Test-Path $envFile) {
-        foreach ($line in [System.IO.File]::ReadAllLines($envFile)) {
+    if (Test-Path -LiteralPath $EnvFile) {
+        foreach ($line in [System.IO.File]::ReadAllLines($EnvFile)) {
             if ($line -match '^\s*PUBLIC_BASE_URL\s*=\s*(\S+)') { return $Matches[1].Trim('"', "'") }
         }
     }
@@ -116,6 +150,10 @@ $JobReady = $false
 try { Add-Type -TypeDefinition $JobCode; $JobReady = $true }
 catch { Write-Log "warning: no job object ($($_.Exception.Message)): the $Part may outlive the supervisor" }
 
+if ($Part -eq "dashboard" -and -not $Node) {
+    Write-Log "node.exe was not found (install Node.js, or pass -Node): the dashboard can't be started"
+    exit 2
+}
 if ($Part -eq "tunnel") {
     if (-not $Url) { $Url = Read-PublicUrl }
     $Url = "$Url".TrimEnd("/")
@@ -130,7 +168,7 @@ $script:LastAlert = @{}
 
 function Get-Busy {
     # Something that is not ours already does the job: never start a second copy.
-    if ($Part -eq "backend") {
+    if ($Part -ne "tunnel") {
         $c = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($c) {
             $owner = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue
@@ -156,6 +194,11 @@ function Start-Part {
         $dir = Join-Path $Root "backend"
         $argList = @("-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "$Port", "--ws-max-size", "1048576",
                      "--no-access-log")
+    } elseif ($Part -eq "dashboard") {
+        $exe = $Node
+        $dir = Join-Path $Root "frontend"
+        $next = Join-Path $dir "node_modules\next\dist\bin\next"
+        $argList = @(('"' + $next + '"'), "start", "-p", "$Port")
     } else {
         $exe = $Ngrok
         $dir = $Root
@@ -176,6 +219,10 @@ function Test-Health {
     try {
         if ($Part -eq "backend") {
             $r = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/api/health" -UseBasicParsing -TimeoutSec $HealthTimeoutSec
+            return ($r.StatusCode -eq 200)
+        }
+        if ($Part -eq "dashboard") {
+            $r = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/" -UseBasicParsing -TimeoutSec $HealthTimeoutSec
             return ($r.StatusCode -eq 200)
         }
         foreach ($apiPort in $TunnelApiPorts) {
@@ -199,7 +246,7 @@ function Stop-Child {
         try { Stop-Process -Id $script:Child.Id -Force -ErrorAction SilentlyContinue } catch { }
         try { $null = $script:Child.WaitForExit(15000) } catch { }
     }
-    if ($Part -eq "backend") {  # the port is free again before anything new is started on it
+    if ($Part -ne "tunnel") {  # the port is free again before anything new is started on it
         $until = (Get-Date).AddSeconds(15)
         while ((Get-Date) -lt $until -and
                (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) {
@@ -227,11 +274,11 @@ function Send-Alert([string]$Kind, [string]$Text, [string]$Severity = "error") {
     }
 }
 
-$what = @{ backend = "Heer's backend"; tunnel = "The ngrok tunnel" }[$Part]
+$what = @{ backend = "Heer's backend"; tunnel = "The ngrok tunnel"; dashboard = "Heer's dashboard" }[$Part]
 $failedStarts = 0   # starts in a row that never became healthy
 $delayIndex = 0
 $lastBusy = $null
-Write-Log "supervisor started (PID $PID, port $Port, data $DataDir)"
+Write-Log "supervisor started (PID $PID, port $Port, code $Root, data $DataDir, keys $EnvFile)"
 try {
     while ($true) {
         try {
@@ -280,6 +327,21 @@ try {
             $ran = (Get-Date) - $started
             $code = $child.ExitCode
             Write-Log ("PID {0} ended (exit code {1}) after {2}" -f $child.Id, $code, (Format-Span $ran))
+            if ($Part -eq "backend" -and -not $killedFor -and (Test-Path -LiteralPath $PlannedFile)) {
+                # it stopped for an update (POST /api/admin/restart): start the new code at once, nothing to report
+                $plannedAt = (Get-Item -LiteralPath $PlannedFile).LastWriteTime
+                $why = ""
+                try { $why = [System.IO.File]::ReadAllText($PlannedFile).Trim() } catch { }
+                Remove-Item -LiteralPath $PlannedFile -Force -ErrorAction SilentlyContinue
+                if (((Get-Date) - $plannedAt).TotalMinutes -le 10) {
+                    Write-Log "planned restart ($why): starting it again now"
+                    $delayIndex = 0
+                    $failedStarts = 0
+                    Start-Sleep -Seconds 1
+                    continue
+                }
+                Write-Log "an old planned-restart note ($why, $plannedAt) was removed: this stop was not planned"
+            }
             if (-not $healthy) { $failedStarts++ }
             if ($killedFor) { $why = "the supervisor restarted it because $killedFor" }
             else { $why = "the process ended by itself (exit code $code) after running $(Format-Span $ran)" }
@@ -294,9 +356,10 @@ try {
             }
             if ($failedStarts -ge 3) {
                 if ($Part -eq "backend") { $impact = "Phone calls can't be made or answered until it starts." }
+                elseif ($Part -eq "dashboard") { $impact = "The dashboard can't be opened; calls are not affected." }
                 else { $impact = "Phone calls can't connect and inbound callers can't reach Heer until it starts." }
                 $text = ("{0} has failed to start {1} times in a row (last time {2}). The supervisor keeps trying " +
-                         "every 30 s. {3} The PC's backend\data\logs folder has the details.") -f `
+                         "every 30 s. {3} The logs folder in the data folder has the details.") -f `
                          $what, $failedStarts, $why, $impact
                 Send-Alert "$($Part)_down" $text "error"
             }

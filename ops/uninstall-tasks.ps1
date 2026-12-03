@@ -5,8 +5,8 @@ Run it in an ELEVATED Windows PowerShell:
   powershell -NoProfile -ExecutionPolicy Bypass -File ops\uninstall-tasks.ps1 -WhatIf   # shows every step, changes nothing
   powershell -NoProfile -ExecutionPolicy Bypass -File ops\uninstall-tasks.ps1
 
-  1. Stops and removes the tasks \Heer\Heer backend and \Heer\Heer tunnel. Stopping a supervisor stops what it runs:
-     Heer's backend and tunnel go down now (calls in progress are cut), so do this outside calling hours.
+  1. Stops and removes the tasks \Heer\Heer backend, tunnel and dashboard. Stopping a supervisor stops what it runs:
+     Heer's backend, tunnel and dashboard go down now (calls in progress are cut), so do this outside calling hours.
   2. Puts the sleep settings saved by install-tasks.ps1 back (backend\data\power-before-heer.json, then renamed so a
      later install saves the values of that day). -NoPower leaves the sleep settings as they are.
 Afterwards Heer runs as before: start-all.bat.
@@ -39,7 +39,7 @@ foreach ($part in $Parts) {
 }
 
 Write-Host "2. Sleep settings"
-$backup = Join-Path $Root "backend\data\$PowerBackupName"
+$backup = Join-Path (Get-HeerPaths $Root).data $PowerBackupName
 if ($NoPower) {
     Write-Host "  left as they are (-NoPower)"
 } elseif (-not (Test-Path $backup)) {

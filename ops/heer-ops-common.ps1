@@ -2,8 +2,25 @@
 # sees the caller's -WhatIf). Keep this file ASCII: Windows PowerShell 5.1 reads a file without a byte-order mark as ANSI.
 
 $TaskPath = "\Heer\"
-$Parts = @("backend", "tunnel")
+$Parts = @("backend", "tunnel", "dashboard")
 $PowerBackupName = "power-before-heer.json"
+
+# Where the data, the keys and the Python are: a release (D:\Heer-live, WS4b) names them in RELEASE.json, a checkout
+# keeps them in backend\.
+function Get-HeerPaths([string]$Root) {
+    $m = $null
+    $file = Join-Path $Root "RELEASE.json"
+    if (Test-Path -LiteralPath $file) { try { $m = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json } catch { } }
+    $paths = @{ release = $null; data = (Join-Path $Root "backend\data"); env = (Join-Path $Root "backend\.env")
+                python = (Join-Path $Root "backend\.venv\Scripts\python.exe") }
+    if ($m) {
+        $paths.release = "$($m.id)"
+        if ($m.data_dir) { $paths.data = "$($m.data_dir)" }
+        if ($m.env_file) { $paths.env = "$($m.env_file)" }
+        if ($m.python) { $paths.python = "$($m.python)" }
+    }
+    return $paths
+}
 
 function Get-TaskName([string]$Part) { return "Heer $Part" }
 
