@@ -60,6 +60,17 @@ def _short_hangup_wait(monkeypatch):
     monkeypatch.setattr(call_manager, "HANGUP_MESSAGE_WAIT_SEC", 0.3)
 
 
+@pytest.fixture(autouse=True)
+def _calling_hours(monkeypatch):
+    """Outbound calls go out only inside the calling days and window (services/compliance.py): every test runs on
+    Wednesday 2 Dec 2026, 11:00 IST, whatever the real clock says. A test that needs another time sets its own."""
+    from datetime import datetime
+
+    from app.services import compliance
+
+    monkeypatch.setattr(compliance, "ist_now", lambda: datetime(2026, 12, 2, 11, 0, tzinfo=compliance.IST))
+
+
 @pytest.fixture()
 def real_order_ask():
     """The real order_reader.ask (the fixture below replaces it in every test)."""

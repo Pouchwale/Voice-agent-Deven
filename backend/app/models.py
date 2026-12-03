@@ -41,6 +41,9 @@ class Lead(Base):
     extra: Mapped[Any] = mapped_column(JSONText, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+    # consent to be called (audit T-12): where it came from and when; checked only while Settings require_consent is on
+    consent_source: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    consent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
     calls: Mapped[list["Call"]] = relationship(back_populates="lead", order_by="desc(Call.id)")
 
@@ -78,6 +81,7 @@ class CampaignLead(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     last_call_uuid: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    skip_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)  # why it was skipped: dnc, no_consent, ...
 
     campaign: Mapped[Campaign] = relationship(back_populates="items")
     lead: Mapped[Lead] = relationship()

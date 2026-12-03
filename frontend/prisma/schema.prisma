@@ -39,6 +39,8 @@ model Lead {
   extra        String?                             // JSON
   createdAt    DateTime       @default(now()) @map("created_at")
   updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at")
+  consentSource String?       @map("consent_source") // where the person agreed to be called (audit T-12)
+  consentAt    DateTime?      @map("consent_at")     // when; checked only while Settings require_consent is on
   calls        Call[]
   campaigns    CampaignLead[]
 
@@ -76,6 +78,7 @@ model CampaignLead {
   attempts      Int       @default(0)
   nextAttemptAt DateTime? @map("next_attempt_at")
   lastCallUuid  String?   @map("last_call_uuid")
+  skipReason    String?   @map("skip_reason") // why it was skipped: dnc | no_consent | consent_expired | ...
   campaign      Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   lead          Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
 

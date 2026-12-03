@@ -77,6 +77,9 @@ export interface Lead {
   attempts: number;
   last_called_at: string | null;
   last_summary: string | null;
+  /** Where and when the person agreed to be called (audit T-12). Optional: absent from an older backend. */
+  consent_source?: string | null;
+  consent_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -256,6 +259,7 @@ export interface Campaign {
   concurrency: number;
   max_attempts: number;
   retry_delay_min: number;
+  /** No longer used: every campaign keeps to the calling window and days (Settings). Kept for older records. */
   respect_call_window: boolean;
   created_at: string;
   started_at: string | null;
@@ -316,8 +320,14 @@ export interface AgentSettings {
   /** A price, size, percentage, weight or time she says must be in her facts or the customer's words (audit N-3). */
   guard_numbers_traceable?: boolean;
   max_call_sec: number;
-  call_window_start: string; // "HH:MM" IST, campaigns only
+  /** "HH:MM" IST, inside 09:00-21:00: every outbound call (Call now, campaigns, call-backs) keeps to it. */
+  call_window_start: string;
   call_window_end: string;
+  /** Days outbound calls may go out (0 = Monday .. 6 = Sunday). Optional: absent from an older backend. */
+  call_days?: number[];
+  /** On: only leads with a recorded consent no older than consent_valid_days are phoned. */
+  require_consent?: boolean;
+  consent_valid_days?: number;
   /** When our sales team works (0 = Monday .. 6 = Sunday): Heer promises call-backs "today" or "next working day". */
   team_days: number[];
   team_hours_start: string; // "HH:MM" IST
@@ -594,6 +604,7 @@ export interface CampaignCreate {
   concurrency?: number;
   max_attempts?: number;
   retry_delay_min?: number;
+  /** Ignored by the backend now: every campaign keeps to the calling window (audit T-12). */
   respect_call_window?: boolean;
 }
 
@@ -615,6 +626,8 @@ export interface CampaignItem {
   /** When a pending number will be retried (null = as soon as a line is free). */
   next_attempt_at: string | null;
   result: CampaignResult;
+  /** Why a skipped number was skipped: dnc | no_consent | consent_expired | not_found | refused. */
+  skip_reason?: string | null;
   last_call: CampaignItemCall | null;
 }
 

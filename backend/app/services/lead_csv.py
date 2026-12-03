@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import csv
 import io
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import HTTPException, UploadFile
+
+from .compliance import IST
 
 COLUMN_ALIASES = {
     "name": ("name", "full name", "fullname", "customer", "customer name", "contact name", "lead name", "naam"),
@@ -17,6 +20,10 @@ COLUMN_ALIASES = {
     "email": ("email", "e-mail", "email id", "mail"),
     "source": ("source", "lead source", "campaign", "channel"),
     "notes": ("notes", "remarks", "comment", "comments", "note", "requirement", "description"),
+    # consent to be called (audit T-12): where and when the person agreed (web form, WhatsApp opt-in, ...)
+    "consent_source": ("consent source", "consent from", "consent channel", "opt in source", "optin source"),
+    "consent_at": ("consent at", "consent date", "consent time", "consent given", "consented at", "consented on",
+                   "opt in date", "optin date", "opt in at"),
 }
 TEXT_FIELDS = ("name", "company", "city", "email", "source", "notes")
 MAX_UPLOAD = 20 * 1024 * 1024
@@ -94,10 +101,49 @@ def raw_phone(row: dict[str, Any], mapping: dict[str, str]) -> str:
     return (row.get(mapping["phone"]) or "").strip()
 
 
+_DAY_FIRST = ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y", "%d-%m-%Y %H:%M:%S", "%d-%m-%Y %H:%M", "%d-%m-%Y",
+              "%d.%m.%Y", "%d/%m/%y", "%d-%m-%y")
+
+
+def consent_time(value: str, now: datetime | None = None) -> datetime | None:
+    """A consent date from a CSV cell, in UTC; None when it can't be read or lies in the future.
+
+    ISO (2026-12-01, 2026-12-01 10:30, with or without a zone) or the Indian day-first form (01/12/2026, 01-12-2026,
+    optionally with HH:MM). A time without a zone is IST; a date alone is the start of that day in IST, the earliest
+    it can mean, so a consent never looks newer than it is."""
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        dt = datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text)
+    except ValueError:
+        dt = None
+        for fmt in _DAY_FIRST:
+            try:
+                dt = datetime.strptime(text, fmt)
+                break
+            except ValueError:
+                continue
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=IST)
+    dt = dt.astimezone(timezone.utc)
+    if dt > (now or datetime.now(timezone.utc)) + timedelta(minutes=5):
+        return None  # consent can't be given in the future: a wrong date (or a month-first one) must not count
+    return dt
+
+
 def lead_fields(row: dict[str, Any], mapping: dict[str, str]) -> dict[str, Any]:
-    """name/company/city/email/source/notes (None when blank) + `extra` for unmapped columns."""
+    """name/company/city/email/source/notes (None when blank) + consent_source / consent_at + `extra` for unmapped
+    columns. `consent_problem`: the consent date cell that could not be read (the lead then has no consent)."""
     data: dict[str, Any] = {f: (str(row.get(mapping[f]) or "")).strip()[:500] or None
                             for f in TEXT_FIELDS if f in mapping}
+    source = str(row.get(mapping["consent_source"]) or "").strip() if "consent_source" in mapping else ""
+    data["consent_source"] = source[:120] or None
+    when = str(row.get(mapping["consent_at"]) or "").strip() if "consent_at" in mapping else ""
+    data["consent_at"] = consent_time(when) if when else None
+    data["consent_problem"] = when[:40] if when and data["consent_at"] is None else None
     extra = {k: str(v)[:500] for k, v in row.items()
              if k and k not in mapping.values() and v not in (None, "")}
     data["extra"] = extra or None

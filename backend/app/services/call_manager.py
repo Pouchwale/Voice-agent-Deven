@@ -29,7 +29,7 @@ from ..db import SessionLocal, UTCDateTime, utcnow
 from ..defaults import DEFAULT_AGENT_SETTINGS
 from ..models import ACTIVE_CALL_STATUSES, Call, CampaignLead, Lead, TranscriptTurn
 from ..schemas import call_list_out, lead_out
-from . import alerts, inbound_audio, preflight, steady_voice, telephony
+from . import alerts, compliance, inbound_audio, preflight, steady_voice, telephony
 from .agent_config import load_agent_settings
 from .analysis import RETRY_AFTER_SEC, analyze_call
 from .events import bus, spawn
@@ -78,7 +78,8 @@ class CallError(Exception):
         super().__init__(message)
         self.status_code = status_code
         self.retryable = retryable  # provider-side problem: retry later, don't count the attempt
-        # what the dialer needs to know: outbound_off | not_found | dnc | lead_busy | superseded | canceled
+        # what the dialer needs to know: outbound_off | not_found | dnc | lead_busy | superseded | canceled, or a
+        # compliance refusal: outside_window | outside_days | outside_legal_hours | no_consent | consent_expired
         self.reason = reason
 
 
@@ -262,6 +263,16 @@ class CallManager:
         self._early_hangups: dict[str, tuple[float, dict]] = {}
 
     # ------------------------------------------------------------------ helpers
+    @staticmethod
+    def _compliance(lead_id: int, cfg: dict, purpose: str, callback_reason: str | None) -> compliance.Decision:
+        """services/compliance.py on this lead, now (reads the lead only: nothing is written)."""
+        with SessionLocal() as db:
+            lead = db.get(Lead, lead_id)
+            if lead is None:
+                raise CallError("Lead not found", 404, reason="not_found")
+            decision = compliance.check(lead, cfg, purpose=purpose, callback_reason=callback_reason)
+        return compliance.logged(decision, lead_id, purpose)
+
     def provider_problems(self, phone: bool = True) -> list[str]:
         problems = []
         if not settings.openai_ready:
@@ -337,10 +348,18 @@ class CallManager:
 
     # ------------------------------------------------------------------ phone (outbound)
     async def start_phone_call(self, lead_id: int, campaign_id: int | None = None,
-                               call_uuid: str | None = None) -> dict:
+                               call_uuid: str | None = None, *, callback_reason: str | None = None) -> dict:
+        """callback_reason: a call-back the customer asked for, in a few words (may go outside the calling window and
+        days, never outside the outer bounds: services/compliance.py)."""
         cfg = load_agent_settings()
         if not cfg.get("outbound_enabled", True):
             raise CallError("Outbound calling is turned off in Settings.", 400, reason="outbound_off")
+        # Every outbound path passes here: the compliance check comes before any row is written and before any provider
+        # is asked anything (audit T-12: "Call now" never checked the calling window).
+        purpose = "campaign" if campaign_id else ("callback" if (callback_reason or "").strip() else "manual")
+        decision = await run_db(self._compliance, lead_id, cfg, purpose, callback_reason)
+        if not decision.allowed:
+            raise CallError(decision.message, 409, reason=decision.code)
         problems = self.provider_problems(phone=True)
         if problems:
             raise CallError("Cannot place call: " + "; ".join(problems))

@@ -20,16 +20,14 @@ import logging
 import time
 import uuid as uuidlib
 from collections import defaultdict, deque
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import timedelta
 
 from sqlalchemy import func, or_, select
 
-from ..config import get_settings
 from ..db import SessionLocal, utcnow
 from ..models import ACTIVE_CALL_STATUSES, Call, Campaign, CampaignLead, Lead
 from ..schemas import campaign_out
-from . import alerts
+from . import alerts, compliance
 from .agent_config import load_agent_settings
 from .call_manager import CallError, manager
 from .campaign_stats import calls_placed, outcome_counts
@@ -37,7 +35,6 @@ from .events import bus
 from .repo import run_db
 
 log = logging.getLogger("dialer")
-settings = get_settings()
 GLOBAL_MAX_CONCURRENT = 10        # phone calls at once, both directions (inbound may use all of them)
 INBOUND_RESERVE = 2               # lines campaigns leave free for customers calling in (when inbound is on)
 INBOUND_COOLDOWN = timedelta(minutes=30)  # never cold-call someone who has just called us
@@ -83,13 +80,8 @@ def publish_campaign(campaign_id: int) -> dict | None:
 
 
 def in_call_window(cfg: dict) -> bool:
-    try:
-        now = datetime.now(ZoneInfo(settings.timezone)).strftime("%H:%M")
-    except Exception:  # noqa: BLE001  (tzdata missing on some Windows installs)
-        now = (datetime.utcnow() + timedelta(hours=5, minutes=30)).strftime("%H:%M")
-    start = cfg.get("call_window_start") or "00:00"
-    end = cfg.get("call_window_end") or "23:59"
-    return start <= now <= end if start <= end else (now >= start or now <= end)
+    """Inside the calling days and the calling window now (services/compliance.py): for every campaign (audit T-12)."""
+    return compliance.calling_now(cfg)
 
 
 class Dialer:
@@ -209,7 +201,8 @@ class Dialer:
                     c.status = "completed"
                     c.completed_at = now
                     continue
-                if (c.respect_call_window and not window_ok) or budget <= 0:
+                # every campaign keeps to the calling window and days ("Calls any time" no longer exists: audit T-12)
+                if not window_ok or budget <= 0:
                     continue
                 active = db.scalar(select(func.count()).select_from(Call).where(
                     Call.campaign_id == c.id, Call.status.in_(ACTIVE_CALL_STATUSES))) or 0
@@ -229,6 +222,7 @@ class Dialer:
                     lead = db.get(Lead, it.lead_id)
                     if lead is None or lead.status == "dnc":
                         it.status = "skipped"
+                        it.skip_reason = "dnc" if lead is not None else "not_found"
                         continue
                     previous = it.last_call_uuid
                     it.status = "dialing"
@@ -258,6 +252,9 @@ class Dialer:
                 if e.reason == "outbound_off":  # not a problem with the list: no pause, no attempt used
                     await run_db(self._requeue, todo[i:])
                     break
+                if e.reason in compliance.WINDOW_CODES:  # the window closed while dialing: again later, no attempt used
+                    await run_db(self._requeue, todo[i:])
+                    break
                 if e.reason in ("superseded", "canceled"):
                     continue  # the call row exists and its done-hook already settled this item
                 if e.reason == "lead_busy":  # on another call right now: try again later, not an attempt
@@ -268,8 +265,9 @@ class Dialer:
                     name = await run_db(self._pause, campaign_id, f"paused: {e}")
                     if name is not None:
                         self._alert_paused(campaign_id, name, f"was paused: {e}")
-                elif e.status_code in (404, 409):  # lead deleted / Do-Not-Call
-                    await run_db(self._set_item, item_id, {"status": "skipped"}, call_uuid)
+                elif e.status_code in (404, 409):  # lead deleted / Do-Not-Call / no consent (compliance)
+                    await run_db(self._set_item, item_id, {"status": "skipped", "skip_reason": e.reason or "refused"},
+                                 call_uuid)
                 # 502 (provider/dial failure): the call row exists and the done-hook already
                 # settled this item (retry, provider-error back-off or failed)
             except Exception:  # noqa: BLE001

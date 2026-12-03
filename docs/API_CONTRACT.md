@@ -45,6 +45,9 @@ interface Lead {
   attempts: number;                // OUR dial attempts (inbound calls never change it)
   last_called_at: string | null;   // last contact in either direction (inbound calls set it, missed ones too)
   last_summary: string | null;
+  // consent to be called (audit T-12): where and when the person agreed; checked only while Settings require_consent is
+  // on. Set with POST/PATCH /api/leads or a CSV column ("consent source", "consent date": YYYY-MM-DD or DD/MM/YYYY, IST)
+  consent_source: string | null; consent_at: string | null;
   created_at: string; updated_at: string;
 }
 
@@ -127,7 +130,8 @@ interface Page<T> { items: T[]; total: number; page: number; page_size: number; 
 
 interface Campaign {
   id: number; name: string; status: "draft" | "running" | "paused" | "completed";
-  concurrency: number; max_attempts: number; retry_delay_min: number; respect_call_window: boolean;
+  concurrency: number; max_attempts: number; retry_delay_min: number;
+  respect_call_window: boolean;    // no longer used: every campaign keeps to the calling window and days (kept for old rows)
   created_at: string; started_at: string | null; completed_at: string | null;
   counts: { total: number; pending: number; dialing: number; done: number; failed: number; skipped: number };
   interest_counts: { unknown: number; cold: number; warm: number; hot: number };
@@ -159,7 +163,11 @@ interface AgentSettings {
   fillers_enabled: boolean; filler_words: string[]; filler_delay_ms: number;
   pronunciations: string[];        // "written = spoken" rules for the voice only, e.g. "PouchWale = पाउचवाले"
   barge_in_enabled: boolean; max_call_sec: number;
-  call_window_start: string; call_window_end: string;   // "HH:MM" IST, campaigns only
+  // ---- calling window: EVERY outbound call (Call now, campaigns, call-backs; services/compliance.py, audit T-12) ----
+  call_window_start: string; call_window_end: string;   // "HH:MM" IST, inside 09:00-21:00, end after start (422 else)
+  call_days: number[];             // days calls may go out, 0 = Monday .. 6 = Sunday, at least one; default all 7
+  require_consent: boolean;        // on: only leads with consent_at no older than consent_valid_days; default false
+  consent_valid_days: number;      // 1-365, default 7
   // when our sales team works (IST): Heer promises call-backs and quotes "today" inside these, else the next working
   // day (worked out per call by code); she herself still calls (window above) and answers every day
   team_days: number[];             // 0 = Monday .. 6 = Sunday, at least one; default [0,1,2,3,4]
@@ -322,7 +330,12 @@ interface LeadTimeline {
   (never what the team typed; never from browser tests).
 
 ### Calls
-- `POST /api/calls` body `{ lead_id: number }` → `CallListItem` (starts a real phone call via the active provider, Plivo or Vobiz).
+- `POST /api/calls` body `{ lead_id: number; callback_reason?: string }` → `CallListItem` (starts a real phone call via the active provider, Plivo or Vobiz).
+  Compliance check first (`services/compliance.py`, audit T-12), before any row is written or any provider is asked:
+  409 Do-Not-Call; 409 outside the calling days or window ("Outside the calling window (09:30 to 19:30 IST). Calls go out
+  every day, 09:30 to 19:30 IST."); 409 no consent / consent too old while `require_consent` is on. `callback_reason`
+  (max 200 characters: a call-back the customer asked for) lets the call go outside the calling days and window, never
+  outside 09:00-21:00 IST; the activity log keeps the reason. Every decision is written to the backend log ("compliance: ...").
   400 with `detail` if the phone provider / AI is not configured, or **"Outbound calling is turned off in Settings."** when
   `outbound_enabled` is false; 404 unknown lead; 409 Do-Not-Call lead or a lead already on a live call (either direction).
   Also 400 **"Cannot place call: …"** when the pre-dial check (`services/preflight.py`) proves the customer would pick up
@@ -428,11 +441,16 @@ interface InboundSetup {
   dialing follows file order. 400 when no callable number is left; nothing is saved then.
 - `GET /api/campaigns/{id}?result=&page=1&page_size=500` → `Campaign & { items: CampaignItem[]; items_total: number; page: number; page_size: number }`
   where `CampaignItem = { lead: Lead; status: "pending" | "dialing" | "done" | "failed" | "skipped"; attempts: number; last_call_uuid: string | null;
-  next_attempt_at: string | null; result: keyof Campaign["outcomes"]; last_call: { status: CallStatus; end_reason: EndReason; started_at; answered_at; ended_at; duration_sec } | null }`.
+  next_attempt_at: string | null; result: keyof Campaign["outcomes"];
+  skip_reason: "dnc" | "no_consent" | "consent_expired" | "not_found" | "refused" | null;   // set on skipped items only
+  last_call: { status: CallStatus; end_reason: EndReason; started_at; answered_at; ended_at; duration_sec } | null }`.
   `result` filter: `waiting | ongoing (= ringing + talking) | ringing | talking | picked_up | no_answer | busy | failed | skipped`; items in dial order.
 - `POST /api/campaigns/{id}/start` → `Campaign` (400 "Outbound calling is turned off in Settings." while outbound is off)
 - `POST /api/campaigns/{id}/pause` → `Campaign`
 - `DELETE /api/campaigns/{id}` → `{ ok: true }`
+- Dialer and the calling window: every campaign dials only inside the calling days and window (Settings); outside them
+  its items wait, no attempt used. An item refused at dial time because the window just closed goes back to pending with
+  its attempt refunded; one refused for Do-Not-Call or consent is `skipped` with its `skip_reason`.
 - Dialer rules with inbound calling:
   - Outbound off: running campaigns stay `running` but place no calls; they resume by themselves when it is switched
     back on (an item caught mid-dial is re-queued without using an attempt; the campaign is never paused for it).

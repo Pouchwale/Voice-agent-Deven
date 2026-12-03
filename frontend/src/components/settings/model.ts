@@ -73,6 +73,10 @@ export const LANGUAGES: { value: string; label: string }[] = [
 ];
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** No outbound call outside these hours, whatever the window says (backend services/compliance.py). */
+export const LEGAL_START = "09:00";
+export const LEGAL_END = "21:00";
+export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 /** Same check as the backend (settings_rules._MODEL_NAME). */
 const REVIEW_MODEL = /^[a-z0-9][a-z0-9.-]{1,62}$/;
 export const LEARNED_RULES_MAX = 4000;
@@ -132,9 +136,21 @@ export function validate(f: AgentSettings): FieldErrors {
     .find((l) => l && !(l.includes("=") && l.split("=").slice(0, 2).every((p) => p.trim())));
   if (badRule) e.pronunciations = `“${badRule}” must look like: word = how to say it`;
   if (!HHMM.test(f.call_window_start)) e.call_window_start = "Use HH:MM (24h).";
+  else if (f.call_window_start < LEGAL_START || f.call_window_start > LEGAL_END) {
+    e.call_window_start = `Keep it between ${LEGAL_START} and ${LEGAL_END}.`;
+  }
   if (!HHMM.test(f.call_window_end)) e.call_window_end = "Use HH:MM (24h).";
+  else if (f.call_window_end < LEGAL_START || f.call_window_end > LEGAL_END) {
+    e.call_window_end = `Keep it between ${LEGAL_START} and ${LEGAL_END}.`;
+  }
   if (!e.call_window_start && !e.call_window_end && f.call_window_start >= f.call_window_end) {
     e.call_window_end = "End time must be after the start time.";
+  }
+  if (f.call_days && !f.call_days.length) e.call_days = "Choose at least one calling day.";
+  if (f.consent_valid_days !== undefined) {
+    const valid = checkRange(f.consent_valid_days, 1, 365, "days");
+    if (valid) e.consent_valid_days = valid;
+    else if (!Number.isInteger(f.consent_valid_days)) e.consent_valid_days = "Use a whole number.";
   }
   if (!f.team_days.length) e.team_days = "Choose at least one working day.";
   if (!HHMM.test(f.team_hours_start)) e.team_hours_start = "Use HH:MM (24h).";
@@ -168,10 +184,10 @@ export function normalize(f: AgentSettings): AgentSettings {
   return out;
 }
 
-/** The team's working days as sorted weekday numbers (0 = Monday .. 6 = Sunday); Monday-Friday when unset. */
-function weekdays(v: unknown): number[] {
+/** Days as sorted weekday numbers (0 = Monday .. 6 = Sunday); `fallback` (team: Monday-Friday) when unset. */
+function weekdays(v: unknown, fallback: number[] = [0, 1, 2, 3, 4]): number[] {
   const days = Array.isArray(v) ? v.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : [];
-  return days.length ? Array.from(new Set(days)).sort((a, b) => a - b) : [0, 1, 2, 3, 4];
+  return days.length ? Array.from(new Set(days)).sort((a, b) => a - b) : fallback;
 }
 
 const TRUE_STRINGS = ["true", "1", "yes", "on"];
@@ -208,6 +224,9 @@ export function coerce(d: AgentSettings): AgentSettings {
     silence_goodbye_text: s(d.silence_goodbye_text),
     call_window_start: s(d.call_window_start).slice(0, 5),
     call_window_end: s(d.call_window_end).slice(0, 5),
+    call_days: weekdays(d.call_days, ALL_DAYS),
+    require_consent: bool(d.require_consent, false),
+    consent_valid_days: num(d.consent_valid_days, 7),
     team_days: weekdays(d.team_days),
     team_hours_start: s(d.team_hours_start || "09:00").slice(0, 5),
     team_hours_end: s(d.team_hours_end || "18:00").slice(0, 5),

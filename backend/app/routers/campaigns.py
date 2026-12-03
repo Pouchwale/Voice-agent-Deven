@@ -186,7 +186,8 @@ def create_campaign_from_csv(
 
     new_rows = [{"name": f.get("name") or "", "phone": e["phone"], "company": f.get("company"),
                  "city": f.get("city"), "email": f.get("email"), "source": f.get("source") or source,
-                 "notes": f.get("notes"), "extra": f["extra"], "status": "new", "interest": "unknown",
+                 "notes": f.get("notes"), "consent_source": f["consent_source"], "consent_at": f["consent_at"],
+                 "extra": f["extra"], "status": "new", "interest": "unknown",
                  "attempts": 0, "created_at": now, "updated_at": now}
                 for e, f in rows if e["status"] == "new"]
     for i in range(0, len(new_rows), CHUNK):  # OR IGNORE: a lead created meanwhile is simply reused
@@ -232,6 +233,8 @@ def _item_out(item: CampaignLead, call, lead: Lead) -> dict:
         "last_call_uuid": item.last_call_uuid if call is not None else None,
         "next_attempt_at": iso(item.next_attempt_at) if item.status == "pending" else None,
         "result": item_result(item.status, call.status if call is not None else None, answered),
+        # why the dialer skipped it (dnc | no_consent | consent_expired | not_found | refused), else None
+        "skip_reason": item.skip_reason if item.status == "skipped" else None,
         "last_call": None if call is None else {
             "status": call.status, "end_reason": call.end_reason, "started_at": iso(call.started_at),
             "answered_at": iso(call.answered_at), "ended_at": iso(call.ended_at),

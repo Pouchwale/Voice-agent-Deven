@@ -395,7 +395,12 @@ def _call_lead_before(ctx: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _call_started(ctx: dict[str, Any]) -> dict[str, Any] | None:
-    lead_id = _int(_dict(ctx["body"]).get("lead_id"))
+    body = _dict(ctx["body"])
+    lead_id = _int(body.get("lead_id"))
+    reason = str(body.get("callback_reason") or "").strip()
+    if reason:  # a call-back the customer asked for (it may go outside the calling window): the reason is kept
+        return _entry(f"Started a call-back to {_lead_label(ctx['before'], lead_id)} (asked for: {reason[:200]})",
+                      "call", _dict(ctx["response"]).get("uuid"))
     return _entry(f"Started a call to {_lead_label(ctx['before'], lead_id)}", "call",
                   _dict(ctx["response"]).get("uuid"))
 

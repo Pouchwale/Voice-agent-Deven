@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 from ..defaults import DEFAULT_AGENT_SETTINGS, INBOUND_OFF_ACTIONS, LANGUAGE_MIXES, SPEAKING_TONES
+from .compliance import LEGAL_END, LEGAL_START
 from .knowledge import OLD_KEY as OLD_KNOWLEDGE_KEY
 from .sarvam import VALID_VOICES
 
@@ -20,6 +21,7 @@ _NUMERIC_LIMITS = {
     "max_call_sec": (30, 1800), "tts_pace": (0.5, 2.0), "tts_temperature": (0.01, 1.0),
     "inbound_max_call_sec": (60, 3600),
     "review_every_calls": (3, 50), "review_min_evidence": (1, 5),
+    "consent_valid_days": (1, 365),
 }
 # Lines filled in with fill_template(): an unknown {placeholder} would be spoken literally on the call.
 TEMPLATE_FIELDS = ("opening_line", "closing_line", "silence_prompt_text", "silence_goodbye_text", "call_purpose",
@@ -40,7 +42,9 @@ _LIST_LIMITS = {"filler_words": (12, 40), "qualification_questions": (15, 300),
                 "pronunciations": (40, 120)}  # (items, chars per item)
 
 
-def validate_patch(patch: dict[str, Any]) -> dict[str, Any]:
+def validate_patch(patch: dict[str, Any], current: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The patch, cleaned, or SettingsError. `current` (the saved settings) lets a change to one end of the calling
+    window be checked against the other end."""
     if OLD_KNOWLEDGE_KEY in patch:
         # a Settings page opened before the Knowledge base page existed: say so instead of silently dropping it
         raise SettingsError("The Knowledge base has moved to its own page (Knowledge base in the menu), in sections. "
@@ -72,8 +76,8 @@ def validate_patch(patch: dict[str, Any]) -> dict[str, Any]:
         elif isinstance(default, list):
             if not isinstance(v, list):
                 raise SettingsError(f"{k} must be a list")
-            if k == "team_days":
-                v = _weekdays(v)
+            if k in ("team_days", "call_days"):
+                v = _weekdays(v, k)
             else:
                 max_items, max_len = _LIST_LIMITS.get(k, (30, 500))
                 v = [str(x).strip()[:max_len] for x in v if str(x).strip()][:max_items]
@@ -113,23 +117,33 @@ def validate_patch(patch: dict[str, Any]) -> dict[str, Any]:
             if len(parts) != 2 or not all(p.isdigit() for p in parts) or int(parts[0]) > 23 or int(parts[1]) > 59:
                 raise SettingsError(f"{k} must be HH:MM")
             v = f"{int(parts[0]):02d}:{int(parts[1]):02d}"
+        if k in ("call_window_start", "call_window_end") and not LEGAL_START <= v <= LEGAL_END:
+            raise SettingsError(f"The calling window must stay inside {LEGAL_START} to {LEGAL_END} IST: no outbound "
+                                f"call may go out outside those hours")
         clean[k] = v
     if clean.get("team_hours_start", "") >= clean.get("team_hours_end", "99:99"):
         raise SettingsError("The team's working hours must end after they start")
+    if "call_window_start" in clean or "call_window_end" in clean:
+        window = {**(current or {}), **clean}
+        start, end = window.get("call_window_start"), window.get("call_window_end")
+        if start and end and start >= end:
+            raise SettingsError("The calling window must end after it starts")
     return clean
 
 
-def _weekdays(value: list) -> list[int]:
-    """The team's working days as weekday numbers (0 = Monday .. 6 = Sunday), sorted, each once; at least one."""
+def _weekdays(value: list, key: str = "team_days") -> list[int]:
+    """Days as weekday numbers (0 = Monday .. 6 = Sunday), sorted, each once; at least one. key: team_days (the
+    team's working days) or call_days (the days outbound calls may go out)."""
     days: set[int] = set()
     for x in value:
         try:
             day = int(str(x).strip())
         except ValueError:
-            raise SettingsError("team_days must be weekday numbers from 0 (Monday) to 6 (Sunday)") from None
+            raise SettingsError(f"{key} must be weekday numbers from 0 (Monday) to 6 (Sunday)") from None
         if not 0 <= day <= 6:
-            raise SettingsError("team_days must be weekday numbers from 0 (Monday) to 6 (Sunday)")
+            raise SettingsError(f"{key} must be weekday numbers from 0 (Monday) to 6 (Sunday)")
         days.add(day)
     if not days:
-        raise SettingsError("Choose at least one working day for the team")
+        raise SettingsError("Choose at least one working day for the team" if key == "team_days"
+                            else "Choose at least one calling day")
     return sorted(days)

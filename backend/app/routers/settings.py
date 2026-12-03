@@ -32,7 +32,7 @@ def get_agent_settings():
 @router.put("")
 def put_agent_settings(patch: dict[str, Any] = Body(...)):
     try:
-        clean = validate_patch(patch)
+        clean = validate_patch(patch, current=load_agent_settings())
     except SettingsError as e:
         raise HTTPException(422, str(e)) from None
     saved = save_agent_settings(clean)

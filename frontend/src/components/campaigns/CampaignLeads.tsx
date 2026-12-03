@@ -28,13 +28,23 @@ const RESULT_STYLE: Record<CampaignResult, { color: ChipColor; dot: string; live
   skipped: { color: "neutral", dot: "bg-subtle-fg" },
 };
 
+/** Why the dialer skipped a number (backend dialer: CampaignLead.skip_reason; older items have none). */
+const SKIP_REASON: Record<string, string> = {
+  dnc: "Do-not-call",
+  not_found: "Lead removed",
+  no_consent: "No consent recorded",
+  consent_expired: "Consent too old",
+};
+
 function ResultCell({ item }: { item: CampaignItem }) {
   const s = RESULT_STYLE[item.result] ?? RESULT_STYLE.waiting;
   const call = item.last_call;
   let detail: string | null = null;
   if (item.result === "picked_up" && call?.duration_sec != null) detail = `Talked ${formatDuration(call.duration_sec)}`;
   else if (item.result === "waiting") detail = item.attempts > 0 ? "Dialing…" : "Not dialed yet";
-  else if (item.result === "skipped") detail = "Do-not-call or lead removed";
+  else if (item.result === "skipped") {
+    detail = (item.skip_reason && SKIP_REASON[item.skip_reason]) || "Do-not-call or lead removed";
+  }
   else if (["no_answer", "busy", "failed"].includes(item.result)) {
     if (item.status === "pending") detail = item.next_attempt_at ? `Retry at ${formatTime(item.next_attempt_at)}` : "Retry queued";
     else if (item.status === "failed") detail = `Gave up after ${item.attempts} ${item.attempts === 1 ? "attempt" : "attempts"}`;
