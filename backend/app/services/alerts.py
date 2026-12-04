@@ -53,7 +53,17 @@ def channels() -> list[str]:
         out.append("email")
     if settings.alert_webhook_url:
         out.append("webhook")
+    if settings.alert_telegram_token and settings.alert_telegram_chat_id:  # roadmap A3: any channel the team reads
+        out.append("telegram")
+    if settings.alert_ntfy_url:
+        out.append("ntfy")
+    if settings.alert_whatsapp_token and settings.alert_whatsapp_phone_id and _whatsapp_to():
+        out.append("whatsapp")
     return out
+
+
+def _whatsapp_to() -> list[str]:
+    return ["".join(c for c in a if c.isdigit()) for a in (settings.alert_whatsapp_to or "").split(",") if a.strip()]
 
 
 def _recipients() -> list[str]:
@@ -115,7 +125,7 @@ async def _deliver(kind: str, severity: str, text: str) -> dict[str, str]:
             if channel == "email":
                 await asyncio.wait_for(asyncio.to_thread(_send_email, subject, body), DELIVERY_TIMEOUT_SEC)
             else:
-                await asyncio.wait_for(_send_webhook(f"{subject}\n{body}"), DELIVERY_TIMEOUT_SEC)
+                await asyncio.wait_for(SENDERS[channel](f"{subject}\n{body}"), DELIVERY_TIMEOUT_SEC)
             results[channel] = "sent"
         except Exception as e:  # noqa: BLE001  (a channel that is down must never reach a caller)
             results[channel] = f"failed: {type(e).__name__}: {str(e)[:160]}"
@@ -165,6 +175,94 @@ async def _send_webhook(text: str) -> None:
     async with _http() as client:
         resp = await client.post(settings.alert_webhook_url, json={"text": text})
         resp.raise_for_status()
+
+
+async def _send_telegram(text: str) -> None:
+    async with _http() as client:
+        resp = await client.post(f"https://api.telegram.org/bot{settings.alert_telegram_token}/sendMessage",
+                                 json={"chat_id": settings.alert_telegram_chat_id, "text": text[:4000]})
+        resp.raise_for_status()
+
+
+async def _send_ntfy(text: str) -> None:
+    title, _, body = text.partition("\n")
+    async with _http() as client:
+        resp = await client.post(settings.alert_ntfy_url, content=(body or title).encode("utf-8"),
+                                 headers={"Title": title.encode("ascii", "ignore").decode()[:200] or "Heer"})
+        resp.raise_for_status()
+
+
+async def _send_whatsapp(text: str) -> None:
+    """WhatsApp Business Cloud API, a plain text message to each number (it arrives inside the 24 hours after that
+    number last wrote to the business number, or with an approved template)."""
+    async with _http() as client:
+        for to in _whatsapp_to():
+            resp = await client.post(
+                f"https://graph.facebook.com/v21.0/{settings.alert_whatsapp_phone_id}/messages",
+                headers={"Authorization": f"Bearer {settings.alert_whatsapp_token}"},
+                json={"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": text[:4000]}})
+            resp.raise_for_status()
+
+
+SENDERS = {"webhook": lambda text: _send_webhook(text), "telegram": lambda text: _send_telegram(text),
+           "ntfy": lambda text: _send_ntfy(text), "whatsapp": lambda text: _send_whatsapp(text)}
+
+
+# ---------------------------------------------------------------------- the outside check (roadmap A3)
+TUNNEL_FAILS_TO_ALERT = 2  # checks in a row, a minute apart: an alert within about 2 minutes
+_heartbeat: dict = {"fails": 0, "task": None}
+
+
+async def tunnel_answers() -> str | None:
+    """None when this backend's /api/health answers through its public URL (the tunnel), else why not."""
+    base = (settings.public_base_url or "").rstrip("/")
+    if not base.startswith("https://"):
+        return f"PUBLIC_BASE_URL is not a public https address ({base or 'empty'})"
+    try:
+        async with _http() as client:
+            resp = await client.get(f"{base}/api/health")
+        return None if resp.status_code == 200 else f"the tunnel answered {resp.status_code}"
+    except Exception as e:  # noqa: BLE001
+        return f"the tunnel didn't answer ({type(e).__name__})"
+
+
+async def heartbeat_once() -> str | None:
+    """One outside check: the tunnel answers -> ping the dead-man service; it doesn't TUNNEL_FAILS_TO_ALERT times in a
+    row -> alert (and no ping, so the outside service alerts as well). Returns the problem, or None."""
+    problem = await tunnel_answers()
+    if problem is None:
+        _heartbeat["fails"] = 0
+        if settings.alert_heartbeat_url:
+            try:
+                async with _http() as client:
+                    await client.get(settings.alert_heartbeat_url)
+            except Exception as e:  # noqa: BLE001  (the outside service notices the missing ping)
+                log.warning("heartbeat ping failed: %s", e)
+        return None
+    _heartbeat["fails"] += 1
+    log.warning("outside check %d failed: %s", _heartbeat["fails"], problem)
+    if _heartbeat["fails"] == TUNNEL_FAILS_TO_ALERT:
+        alert("tunnel_down", f"Heer can't be reached from outside: {problem}. Customers' calls can't reach it. Check "
+              "that the PC is awake and the tunnel runs (ops/RUNBOOK-restart.md).", key="tunnel_down")
+    return problem
+
+
+async def heartbeat_loop() -> None:
+    while True:
+        try:
+            await heartbeat_once()
+        except Exception:  # noqa: BLE001
+            log.exception("outside check failed")
+        await asyncio.sleep(max(15, int(settings.alert_heartbeat_sec or 60)))
+
+
+def start_heartbeat() -> bool:
+    """Start the outside check (once), only for a public backend: a dev backend on localhost has no tunnel to check."""
+    if (_heartbeat["task"] is not None or not settings.alert_outside_check
+            or not (settings.public_base_url or "").startswith("https://")):
+        return False
+    _heartbeat["task"] = spawn(heartbeat_loop())
+    return True
 
 
 def _record(kind: str, severity: str, text: str, results: dict[str, str]) -> None:

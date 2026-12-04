@@ -166,6 +166,7 @@ async def lifespan(app: FastAPI):
         log.warning("a call review was interrupted by the restart: marked failed")
     review_agent.ensure_since()  # automatic reviews start with the calls made from now on
     spawn(review_agent.maybe_auto_run())  # calls that finished while the backend was down
+    alerts.start_heartbeat()  # roadmap A3: the outside check of the tunnel, and the dead-man ping (public backend only)
     if settings.public_base_url.startswith("https://") and not settings.dashboard_password:
         log.warning("Dashboard is local-only: set DASHBOARD_PASSWORD to allow access through %s",
                     settings.public_base_url)
