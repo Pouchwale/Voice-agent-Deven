@@ -27,14 +27,15 @@ API_TIMEOUT = 8.0  # setup / call-record queries: never keep the dashboard waiti
 
 
 class VobizError(RuntimeError):
-    def __init__(self, message: str, status: int | None = None):
+    def __init__(self, message: str, status: int | None = None, *, unreadable: bool = False):
         super().__init__(message)
         self.status = status
+        self.unreadable = unreadable  # answered, but not with the JSON its API promises (SUPER S3-4)
 
     @property
     def retryable(self) -> bool:
         """Rate limit / Vobiz outage: not the lead's fault, so the attempt should not count."""
-        return self.status is not None and (self.status == 429 or self.status >= 500)
+        return self.unreadable or (self.status is not None and (self.status == 429 or self.status >= 500))
 
 
 def _headers() -> dict[str, str]:
@@ -180,7 +181,13 @@ async def make_call(call_uuid: str, to_e164: str, max_call_sec: int, caller_name
             429: "Vobiz rate / concurrency limit hit",
         }.get(resp.status_code, "")
         raise VobizError(f"Vobiz make-call failed ({resp.status_code}) {hint}: {detail}", resp.status_code)
-    data = resp.json()
+    try:
+        data = resp.json()
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):  # (a proxy's page, an empty body: Vobiz's side, not the lead's)
+        raise VobizError(f"Vobiz make-call answered {resp.status_code} without JSON: {resp.text[:120]}",
+                         resp.status_code, unreadable=True)
     return data.get("request_uuid") or data.get("call_uuid") or ""
 
 

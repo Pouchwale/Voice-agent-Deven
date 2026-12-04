@@ -2,12 +2,13 @@
 sentences."""
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
 import re
 import time
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 
 import httpx
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
@@ -293,6 +294,28 @@ def reply_limit(messages: list[dict]) -> int:
     return max(settings.llm_max_tokens, DETAIL_TOKENS) if explains else settings.llm_max_tokens
 
 
+class ReplyStalled(TimeoutError):
+    """The reply stream sent nothing for LLM_STALL_SEC (SUPER S3-4). A TimeoutError: the session's failure path takes it
+    as an OpenAI timeout."""
+
+
+async def stalls_after(stream: Any, seconds: float) -> AsyncIterator[Any]:
+    """The stream's chunks; with seconds > 0, ReplyStalled when the next chunk takes longer than that (0: as before)."""
+    if not seconds or seconds <= 0:
+        async for chunk in stream:
+            yield chunk
+        return
+    it = stream.__aiter__()
+    while True:
+        try:
+            chunk = await asyncio.wait_for(it.__anext__(), seconds)
+        except StopAsyncIteration:
+            return
+        except asyncio.TimeoutError as e:
+            raise ReplyStalled(f"the reply stream sent nothing for {seconds:g} s") from e
+        yield chunk
+
+
 async def stream_reply(messages: list[dict], cache_key: str | None = None) -> AsyncIterator[str]:
     """Yield raw text tokens of the agent's next reply. Every request is recorded with its tokens (roadmap F1): OpenAI
     sends them after the last word, so a reply read to its end has them; one stopped early (cut off, no longer wanted,
@@ -309,7 +332,7 @@ async def stream_reply(messages: list[dict], cache_key: str | None = None) -> As
         raise
     usage, status, error = None, "stopped", "closed early"
     try:
-        async for chunk in stream:
+        async for chunk in stalls_after(stream, settings.llm_stall_sec):
             if getattr(chunk, "usage", None) is not None:
                 usage = chunk.usage  # the last chunk: no words, only the tokens
             if not chunk.choices:

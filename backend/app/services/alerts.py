@@ -92,9 +92,9 @@ def alert(kind: str, text: str, *, key: str | None = None, severity: str = "erro
         try:
             asyncio.get_running_loop()
         except RuntimeError:  # no event loop in this thread (a worker thread): deliver from a thread of its own
-            threading.Thread(target=lambda: asyncio.run(_deliver(kind, severity, text)), daemon=True).start()
+            threading.Thread(target=lambda: asyncio.run(_deliver(kind, severity, text, hold=(key, now))), daemon=True).start()
         else:
-            spawn(_deliver(kind, severity, text))
+            spawn(_deliver(kind, severity, text, hold=(key, now)))
         _last_sent[key] = now  # only once it is on its way: an alert that could not be queued is not held back
         return True
     except Exception:  # noqa: BLE001
@@ -117,7 +117,9 @@ async def send_now(kind: str, text: str, severity: str = "error") -> dict[str, s
     return await _deliver(kind, severity, text)
 
 
-async def _deliver(kind: str, severity: str, text: str) -> dict[str, str]:
+async def _deliver(kind: str, severity: str, text: str, hold: tuple[str, float] | None = None) -> dict[str, str]:
+    """Every channel in turn. hold: the repeat hold alert() started for it, lifted again when no channel delivered
+    (SUPER S3-4: an alert nobody received must not silence the next one)."""
     results: dict[str, str] = {}
     subject, body = _compose(kind, text)
     for channel in channels():
@@ -130,6 +132,9 @@ async def _deliver(kind: str, severity: str, text: str) -> dict[str, str]:
         except Exception as e:  # noqa: BLE001  (a channel that is down must never reach a caller)
             results[channel] = f"failed: {type(e).__name__}: {str(e)[:160]}"
             log.error("alert %s not delivered by %s: %s", kind, channel, results[channel])
+    delivered = any(r == "sent" for r in results.values())
+    if hold is not None and results and not delivered and _last_sent.get(hold[0]) == hold[1]:
+        _last_sent.pop(hold[0], None)
     try:
         await run_db(_record, kind, severity, text, results)
     except Exception:  # noqa: BLE001
@@ -214,14 +219,19 @@ _heartbeat: dict = {"fails": 0, "task": None}
 
 
 async def tunnel_answers() -> str | None:
-    """None when this backend's /api/health answers through its public URL (the tunnel), else why not."""
+    """None when this backend answers through its public URL (the tunnel), else why not. It asks for the phone
+    provider's /ping (routers/telephony.py, the same check preflight.py makes before a call): the tunnel's policy
+    (ngrok-policy.yml) lets only /plivo/* and /vobiz/* through, so /api/health got the edge's 404 every time
+    (SUPER S3-4). The reply must be this backend's "ok", not just any 200."""
     base = (settings.public_base_url or "").rstrip("/")
     if not base.startswith("https://"):
         return f"PUBLIC_BASE_URL is not a public https address ({base or 'empty'})"
     try:
         async with _http() as client:
-            resp = await client.get(f"{base}/api/health")
-        return None if resp.status_code == 200 else f"the tunnel answered {resp.status_code}"
+            resp = await client.get(f"{base}/{settings.provider}/ping")
+        if resp.status_code == 200 and resp.text.strip() == "ok":
+            return None
+        return f"the tunnel answered {resp.status_code}"
     except Exception as e:  # noqa: BLE001
         return f"the tunnel didn't answer ({type(e).__name__})"
 

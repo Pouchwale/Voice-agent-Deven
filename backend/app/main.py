@@ -49,6 +49,8 @@ def _log_to_file() -> None:
 
 
 _log_to_file()
+from .services import resilience  # noqa: E402  (SUPER S3-4, appended: every log line of a call names the call)
+resilience.install_log_tags()
 settings = get_settings()
 
 
