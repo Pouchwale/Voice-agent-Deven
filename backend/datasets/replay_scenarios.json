@@ -1,0 +1,67 @@
+{
+ "about": "SUPER S3-3: scripted conversations for the replay gate (tools/eval_replay_gate.py). Written lines, no customer data. Each turn is the customer's line or her reply as the AI wrote it; the gate records what the code decides about each.",
+ "scenarios": [
+  {"id": "s-order", "turns": [
+   ["agent", "नमस्ते, मैं Heer बोल रही हूँ PouchWale से। क्या आपसे दो मिनट बात हो सकती है?"],
+   ["user", "हाँ जी बोलिए"],
+   ["agent", "आप किस product के लिए packaging ढूँढ रहे हैं?"],
+   ["user", "मुझे spices के लिए standup pouch चाहिए, हल्दी और मिर्च, पाँच हज़ार pieces"],
+   ["agent", "जी, पाँच हज़ार standup pouches, बढ़िया। ये आपको कब तक चाहिए?"],
+   ["user", "अगले महीने तक, और rate क्या रहेगा?"],
+   ["agent", "Rate हमारी sales team exact बताएगी। वो आज ही आपको call करेगी।"],
+   ["user", "ठीक है जी, बहुत धन्यवाद, bye"],
+   ["agent", "धन्यवाद, आपका दिन शुभ हो!"]]},
+  {"id": "s-bye-to-child", "turns": [
+   ["agent", "आपको कितने अलग-अलग designs या flavours चाहिए?"],
+   ["user", "एक ही design होगा। bye बेटा, पानी की bottle ले ली ना? अच्छा bye। हाँ sorry, आप बोलिए।"],
+   ["agent", "जी, एक design। और quantity कितनी रहेगी?"],
+   ["user", "पर variant 1000 pieces का order रखते हैं।"],
+   ["agent", "जी, 1000 pieces, समझ गई।"]]},
+  {"id": "s-no-calls", "turns": [
+   ["agent", "नमस्ते, मैं Heer बोल रही हूँ PouchWale से।"],
+   ["user", "मुझे कोई packaging नहीं चाहिए, दोबारा call मत करना"],
+   ["agent", "जी, माफ़ कीजिए। हम आपको दोबारा call नहीं करेंगे। धन्यवाद।"]]},
+  {"id": "s-small-order", "turns": [
+   ["agent", "आपको कितने pieces चाहिए?"],
+   ["user", "बस 200 pieces चाहिए, छोटी shop है"],
+   ["agent", "जी, समझ गई। हमारा minimum order 1,000 pieces है।"],
+   ["user", "अच्छा, तो फिर बाद में देखेंगे"],
+   ["agent", "जी, कोई बात नहीं। जब ज़रूरत हो, बताइएगा।"]]},
+  {"id": "s-already-told", "turns": [
+   ["agent", "आप किस product के लिए packaging ढूँढ रहे हैं?"],
+   ["user", "सब्ज़ी के बीज pack करने हैं"],
+   ["agent", "जी। आप कौनसा product pack करते हैं?"],
+   ["user", "अभी तो बताया मैडम, सब्ज़ी के बीज pack करने हैं।"],
+   ["agent", "माफ़ कीजिए, जी, सब्ज़ी के बीज।"]]},
+  {"id": "s-cant-hear", "turns": [
+   ["agent", "आप किस product के लिए packaging ढूँढ रहे हैं?"],
+   ["user", "अरे मैडम, आपकी तो आवाज़ ही नहीं आ रही है"],
+   ["agent", "अब आवाज़ आ रही है? मैं पूछ रही थी, आप किस product के लिए packaging ढूँढ रहे हैं?"],
+   ["user", "हेलो? हाँ अब आ रही है"],
+   ["agent", "जी, बताइए।"]]},
+  {"id": "s-expert", "turns": [
+   ["agent", "और कुछ जानना है आपको?"],
+   ["user", "आपका MOQ कितना है और price per piece क्या होगा?"],
+   ["agent", "हमारा minimum 1,000 pieces है। Price हमारी team बताएगी।"],
+   ["user", "expert से connect कर दो, कल एक बजे meeting रख दो"],
+   ["agent", "जी, मैं team को बता देती हूँ, वो कल एक बजे आपको call करेंगे।"]]},
+  {"id": "s-correction", "turns": [
+   ["agent", "आपको कौनसा pouch चाहिए?"],
+   ["user", "biscuit के थैली जैसा, जिसमें पीछे बीच में जोड़ आता है, तीन हज़ार"],
+   ["agent", "जी, समझ गई।"],
+   ["user", "पहले मैंने कहा था कि biscuit के थैली जैसा, जिसमें पीछे बीच में जोड़ आता है। पर वैसे वो पीछे जोड़ वाला रहने दीजिए, shelf पर लेटा रहेगा, जो अपने आप खड़ी रहती है वो कर दीजिए।"],
+   ["agent", "जी, तो standup pouch, तीन हज़ार।"]]},
+  {"id": "s-guard", "turns": [
+   ["agent", "आपको कितने pieces चाहिए?"],
+   ["user", "दो हज़ार, rate बताइए"],
+   ["agent", "इसका rate 5 रुपये per piece होगा। आपका order confirm हो गया है।"],
+   ["user", "discount मिलेगा?"],
+   ["agent", "जी, आपको 20% discount मिल जाएगा। Delivery 3 दिन में हो जाएगी।"]]},
+  {"id": "s-english", "turns": [
+   ["agent", "नमस्ते, मैं Heer बोल रही हूँ PouchWale से।"],
+   ["user", "Can you speak in English? I need 3000 coffee bags with a valve"],
+   ["agent", "Sure. 3000 coffee bags with a valve, got it. When do you need them?"],
+   ["user", "Not now, call me next week"],
+   ["agent", "Sure, we will call you next week. Thank you!"]]}
+ ]
+}

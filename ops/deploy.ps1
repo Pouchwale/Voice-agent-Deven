@@ -210,6 +210,22 @@ if (-not $SkipDashboard -and -not $manifest.dashboard_built) {
     [System.IO.File]::WriteAllText((Join-Path $folder "RELEASE.json"), ($manifest | ConvertTo-Json), $Utf8NoBom)
     Write-Step "dashboard built"
 }
+# SUPER S3-3: the replay gate. What the code decides on every customer turn of calls 95-105 and the written scenarios,
+# the live release vs this one, on a copy of the database (free: no AI, no key). A difference stops here unless
+# ops\replay-approved.json in this release names it (field, reason, by).
+if ($liveTarget -and ($liveTarget -ne $folder.TrimEnd("\"))) {
+    $gateTool = Join-Path $folder "backend\tools\eval_replay_gate.py"
+    if (Test-Path -LiteralPath $gateTool) {
+        Write-Step "replay gate: the live release vs $id (about half a minute)"
+        & $python -B $gateTool gate --before (Join-Path $liveTarget "backend") --after (Join-Path $folder "backend") `
+            --db (Join-Path $dataDir "voice_agent.db") --approved (Join-Path $folder "ops\replay-approved.json")
+        if ($LASTEXITCODE -ne 0) {
+            throw "Replay gate: release $id decides differently from the live release (above). Approve each difference in ops\replay-approved.json or fix the change; nothing live was changed."
+        }
+    } else {
+        Write-Host "  NOTE: this release has no replay gate tool (backend\tools\eval_replay_gate.py): not checked"
+    }
+}
 if ($DryRun) {
     Write-Host "Dry run: release $id is built and checked at $folder. Nothing live was changed."
     if ($liveTarget) { Write-Host "  Live now: $liveTarget" } else { Write-Host "  There is no $Live yet." }

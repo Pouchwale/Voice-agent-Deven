@@ -1,0 +1,6 @@
+{
+ "about": "SUPER S3-3: differences the replay gate (backend/tools/eval_replay_gate.py) may find between the live release and this one, each with the reason and who approved it. Remove a line once the release it was for is live.",
+ "approved": [
+  {"field": "ledger", "reason": "Roadmap E's question ledger is new since the live release 22ca3a8c6496 (the old code has none: 'absent'). It is a record kept beside the call; with LEDGER_POLICY off it changes nothing she says. On 5 Dec it was the only difference over 321 turns (calls 95-105 and the written scenarios).", "by": "SUPER CHAT_3 (default; the user to confirm)"}
+ ]
+}

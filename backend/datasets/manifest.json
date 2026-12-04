@@ -135,6 +135,18 @@
     "backend/tests/test_replay_bench.py",
     "backend/tools/replay_bench.py"
    ]
+  },
+  {
+   "name": "replay-scenarios-2026-12-05",
+   "status": "seen",
+   "path": "backend/datasets/replay_scenarios.json",
+   "private": false,
+   "sha256": "54429ac90791a838b454f4652bff62f50f465a9f368cc772d12e35129204f859",
+   "items": 10,
+   "labelled_by": "no labels: written conversations (SUPER CHAT_3); the gate compares decisions, not answers",
+   "frozen_on": "2026-12-05",
+   "readers": [],
+   "note": "The replay gate's written conversations (an order, a bye to a child, don't call, small order, already told, can't hear, expert, correction, guard, English). Written by the chat that knows the rules: seen."
   }
  ]
 }
