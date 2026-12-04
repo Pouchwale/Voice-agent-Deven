@@ -239,11 +239,43 @@ def rules_view(history: Sequence[dict[str, Any]], text: str) -> dict[str, Any]:
             "line_check": bool(checks_line(text)), "cant_hear": bool(cant_hear(text))}
 
 
+DECISIONS = ("asks", "told", "cant_hear", "no_calls")  # the ones a switch can hand to the reading (config reading_*)
+
+
+def decision(reading: dict[str, Any], key: str) -> Any:
+    """What a (saved, checked) reading says for one decision."""
+    intents = reading.get("intents") or ()
+    if key == "asks":
+        return bool(reading.get("questions")) or "ask" in intents
+    if key == "expert":
+        return sorted({EXPERT_TOPICS[q["topic"]] for q in reading.get("questions") or []
+                       if isinstance(q, dict) and q.get("topic") in EXPERT_TOPICS})
+    if key == "told":
+        return "told" in intents or reading.get("wants") == "told"
+    if key == "no_calls":
+        return reading.get("wants") == "no_calls"
+    if key == "line_check":
+        return "line_check" in intents
+    if key == "cant_hear":
+        return bool(reading.get("cant_hear"))
+    raise KeyError(key)
+
+
 def compare(reading: MessageReading, rules: dict[str, Any]) -> dict[str, Any]:
-    """Where the reading and the word rules disagree on the decisions C will take over ({} when they agree)."""
-    mine = {"asks": reading.asks,
-            "expert": sorted({EXPERT_TOPICS[q.topic] for q in reading.questions if q.topic in EXPERT_TOPICS}),
-            "told": "told" in reading.intents or reading.wants == "told",
-            "no_calls": reading.wants == "no_calls", "line_check": "line_check" in reading.intents,
-            "cant_hear": reading.cant_hear}
+    """Where the reading and the word rules disagree, decision by decision ({} when they agree). In shadow this is what
+    each decision's switch would change."""
+    data = reading.to_dict()
+    mine = {k: decision(data, k) for k in ("asks", "expert", "told", "no_calls", "line_check", "cant_hear")}
     return {k: {"reading": mine[k], "rules": rules.get(k)} for k in mine if mine[k] != rules.get(k)}
+
+
+# Roadmap B3: with only READING_CANT_HEAR on, a message is read only when it may be about hearing at all. Broad on purpose
+# (most of these are about something else); the word rule itself (line_talk.cant_hear) stays frozen.
+_MAY_BE_HEARING = re.compile(unicodedata.normalize("NFC",
+    r"आवाज|आवाज़|सुन|समझ|hear|voice|sound|clear|साफ|line|लाइन|network|नेटवर्क|signal|सिग्नल|कट|cut|break|टूट|"
+    r"disturb|डिस्टर्ब|echo|गूंज|फिर\s+से|दोबारा|again|repeat|louder|ज़ोर|जोर|hello|हेलो|हैलो|क्या\s*[?？]|what\s*[?？]|sorry|pardon"),
+    re.IGNORECASE)
+
+
+def may_be_about_hearing(text: str) -> bool:
+    return bool(_MAY_BE_HEARING.search(unicodedata.normalize("NFC", text or "")))

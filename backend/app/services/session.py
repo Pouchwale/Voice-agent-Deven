@@ -1660,6 +1660,33 @@ def answering_line(session: Any) -> int | None:
     return lines[-1] if lines else getattr(session, "_answered_line", None)
 
 
+# roadmap C cut-over: one switch per decision (config reading_*, all off), and how long her reply may wait for the reading
+READING_SWITCHES = {"asks": "reading_asks", "told": "reading_told", "cant_hear": "reading_cant_hear",
+                    "no_calls": "reading_no_calls"}
+READING_DECIDES_SEC = 1.5
+
+
+def reading_switched_on() -> bool:
+    return any(getattr(settings, name, False) for name in READING_SWITCHES.values())
+
+
+def reading_decides(session: Any, text: str, key: str, rules_said: Any) -> Any:
+    """Roadmap C: one decision about the message `text`. With that decision's switch on and a usable checked reading of
+    this message, the reading's answer; otherwise the word rules' (`rules_said`). Where the reading changes the outcome,
+    the message's record says so ("used"). A module function: the notes also run on stand-ins of a session."""
+    if not getattr(settings, READING_SWITCHES[key], False):
+        return rules_said
+    entry = next((e for e in reversed(list((getattr(getattr(session, "owned", None), "readings", None) or {}).values()))
+                  if e.get("text") == text), None)
+    reading = (entry or {}).get("reading")
+    if not reading:
+        return rules_said
+    mine = message_reading.decision(reading, key)
+    if mine != rules_said:
+        entry.setdefault("used", {})[key] = {"rules": rules_said, "reading": mine}
+    return mine
+
+
 LEDGER_WINDOW = 6  # roadmap E: a question older than this many of their lines is not brought back (no nagging)
 
 
@@ -2195,7 +2222,8 @@ class CallSession:
         if read_later(self.history[:upto], text, later_lines(meant)) and not no_calls:
             mood = MOOD_NOTES["busy"]
         q = press.rest if press.answer else text  # what this reply answers
-        asked = asks_for_info(q) and not pressing.asks_what_we_need(q)  # (her next question answers that one)
+        asked = (reading_decides(self, text, "asks", asks_for_info(q)) if q == text else asks_for_info(q)) and not \
+            pressing.asks_what_we_need(q)  # (her next question answers that one; roadmap C: the reading, switch on)
         # ("आपके brand का नाम क्या है?" asks for ours, also right after she asked for theirs)
         company = None if asks_our_name(text) and not call_memory.introduces(text) else (
             company_name_note(text, last, asked=asked) or supplier_name_note(text, last, asked=asked))
@@ -2260,7 +2288,7 @@ class CallSession:
             wait = KIT_HELP_ANSWER_NOTE if asked else KIT_HELP_NOTE
         told = None
         if (not misheard and not no_calls and wait not in (HANG_UP_NOTE, CUT_OFF_NOTE, DELETE_REQUEST_NOTE)
-                and told_already(before, text, meant)):
+                and reading_decides(self, text, "told", told_already(before, text, meant))):
             told = TOLD_YOU_NOTE
             if mood == MOOD_NOTES["irritated"]:
                 mood = None  # it would have her say sorry for the call and end it
@@ -2275,7 +2303,7 @@ class CallSession:
         needs = None
         # (her next question waits when she had asked none: she only says that again)
         say_again = SAY_AGAIN_NOTE if (wait is None and not misheard and not no_calls and drug is None and told is None
-                                       and last and didnt_get_it(text)) else None
+                                       and last and reading_decides(self, text, "cant_hear", didnt_get_it(text))) else None
         known, understood_first = None, False
         if wait not in (HANG_UP_NOTE, CUT_OFF_NOTE, DELETE_REQUEST_NOTE) and not no_calls:
             cfg = getattr(self, "cfg", None) or agent_config.DEFAULT_AGENT_SETTINGS
@@ -2690,8 +2718,12 @@ class CallSession:
         """Roadmap C (switch MESSAGE_READING): one AI reading of this message, in the background, beside the word rules.
         The checked reading and where it differs from the rules are kept with the message (call_state.Owner.readings);
         the question ledger takes its questions from it. Never waited for, so nothing she says changes."""
-        if not settings.message_reading:
+        hearing_only = (not settings.message_reading and settings.reading_cant_hear
+                        and not any(getattr(settings, READING_SWITCHES[k]) for k in ("asks", "told", "no_calls")))
+        if not (settings.message_reading or reading_switched_on()):
             return
+        if hearing_only and not message_reading.may_be_about_hearing(text):
+            return  # roadmap B3 alone: the broad pre-check keeps the cost to lines that may be about hearing
         line = answering_line(self)
         if line is None:
             return
@@ -2702,7 +2734,7 @@ class CallSession:
 
         async def run() -> None:
             got = await message_reading.read(before, text, cfg, earlier=numbers)
-            entry: dict[str, Any] = {"reading": got.to_dict() if got is not None else None}
+            entry: dict[str, Any] = {"text": text, "reading": got.to_dict() if got is not None else None}
             if got is not None:
                 with contextlib.suppress(Exception):
                     entry["differs"] = message_reading.compare(got, message_reading.rules_view(before, text))
@@ -2711,6 +2743,21 @@ class CallSession:
         task = asyncio.create_task(run())
         self._reading_tasks.add(task)
         task.add_done_callback(self._reading_tasks.discard)
+        self._reading_now = (text, task, time.monotonic())
+
+    async def _wait_for_reading(self, text: str) -> None:
+        """Roadmap C cut-over: with a decision switch on, her reply waits for this message's reading, at most
+        READING_DECIDES_SEC from when it started (then the word rules decide). How long it waited is kept."""
+        now = getattr(self, "_reading_now", None)
+        if not reading_switched_on() or now is None or now[0] != text:
+            return
+        _, task, started = now
+        left = READING_DECIDES_SEC - (time.monotonic() - started)
+        if not task.done() and left > 0:
+            await asyncio.wait({task}, timeout=left)
+        entry = next((e for e in self.owned.readings.values() if e.get("text") == text), None)
+        if entry is not None:
+            entry["waited_ms"] = int((time.monotonic() - started) * 1000)
 
     def _shadow_state(self) -> None:
         """Roadmap D1: the call's typed state, rebuilt and compared with the plan the call used. Shadow only: nothing
@@ -3358,6 +3405,12 @@ class CallSession:
                     self._flag("no_calls", True, "ai_reading")
                     no_calls_note = NO_CALLS_NOTE
                     log.info("session %s: customer asked not to be called (as the AI read it)", self.uuid)
+            await self._wait_for_reading(user_text)  # roadmap C (a decision switch on; else nothing)
+            if (not own_line and not self.no_calls and self.meant.get(key) == "no_calls"
+                    and reading_decides(self, user_text, "no_calls", False)):
+                self._flag("no_calls", True, "two_readings")  # roadmap C: the reading AND line_reader say so
+                no_calls_note = NO_CALLS_NOTE
+                log.info("session %s: customer asked not to be called (two readings agree)", self.uuid)
             if self._prefetch is None:  # (one that was started early keeps the notes it was written with)
                 self._use_newer_notes()
             self._message_read = told is not None
@@ -3818,8 +3871,9 @@ class CallSession:
         last = self._last_agent_text(upto)
         plan = call_plan(before, user_text, self.cfg, self.notes, self.order_reads)
         ending = call_ending(before, user_text, plan, self.end_reads.get((user_text, last)), self.meant)
-        told = told_already(before, user_text, self.meant)
-        asks = asks_for_info(user_text) and not told and not pressing.asks_what_we_need(user_text)
+        told = reading_decides(self, user_text, "told", told_already(before, user_text, self.meant))  # (roadmap C)
+        asks = (reading_decides(self, user_text, "asks", asks_for_info(user_text)) and not told
+                and not pressing.asks_what_we_need(user_text))
         # (said no, as the AI read it: when the second check doesn't agree that they want to go, she only answers)
         declined = not asks and wants_now(before, user_text, self.meant) in ("no", "no_calls")
         later = declined or (not asks and not_now(before, user_text, later_lines(self.meant)))
@@ -4534,7 +4588,9 @@ class CallSession:
             differs = Counter(k for e in self.owned.readings.values() for k in (e.get("differs") or {}))
             metrics["message_readings"] = {
                 "read": sum(e.get("reading") is not None for e in self.owned.readings.values()),
-                "unusable": sum(e.get("reading") is None for e in self.owned.readings.values()), "differs": dict(differs)}
+                "unusable": sum(e.get("reading") is None for e in self.owned.readings.values()), "differs": dict(differs),
+                # roadmap C cut-over: where a switched-on decision went by the reading instead of the rules
+                "used": dict(Counter(k for e in self.owned.readings.values() for k in (e.get("used") or {})))}
         if self.phone_line is not None:  # the phone line itself: how often it went down, the longest gap in their sound
             metrics.update({"line_drops": self.phone_line.drops, "line_packets": self.phone_line.packets,
                             "line_gap_ms": int(self.phone_line.longest_gap * 1000)})

@@ -112,12 +112,14 @@ def test_the_comparison_names_each_decision_they_disagree_on():
 
 
 # ---------------------------------------------------------------- on a call, in shadow (MESSAGE_READING)
-def _scripted_readings(monkeypatch, answers: dict[str, dict]) -> list[tuple[str, list[int]]]:
+def _scripted_readings(monkeypatch, answers: dict[str, dict], delay: float = 0.0) -> list[tuple[str, list[int]]]:
     """message_reading.read with a fixed answer per message text (checked by code as usual); records what was read."""
     seen: list[tuple[str, list[int]]] = []
 
     async def fake_read(history, text, cfg, *, earlier=()):
         seen.append((text, list(earlier)))
+        if delay:
+            await asyncio.sleep(delay)  # (an answer that takes a while: her reply must wait for it, switch on)
         return mr.check(answers.get(text), history, text, cfg, earlier=earlier)
 
     monkeypatch.setattr(mr, "read", fake_read)
@@ -175,7 +177,7 @@ def test_each_message_is_read_beside_the_rules_and_kept_with_it(monkeypatch):
         metrics = call.metrics
     by_id = {m["id"]: m for m in state["messages"]}
     assert by_id[2]["reading"]["message"]["reading"]["intents"] == ["tell"]
-    assert metrics["message_readings"] == {"read": 2, "unusable": 0, "differs": {"asks": 1}}
+    assert metrics["message_readings"] == {"read": 2, "unusable": 0, "differs": {"asks": 1}, "used": {}}  # (switches off)
     ledger = {q["id"]: q for q in state["ledger"]}
     assert set(ledger) == {1} and ledger[1]["read_by"] == "reading"  # the statement is no question any more
 
@@ -224,3 +226,161 @@ def test_the_last_messages_reading_is_waited_for_when_the_call_ends(monkeypatch)
 
     s = asyncio.run(scenario())
     assert s.call_state is not None and list(s.call_state.messages[0].reading["message"]["reading"]["intents"]) == ["tell"]
+
+
+# ---------------------------------------------------------------- the cut-over: one switch per decision, all off
+def _session_with_reading(monkeypatch, text: str, reading: dict, switches: dict[str, bool]):
+    from app.config import get_settings
+    from app.services import call_state
+
+    from .fakes import ScriptedLLM
+    from .test_conversation_memory import _session
+    from .test_session import _cfg
+
+    for name in ("reading_asks", "reading_told", "reading_cant_hear", "reading_no_calls"):
+        monkeypatch.setattr(get_settings(), name, switches.get(name, False))
+
+    async def make():
+        s, _ = await _session(f"+9198264{next(_NUMS):05d}", _cfg(), ScriptedLLM([]), monkeypatch)
+        return s
+
+    s = asyncio.run(make())
+    s.history = [{"role": "assistant", "content": "आपको pouches कब तक चाहिए?"}]
+    s.owned.readings[1] = {"text": text, "reading": mr.check(reading, s.history, text, s.cfg).to_dict()}
+    assert isinstance(s.owned, call_state.Owner)
+    return s, s._turn_notes(text, None, None, None, upto=1)
+
+
+_NUMS = iter(range(100, 999))
+
+
+def test_each_decision_goes_by_the_reading_only_with_its_own_switch(monkeypatch):
+    from app.services.prompts import ANSWER_THEN_WAIT_NOTE, SAY_AGAIN_NOTE, TOLD_YOU_NOTE
+
+    stated = "अभी decided नहीं है कब चाहिए"  # call 105: the rules take it for a question
+    s, off = _session_with_reading(monkeypatch, stated, TELLS, {})
+    assert ANSWER_THEN_WAIT_NOTE in off and "used" not in s.owned.readings[1]  # off: the rules decide, as today
+    s, on = _session_with_reading(monkeypatch, stated, TELLS, {"reading_asks": True})
+    assert ANSWER_THEN_WAIT_NOTE not in on
+    assert s.owned.readings[1]["used"] == {"asks": {"rules": True, "reading": False}}
+    s, other = _session_with_reading(monkeypatch, stated, TELLS, {"reading_told": True, "reading_cant_hear": True})
+    assert ANSWER_THEN_WAIT_NOTE in other  # another decision's switch changes nothing here
+
+    told = "हाँ वो तो मैंने शुरू में ही आपको समझा दिया था"
+    said_it = {**TELLS, "intents": ["told"], "wants": "told", "wants_words": "मैंने शुरू में ही आपको समझा दिया था"}
+    _, rules = _session_with_reading(monkeypatch, told, said_it, {})
+    _, read = _session_with_reading(monkeypatch, told, said_it, {"reading_told": True})
+    assert TOLD_YOU_NOTE not in rules and TOLD_YOU_NOTE in read
+
+    # roadmap B3: a way of saying "I can't hear you" the frozen word rule doesn't know
+    hearing = "हेलो madam आप बीच बीच में गायब हो जा रही हो"
+    lost = {**TELLS, "intents": ["line_check"], "cant_hear": True, "cant_hear_words": "बीच बीच में गायब हो जा रही हो"}
+    _, rules = _session_with_reading(monkeypatch, hearing, lost, {})
+    _, read = _session_with_reading(monkeypatch, hearing, lost, {"reading_cant_hear": True})
+    assert SAY_AGAIN_NOTE not in rules and SAY_AGAIN_NOTE in read
+
+
+def test_without_a_usable_reading_the_rules_decide():
+    from types import SimpleNamespace as NS
+
+    from app.config import get_settings
+    from app.services import session as session_mod
+
+    settings = get_settings()
+    old = settings.reading_asks
+    settings.reading_asks = True
+    try:
+        stand_in = NS(owned=NS(readings={1: {"text": "x?", "reading": None}}))
+        assert session_mod.reading_decides(stand_in, "x?", "asks", True) is True  # no usable answer
+        assert session_mod.reading_decides(NS(), "x?", "asks", True) is True       # a stand-in with no owner
+    finally:
+        settings.reading_asks = old
+
+
+def test_dont_call_me_by_two_readings_only_with_its_switch(monkeypatch):
+    """A way of saying "don't call me" the word rules miss: both the message reading and line_reader must read it."""
+    from app.config import get_settings
+    from app.services import call_memory
+    from app.services import session as session_mod
+
+    from .fakes import ScriptedLLM
+    from .test_line_dispositions import _hang_up, _start
+    from .test_session import _wait
+
+    line = "मेरा नंबर अपनी list से हटा दीजिए और आगे से संपर्क ना करें"
+    answer = {**TELLS, "wants": "no_calls", "wants_words": "आगे से संपर्क ना करें"}
+
+    line_reader_says = {"wants": "no_calls"}
+
+    async def fake_line_read(history, text, cfg, *, kind):
+        return call_memory.EMPTY._replace(wants=line_reader_says["wants"])
+
+    monkeypatch.setattr(session_mod.line_reader, "worth_reading", lambda *a, **k: True)
+    monkeypatch.setattr(session_mod.line_reader, "read", fake_line_read)
+
+    def run(switch: bool, phone: str):
+        monkeypatch.setattr(get_settings(), "reading_no_calls", switch)
+        _scripted_readings(monkeypatch, {line: answer}, delay=0.4)
+
+        async def scenario():
+            llm = ScriptedLLM(["जी, माफ़ कीजिए।"])
+            s, task, stt = await _start(phone, llm, monkeypatch)
+            await stt.say(line)
+            await _wait(lambda: len(llm.calls) == 1, timeout=8)
+            await _hang_up(s, task)
+            return s
+
+        return asyncio.run(scenario())
+
+    off = run(False, "+919826410001")
+    assert not off.no_calls or off.owned.why["no_calls"].source != "two_readings"
+    on = run(True, "+919826410002")
+    assert on.no_calls and on.owned.why["no_calls"].source == "two_readings"
+    assert on.owned.readings[1]["used"] == {"no_calls": {"rules": False, "reading": True}}
+    assert on.owned.readings[1]["waited_ms"] >= 300  # her reply waited for the reading
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.models import Call
+
+    with SessionLocal() as db:
+        assert db.scalar(select(Call).where(Call.uuid == on.uuid)).metrics["message_readings"]["used"] == {"no_calls": 1}
+    line_reader_says["wants"] = ""  # only the message reading says so: never enough
+    alone = run(True, "+919826410004")
+    assert not alone.no_calls
+
+
+def test_b3_alone_reads_only_what_may_be_about_hearing(monkeypatch):
+    from app.config import get_settings
+
+    from .fakes import ScriptedLLM
+    from .test_line_dispositions import _hang_up, _start
+    from .test_session import _wait
+
+    monkeypatch.setattr(get_settings(), "message_reading", False)
+    monkeypatch.setattr(get_settings(), "reading_cant_hear", True)
+    seen = _scripted_readings(monkeypatch, {})
+    said = ["आपका MOQ कितना है?", "हेलो आपकी आवाज़ टूट रही है"]
+
+    async def scenario():
+        llm = ScriptedLLM(["जी, बताइए।"] * 2)
+        s, task, stt = await _start("+919826410003", llm, monkeypatch)
+        for i, line in enumerate(said, 1):
+            await stt.say(line)
+            await _wait(lambda: len(llm.calls) == i and s._reply_heard and s.state == "listening", timeout=8)
+        await _hang_up(s, task)
+
+    asyncio.run(scenario())
+    assert [t for t, _ in seen] == [said[1]]  # the broad pre-check: only the line that may be about hearing is read
+
+
+def test_the_last_check_before_her_voice_follows_the_same_switches(monkeypatch):
+    stated = "अभी decided नहीं है कब चाहिए"
+    s, _ = _session_with_reading(monkeypatch, stated, TELLS, {})
+    assert s._reply_rules(stated, 1, [], None).asks is True  # off: the rules
+    s, _ = _session_with_reading(monkeypatch, stated, TELLS, {"reading_asks": True})
+    assert s._reply_rules(stated, 1, [], None).asks is False
+    told = "हाँ वो तो मैंने शुरू में ही आपको समझा दिया था"
+    said_it = {**TELLS, "intents": ["told"], "wants": "told", "wants_words": "मैंने शुरू में ही आपको समझा दिया था"}
+    s, _ = _session_with_reading(monkeypatch, told, said_it, {"reading_told": True})
+    assert s._reply_rules(told, 1, [], None).told is True

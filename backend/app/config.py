@@ -92,6 +92,15 @@ class Settings(BaseSettings):
     # rules and compared, changing nothing she says. Every reading is a paid request (about $0.001 a message), so it
     # stays off until the user approves the evaluation and that cost on live calls.
     message_reading: bool = False
+    # Roadmap C cut-over, one switch per decision, all off: on, the message's checked reading decides instead of the word
+    # rules, and her reply waits for it (at most READING_DECIDES_SEC). Each one only after the evaluation shows it is
+    # better than the rules for that decision. A switch on reads the messages even with MESSAGE_READING off.
+    reading_asks: bool = False       # whether a message asks us something (her answer comes alone, no list question)
+    reading_told: bool = False       # "I already told you"
+    # roadmap B3: "I can't hear you" by its meaning. Alone (MESSAGE_READING off) it reads only the messages a broad
+    # pre-check finds may be about hearing; the frozen word rule (line_talk.cant_hear) stays the fallback
+    reading_cant_hear: bool = False
+    reading_no_calls: bool = False   # "don't call me": only when the reading AND line_reader's reading both say so
 
     # --- Sarvam (STT + TTS) ---
     sarvam_api_key: str = ""
