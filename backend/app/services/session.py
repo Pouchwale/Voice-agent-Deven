@@ -44,6 +44,7 @@ from ..config import get_settings
 from . import agent_config, call_memory, end_reader, pressing, repo, steady_voice
 from . import stamp as version_stamp
 from . import call_state as call_state_mod
+from . import final_gate
 from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
                     voiced_share)
 from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
@@ -2931,23 +2932,12 @@ class CallSession:
                 return
             if text != heard:
                 log.info("heard on %s: %r, put right: %r", self.uuid, heard, text)
-            level = self._voice_level(now)
-            gate_v2 = self._filter_on() and self._noise_gate_v2()
-            if gate_v2:  # S-2: against the noise as it is now; a clear sentence as loud as this customer is kept
-                # never below the older measure: in noise that rises and falls (traffic) its floor follows the noise's
-                # average, while the quiet tenth counts the noise's peaks as voice (WS5 matrix: a soft "हाँ जी" in
-                # traffic measured 850 the new way, over 900 the old way; on steady noise the old way gave 0)
-                level2 = max(level, self._voice_level_v2(now))
-                share, active = self._voice_behind(now)
-                background = background_v2(level2, len(_norm_words(text)), share, self._voice_ref_v2(),
-                                           settings.min_voice_level)
-                noise = not background and active >= NO_VOICE_MIN_FRAMES and share <= NO_VOICE_SHARE
-            else:
-                level2 = level
-                background = self._is_background(level)
-                noise, share = (False, 0.0) if background else self._no_voice(now)
-            noise = noise and len(_norm_words(text)) <= NOISE_MAX_WORDS
+            # the gate (services/final_gate.py: the same rules the offline bench replays, roadmap B6)
+            gate = final_gate.decide(self, now, text)
+            level, level2, share, gate_v2 = gate.level, gate.level2, gate.share, gate.v2
+            background, noise = gate.background, gate.noise
             began, self._segment_from = self._segment_from, 0.0
+            line["from_ms"] = self._ms(began)  # where the gate's window began (the offline bench replays it, B6)
             self._last_final_at, self._last_level, self._last_level_v2 = now, level, level2
             if background:
                 # near-silent: shown live (so the team sees why), never answered, not saved as their words
