@@ -53,7 +53,7 @@ _STOP = frozenset({
     "क्या", "है", "हैं", "का", "की", "के", "में", "से", "को", "और", "भी", "कितना", "कितने", "कितनी", "कैसे", "कब",
     "तो", "पर", "हम", "आप", "यह", "वह", "एक",
 })
-_TERM = re.compile(r"[a-z0-9]+|[ऀ-ॿ]+")
+_TERM = re.compile(r"[a-z0-9]+|[ऀ-ॣ०-९ॱ-ॿ]+")  # (not the danda "।": tests/test_full_stop.py)
 
 
 def numbers(text: str) -> set[str]:
