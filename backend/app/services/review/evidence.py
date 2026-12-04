@@ -194,6 +194,8 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
         item = {"id": f"T{i}", "role": "agent" if t["role"] == "agent" else "customer",
                 "at": _mmss((t.get("offset_ms") or 0) / 1000), "t": round((t.get("offset_ms") or 0) / 1000, 1),
                 "text": text[:MAX_TURN_CHARS], "words": len(_WORD.findall(text))}
+        if t.get("line_n"):  # roadmap D1: the customer line (message id) it is, or answers
+            item["line"] = int(t["line_n"])
         if t["role"] == "agent":
             item["questions"] = _questions(text)
             if t.get("heard_ms"):  # their voice ended -> her answer heard
@@ -362,7 +364,9 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
     guard = [g for g in (m.get("guard") or []) if isinstance(g, dict)]
     for g in guard:
         spoken = norm_text(g.get("spoken") or "")
-        turn = next((a for a in agents if spoken and spoken in norm_text(a["text"])), None)
+        # roadmap D1: by the message it answered when the call recorded it; older calls: by its words
+        turn = (next((a for a in agents if g.get("line") is not None and a.get("line") == g.get("line")), None)
+                or next((a for a in agents if spoken and spoken in norm_text(a["text"])), None))
         kind = str(g.get("kind") or "")
         wrote = f"(\"{str(g.get('said') or '')[:160]}\")"
         if kind == "kept_asking":
@@ -388,6 +392,9 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
         "language": m.get("language"), "mood": m.get("mood"),
         "agent_cut_off_by_customer": m.get("barge_ins"), "hello_checks": m.get("quick_replies"),
         "settings_version": m.get("settings_rev"),
+        # roadmap D1: the customer's lines nobody answered (the call's state, or its line record)
+        "unanswered_lines": (m.get("call_state") or {}).get(
+            "unanswered", (m.get("line_counts") or {}).get("unanswered", 0) + (m.get("line_counts") or {}).get("no_final", 0)),
         "guard": guard,
     }
     pack = {"call": data, "turns": items, "facts": facts, "timing": timing}

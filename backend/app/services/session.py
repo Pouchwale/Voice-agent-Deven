@@ -43,6 +43,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, NamedTuple
 from ..config import get_settings
 from . import agent_config, call_memory, end_reader, pressing, repo, steady_voice
 from . import stamp as version_stamp
+from . import call_state as call_state_mod
 from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
                     voiced_share)
 from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
@@ -1648,6 +1649,13 @@ class Transport(ABC):
 # =====================================================================
 # Session
 # =====================================================================
+def answering_line(session: Any) -> int | None:
+    """The customer line the reply being made answers (roadmap D1: her rows and guard events name it). A function, not a
+    method: the guard also runs on stand-ins of a session (tests, tools/heer_fact_check.py) that have none of this."""
+    lines = getattr(session, "_reply_lines", None) or []
+    return lines[-1] if lines else getattr(session, "_answered_line", None)
+
+
 class CallSession:
     def __init__(
         self,
@@ -1789,6 +1797,12 @@ class CallSession:
         self._reply_lines: list[int] = []    # the lines the reply being prepared answers, until it is heard
         self._reply_turn = -1                # that reply's turn
         self._reply_heard = False            # its first audio has played
+        # roadmap D1: the call's typed state, in shadow (services/call_state.py): built after every reply, never read
+        self._answered_line: int | None = None  # the last line a reply that began playing answers
+        self._plan: Any = None                  # the plan the last turn used (what the state is checked against)
+        self.cut_answer: str | None = None      # her last answer the customer cut off (until one plays out)
+        self.call_state: call_state_mod.CallState | None = None
+        self.state_differences: list[dict[str, Any]] = []
         self.speech_trace: list[dict[str, Any]] = []
         # roadmap F1: what this call uses (AI requests, voice characters), kept in memory and written at the end;
         # a phone call's greeting, made before the call connected, is already on it
@@ -2210,6 +2224,7 @@ class CallSession:
                                 getattr(self, "order_reads", None))
             if drug is not None or press.quiet:
                 settled = nothing_to_ask(settled)
+            self._plan = settled  # (roadmap D1: what the call's state is checked against, in shadow)
             ending = call_ending(before, text, settled, getattr(self, "end_reads", {}).get((text, last)), meant)
             if ending.ok and ending.why in _CLOSES and wait in (None, ANSWER_THEN_WAIT_NOTE, KIT_HELP_NOTE):
                 wait, qty = GOODBYE_NOTE.format(why=_CLOSES[ending.why]), None
@@ -2611,6 +2626,19 @@ class CallSession:
     def _line_n(self, n: int) -> dict[str, Any] | None:
         return self.lines[n - 1] if 0 < n <= len(self.lines) else None
 
+    def _shadow_state(self) -> None:
+        """Roadmap D1: the call's typed state, rebuilt and compared with the plan the call used. Shadow only: nothing
+        reads it to decide anything, and a failure here never touches the call."""
+        if not settings.call_state_v1:
+            return
+        try:
+            self.call_state = call_state_mod.project(self)
+            diff = call_state_mod.difference(self.call_state)
+            if diff is not None:
+                self.state_differences.append({"turn": self.call_state.turn, **diff})
+        except Exception:  # noqa: BLE001
+            log.exception("session %s: the call state was not built", self.uuid)
+
     def _settle_lines(self) -> None:
         """Her reply to the waiting lines began playing: the last line is answered, the ones before it were joined into
         it (one reply to what they said in several breaths)."""
@@ -2622,6 +2650,7 @@ class CallSession:
             if i == len(ids) - 1:
                 line["what"] = "answered"
                 line.pop("into", None)
+                self._answered_line = n
             else:
                 line["what"], line["into"] = "joined", ids[-1]
 
@@ -2952,8 +2981,9 @@ class CallSession:
             self.silence_stage = 0
             self.user_words += len(text.split())
             await self._emit_transcript("user", text, True)
-            # fire-and-forget: a slow DB write must never delay the reply or the STT reader
-            spawn(repo.run_db(repo.add_turn, self.call_id, "user", text, self.offset_ms()))
+            # fire-and-forget: a slow DB write must never delay the reply or the STT reader (line_n: roadmap D1)
+            spawn(repo.run_db(lambda said=text, at=self.offset_ms(), n=(line or {}).get("n"):
+                              repo.add_turn(self.call_id, "user", said, at, line_n=n)))
             if self._repeated_hello(text, now):
                 self._line_is(line, "repeated_hello")
                 return  # the same "Hello? Hello?" (split in two by STT) while we already answer it
@@ -3329,7 +3359,7 @@ class CallSession:
             if line:
                 step = rules.press.step
                 log.info("session %s: they keep asking for %s: %s", self.uuid, ", ".join(sorted(rules.press.again)), step)
-                self.guard_events.append({"turn": turn, "kind": "kept_asking", "said": step, "spoken": line})
+                self.guard_events.append({"line": answering_line(self), "turn": turn, "kind": "kept_asking", "said": step, "spoken": line})
                 end_call = end_call or step == "goodbye"
                 for part in _her_sentences(line):
                     spoken.append(part)
@@ -3426,12 +3456,14 @@ class CallSession:
                         "heard_from_ms": self._ms(self._turn_heard_from), "heard_ms": heard, "latency_ms": latency})
                 db_id = await repo.run_db(
                     lambda: repo.add_turn(self.call_id, "agent", text, self.offset_ms(), interrupted=cut,
-                                          latency_ms=latency, heard_ms=heard)
+                                          latency_ms=latency, heard_ms=heard, line_n=lines[-1] if lines else None)
                 )
                 # an interrupted turn is fully recorded here; interrupt() must not mark it again
                 self._agent_turn_db_id = None if cut else db_id
                 await self._emit_transcript("agent", text, True, interrupted=cut)
                 self._keep_notes(user_text, history_len)
+                self.cut_answer = text if cut else None
+                self._shadow_state()  # roadmap D1
 
         if close_call and not self.ending:
             log.error("%s on %s: ending the call politely", self.failure.message if self.failure else "failure",
@@ -3674,7 +3706,7 @@ class CallSession:
         if kind is None:
             return sentence
         log.warning("session %s: reply guard (%s) replaced %r", self.uuid, kind, sentence[:160])
-        self.guard_events.append({"turn": turn, "kind": kind, "said": sentence[:200], "spoken": safe})
+        self.guard_events.append({"line": answering_line(self), "turn": turn, "kind": kind, "said": sentence[:200], "spoken": safe})
         return "" if safe in spoken else safe
 
     def _allowed_numbers(self, notes: list[str] | None, spoken: list[str]) -> AllowedNumbers | None:
@@ -3751,37 +3783,37 @@ class CallSession:
             drug = rules.drug or names_drug(sentence)
             line = "" if any(map(refuses, spoken)) else refusal(drug, rules.hers, rules.english)
             log.warning("session %s: about a product we refuse (%s): %r", self.uuid, drug.english, sentence[:160])
-            self.guard_events.append({"turn": turn, "kind": "refused_product", "said": sentence[:200], "spoken": line})
+            self.guard_events.append({"line": answering_line(self), "turn": turn, "kind": "refused_product", "said": sentence[:200], "spoken": line})
             return line
         if is_goodbye(sentence, first_reply=rules.first) and not rules.may_hang_up(spoken):
             rules.goodbye_cut = True
             log.info("session %s: goodbye left out (%s): %r", self.uuid, rules.ending.why, sentence[:120])
-            self.guard_events.append({"turn": turn, "kind": "early_goodbye", "said": sentence[:200], "spoken": ""})
+            self.guard_events.append({"line": answering_line(self), "turn": turn, "kind": "early_goodbye", "said": sentence[:200], "spoken": ""})
             return ""
         if spoken and asks_anything_else(sentence) and asks_anything_else(rules.last):
             return ""  # she asked that in her last reply already
         why = not_needed(sentence, spoken, rules)
         if why:
             log.info("session %s: left out (%s): %r", self.uuid, why, sentence[:120])
-            self.guard_events.append({"turn": turn, "kind": why, "said": sentence[:200], "spoken": ""})
+            self.guard_events.append({"line": answering_line(self), "turn": turn, "kind": why, "said": sentence[:200], "spoken": ""})
             return ""
         sentence = sorry_once(sentence, spoken, rules)
         fresh_step = gives_next_step(sentence) and not (rules.step_said and _when_said(sentence) <= rules.step_when)
         other = None if fresh_step else pressing.other_words(sentence, rules.her_lines, rules.english)
         if other:
             log.info("session %s: nearly the same answer again: %r -> %r", self.uuid, sentence[:120], other)
-            self.guard_events.append({"turn": turn, "kind": "same_answer", "said": sentence[:200], "spoken": other})
+            self.guard_events.append({"line": answering_line(self), "turn": turn, "kind": "same_answer", "said": sentence[:200], "spoken": other})
             return other
         right = right_numbers(sentence, rules.pieces, rules.source, rules.theirs, rules.english,
                               frozenset(moq_rule(self.cfg) or ()))
         if right != sentence:
             log.info("session %s: their number put right: %r -> %r", self.uuid, sentence[:120], right[:120])
-            self.guard_events.append({"turn": turn, "kind": "wrong_number", "said": sentence[:200], "spoken": right[:200]})
+            self.guard_events.append({"line": answering_line(self), "turn": turn, "kind": "wrong_number", "said": sentence[:200], "spoken": right[:200]})
             sentence = right
         unnamed = call_memory.without_name(sentence, self.notes.names)
         if unnamed != sentence:
             log.info("session %s: their company's name left out of her reply", self.uuid)
-            self.guard_events.append({"turn": turn, "kind": "company_name", "said": sentence[:200], "spoken": unnamed[:200]})
+            self.guard_events.append({"line": answering_line(self), "turn": turn, "kind": "company_name", "said": sentence[:200], "spoken": unnamed[:200]})
             sentence = unnamed
         fixed, topics = call_memory.one_question(sentence, rules.plan, self.cfg, english=rules.english,
                                                  may_ask=rules.may_ask, spoken=spoken, replaced=rules.replaced)
@@ -3789,7 +3821,7 @@ class CallSession:
             rules.replaced = rules.replaced or "?" in fixed
             log.info("session %s: already settled (%s): %r -> %r", self.uuid, ", ".join(sorted(topics)), sentence[:120], fixed)
             kind = "busy_question" if rules.later else "asked_again"
-            self.guard_events.append({"turn": turn, "kind": kind, "said": sentence[:200], "spoken": fixed})
+            self.guard_events.append({"line": answering_line(self), "turn": turn, "kind": kind, "said": sentence[:200], "spoken": fixed})
         # (the first words may only be "जी Madam,": the name can still come in the sentence they begin)
         if rules.say_name and fixed.strip() and (_ends_a_sentence(fixed) or len(fixed.split()) > 4):
             rules.say_name = False
@@ -4392,6 +4424,11 @@ class CallSession:
         metrics.update({"lines": self.lines[:MAX_LINES_KEPT],
                         "line_counts": dict(Counter(line["what"] for line in self.lines)),
                         "speech_trace": self.speech_trace})
+        self._shadow_state()  # roadmap D1: the final state, every line's outcome now known
+        if self.call_state is not None:
+            metrics["call_state"] = {"version": self.call_state.version, "messages": len(self.call_state.messages),
+                                     "facts": len(self.call_state.facts), "unanswered": self.call_state.unanswered,
+                                     "differences": self.state_differences[:20]}
         if self.phone_line is not None:  # the phone line itself: how often it went down, the longest gap in their sound
             metrics.update({"line_drops": self.phone_line.drops, "line_packets": self.phone_line.packets,
                             "line_gap_ms": int(self.phone_line.longest_gap * 1000)})
@@ -4418,6 +4455,11 @@ class CallSession:
             await repo.run_db(metering.save, uses)
         except Exception as e:  # noqa: BLE001  (the call's own record above is what matters)
             log.error("AI usage of %s not written: %s", self.uuid, e)
+        if self.call_state is not None and settings.call_state_v1:
+            try:  # roadmap D1: what the call knew, written once (shadow)
+                await repo.run_db(call_state_mod.save, self.call_id, self.call_state)
+            except Exception as e:  # noqa: BLE001
+                log.error("call state of %s not written: %s", self.uuid, e)
 
 
 def recording_abs_path(rel: str | None) -> Path | None:

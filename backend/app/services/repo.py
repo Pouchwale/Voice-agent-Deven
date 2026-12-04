@@ -91,10 +91,10 @@ def update_call(call_uuid: str, **fields: Any) -> dict | None:
 
 
 def add_turn(call_id: int, role: str, text: str, offset_ms: int, *, interrupted: bool = False,
-             latency_ms: int | None = None, heard_ms: int | None = None) -> int:
+             latency_ms: int | None = None, heard_ms: int | None = None, line_n: int | None = None) -> int:
     with SessionLocal() as db:
         t = TranscriptTurn(call_id=call_id, role=role, text=text, offset_ms=max(0, int(offset_ms)),
-                           interrupted=interrupted, latency_ms=latency_ms, heard_ms=heard_ms)
+                           interrupted=interrupted, latency_ms=latency_ms, heard_ms=heard_ms, line_n=line_n)
         db.add(t)
         db.commit()
         return t.id

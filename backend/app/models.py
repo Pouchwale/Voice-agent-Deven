@@ -174,6 +174,8 @@ class TranscriptTurn(Base):
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # agent: the customer's voice ended -> her answer starts playing (what they wait; cut-off replies included)
     heard_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # roadmap D1: the customer line (message id, 1 = their first) a customer row is, or an agent row answers
+    line_n: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     call: Mapped[Call] = relationship(back_populates="turns")
@@ -361,4 +363,17 @@ class Outcome(Base):
     # (that call's stamp, roadmap H-C, names the versions that made it)
     call_id: Mapped[int | None] = mapped_column(ForeignKey("calls.id", ondelete="SET NULL"), nullable=True, index=True)
     import_key: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)  # a sheet row's fingerprint
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class CallStateRecord(Base):
+    """What a call knew when it ended (roadmap D1, services/call_state.py): its typed state, written once, in shadow.
+    Additive: nothing reads it to decide anything yet."""
+
+    __tablename__ = "call_states"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    call_id: Mapped[int] = mapped_column(ForeignKey("calls.id", ondelete="CASCADE"), index=True)
+    version: Mapped[str] = mapped_column(String(10), default="v1")
+    data: Mapped[Any] = mapped_column(JSONText)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

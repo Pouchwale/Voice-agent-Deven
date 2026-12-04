@@ -226,7 +226,7 @@ def _load_packs(call_ids: list[int]) -> list[dict[str, Any]]:
                 continue
             lead = db.get(Lead, c.lead_id) if c.lead_id else None
             turns = [{"role": t.role, "text": t.text, "offset_ms": t.offset_ms, "interrupted": t.interrupted,
-                      "latency_ms": t.latency_ms, "heard_ms": t.heard_ms}
+                      "latency_ms": t.latency_ms, "heard_ms": t.heard_ms, "line_n": t.line_n}
                      for t in db.scalars(select(TranscriptTurn).where(TranscriptTurn.call_id == c.id)
                                          .order_by(TranscriptTurn.id)).all()]
             call = {"uuid": c.uuid, "direction": c.direction, "duration_sec": c.duration_sec,

@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     llm_reasoning_effort: str = "none"
     # Post-call summary/scoring needs a bigger budget than a spoken reply (JSON output).
     analysis_max_tokens: int = 900
+    # Roadmap D1: the call's typed state (services/call_state.py), built in shadow after every reply and saved when the
+    # call ends (table call_states). It changes nothing a call does; off: not built, not saved (the rollback switch).
+    call_state_v1: bool = True
 
     # --- Sarvam (STT + TTS) ---
     sarvam_api_key: str = ""
