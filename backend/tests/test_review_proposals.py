@@ -269,3 +269,33 @@ def test_api_and_review_suggestions_go_through_a_proposal(clean_props, monkeypat
     monkeypatch.setattr(get_settings(), "proposal_gate", False)
     with TestClient(app, client=LOCAL) as c:
         assert c.post("/api/review/suggestions/999999/approve", json={}).status_code == 404
+
+
+# ---------------------------------------------------------------- feedback from a call's page (the "Suggest a change" box)
+def test_feedback_on_a_call_drafts_its_case_from_the_call(clean_props):
+    from app.main import app
+    uuid = _make_call([("agent", "नमस्ते जी, PouchWale से बोल रही हूँ।"), ("user", "मुझे पाँच हज़ार pouches चाहिए"),
+                       ("agent", "ठीक है जी। आपको कितने pieces चाहिए होंगे?"), ("user", "बताया ना पाँच हज़ार")])
+    with TestClient(app, client=LOCAL) as c:
+        targets = {t["key"]: t for t in c.get("/api/review/proposals/targets").json()}
+        assert targets["learned_rules"]["kind"] == "setting" and targets["kb_moq_orders"]["kind"] == "kb_section"
+        assert targets["qualification_questions"]["list"] is True
+        assert targets["closing_line"]["value"] == agent_config.load_agent_settings()["closing_line"]
+        body = {"source": "call_feedback", "target_kind": "setting", "target_key": "learned_rules",
+                "title": "Don't re-ask quantity", "proposed_value": RULE, "by": "Asha",
+                "source_ref": {"call_uuid": uuid, "quote": "आपको कितने pieces चाहिए"}}
+        p = c.post("/api/review/proposals", json=body).json()
+    assert p["source"] == "call_feedback" and p["status"] == "checked" and p["source_ref"]["call_uuid"] == uuid
+    assert p["case"]["line"] == "मुझे पाँच हज़ार pouches चाहिए"
+    assert p["case"]["history"] == [{"role": "agent", "text": "नमस्ते जी, PouchWale से बोल रही हूँ।"}]
+    assert p["case"]["must_not"] == [r"आपको\ कितने\ pieces\ चाहिए"]
+    # words she never said, or too few to prove anything: no case (the test is then overridden or the case added)
+    assert P.draft_case_from_call(uuid, "हमारा MOQ एक हज़ार") is None
+    assert P.draft_case_from_call(uuid, "कितने pieces") is None
+    assert P.draft_case_from_call(uuid, "बताया ना पाँच हज़ार") is None  # the customer's words, not hers
+    own = _proposal(source="call_feedback", source_ref={"call_uuid": uuid, "quote": "आपको कितने pieces चाहिए"})
+    assert own["case"]["line"] == CASE["line"]  # a case written by a person is kept
+    # a code ticket from the same box is never applied
+    t = P.create(source="call_feedback", target_kind="code_ticket", title="She cut him off at 0:12", by="Ravi",
+                 source_ref={"call_uuid": uuid})
+    assert t["status"] == "ticket"

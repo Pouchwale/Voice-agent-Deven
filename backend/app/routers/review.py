@@ -279,6 +279,12 @@ async def propose_suggestion(suggestion_id: int, body: dict[str, Any] = Body(def
         _praise(e)
 
 
+@router.get("/proposals/targets")
+async def proposal_targets():
+    """What a proposal may change, with today's value (the call page's "Suggest a change" box)."""
+    return await run_db(proposals.targets)
+
+
 @router.get("/proposals")
 async def list_proposals(status: str | None = None):
     return await run_db(proposals.list_proposals, status)

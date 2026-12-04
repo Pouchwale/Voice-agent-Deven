@@ -1443,6 +1443,14 @@ export interface ValidationEstimate {
 
 /** Roadmap G2: a change on its governed path. */
 export type ProposalAction = "edit" | "approve" | "override" | "apply" | "undo" | "reject" | "close";
+/** What a proposal may change, with today's value as text (a list: one item a line): the call page's box (G2). */
+export interface ProposalTarget {
+  key: string;
+  label: string;
+  kind: "setting" | "kb_section";
+  list: boolean;
+  value: string;
+}
 
 export interface ChangeProposal {
   id: number;

@@ -295,6 +295,7 @@ export const keys = {
   reviewDataRequests: (status?: DataRequestStatus) => `/api/review/data-requests${qs({ status })}`,
   validationSets: "/api/review/validation/sets",
   proposals: (status?: string) => `/api/review/proposals${qs({ status })}`,
+  proposalTargets: "/api/review/proposals/targets",
   validationLabelling: (setId: number, by: string) => `/api/review/validation/sets/${setId}/label${qs({ by })}`,
   validationReport: (setId: number, bar: number) => `/api/review/validation/sets/${setId}/report${qs({ bar: String(bar) })}`,
   validationEstimate: (setId: number, model: string) => `/api/review/validation/sets/${setId}/estimate${qs({ model })}`,
@@ -508,6 +509,9 @@ export const api = {
     /** Roadmap G2: a review suggestion becomes a proposal (optionally with an edited value). */
     propose: (id: number, by: string, value?: unknown) =>
       request<ChangeProposal>(`/api/review/suggestions/${id}/propose`, { method: "POST", body: value === undefined ? { by } : { by, value } }),
+    /** Roadmap G2: a proposal from feedback on a call (or a ticket for the developers). */
+    createProposal: (body: Record<string, unknown>) =>
+      request<ChangeProposal>("/api/review/proposals", { method: "POST", body }),
     proposalAction: (id: number, action: ProposalAction, body: Record<string, unknown>) =>
       request<ChangeProposal>(`/api/review/proposals/${id}/${action}`, { method: "POST", body }),
     findingFeedback: (reportId: number, turn: string, category: string, verdict: "agree" | "disagree", by: string) =>

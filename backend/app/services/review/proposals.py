@@ -22,7 +22,7 @@ from sqlalchemy import select
 from ...config import get_settings
 from ...db import SessionLocal, utcnow
 from ...defaults import SETTING_LABELS
-from ...models import Call, ChangeProposal, ReviewCallReport, ReviewSuggestion
+from ...models import Call, ChangeProposal, ReviewCallReport, ReviewSuggestion, TranscriptTurn
 from ...schemas import iso
 from .. import agent_config, audit
 from ..knowledge import KB_KEYS, sample_kit_text
@@ -30,6 +30,7 @@ from ..reply_guard import guard_sentence
 from ..settings_rules import SettingsError, validate_patch
 from ..shipping_price import kit_shipping_amount
 from .causes import numbers
+from .evidence import norm_text
 from .fact_change import fact_change, product_terms
 from .prompts import FIELD_RULES
 
@@ -91,6 +92,9 @@ def create(*, source: str, target_kind: str, target_key: str = "", title: str, p
             raise ProposalError("Say what the new value is.", 422)
     if not (title or "").strip():
         raise ProposalError("Give it a title.", 422)
+    ref = source_ref or {}
+    if source == "call_feedback" and not case and ref.get("call_uuid") and ref.get("quote"):
+        case = draft_case_from_call(str(ref["call_uuid"]), str(ref["quote"]))  # the gate's first case, free
     with SessionLocal() as db:
         p = ChangeProposal(source=source, source_ref=source_ref or {}, target_kind=target_kind,
                            target_key=target_key if target_kind not in TICKETS else (target_key or ""),
@@ -148,6 +152,33 @@ def from_suggestion(suggestion_id: int, by: str) -> dict[str, Any]:
     return create(source="suggestion", target_kind=_kind_of(data["field"]), target_key=data["field"],
                   title=data["title"], proposed_value=data["proposed"], rationale=data["rationale"] or "", case=case,
                   source_ref={"suggestion_id": suggestion_id, "run_id": data["run_id"]}, by=by, drafted_by="review agent")
+
+
+def targets() -> list[dict[str, Any]]:
+    """What a proposal may change, with today's value as text (a list: one item a line): the call page's box."""
+    cfg = agent_config.load_agent_settings()
+    keys = list(FIELD_RULES) + [k for k in KB_KEYS if k not in FIELD_RULES]
+    return [{"key": k, "label": SETTING_LABELS.get(k, k), "kind": _kind_of(k), "list": isinstance(cfg.get(k), list),
+             "value": _text(cfg.get(k))} for k in keys]
+
+
+def draft_case_from_call(call_uuid: str, quote: str) -> dict[str, Any] | None:
+    """A first regression case from a call's own transcript (free): the conversation up to the customer's line before
+    her reply that holds the quoted words, and "must not" = those words. None when no reply of hers holds them."""
+    if len(quote.split()) < 3:
+        return None
+    with SessionLocal() as db:
+        call = db.scalars(select(Call).where(Call.uuid == call_uuid)).first()
+        rows = db.scalars(select(TranscriptTurn).where(TranscriptTurn.call_id == call.id)
+                          .order_by(TranscriptTurn.id)).all() if call else []
+        turns = [{"role": "agent" if t.role == "agent" else "customer", "text": t.text} for t in rows
+                 if t.role in ("agent", "user") and (t.text or "").strip()]
+    want = norm_text(quote)
+    at = next((i for i, t in enumerate(turns) if t["role"] == "agent" and want in norm_text(t["text"])), None)
+    last = next((k for k in range(at - 1, -1, -1) if turns[k]["role"] == "customer"), None) if at else None
+    if last is None:
+        return None
+    return {"history": turns[:last], "line": turns[last]["text"], "must": [], "must_not": [re.escape(quote.strip())]}
 
 
 def draft_case_from_evidence(evidence: list[dict[str, Any]]) -> dict[str, Any] | None:
