@@ -10,10 +10,10 @@ import { Card } from "@/components/ui/Card";
 import { TextAreaField } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
+import { getActorName } from "@/lib/actor";
 import { ApiError, api, errorMessage, keys } from "@/lib/api";
 import { lineDiff } from "@/lib/diff";
 import { formatShortDateTime, pluralize } from "@/lib/format";
-import { isKnowledgeKey } from "@/lib/knowledge";
 import type { ReviewEvidence, ReviewSuggestion } from "@/lib/types";
 import { ValueChange } from "./ValueChange";
 
@@ -23,7 +23,7 @@ export function useRefreshReview() {
   return () =>
     Promise.all([
       mutate(keys.reviewStatus),
-      mutate((key) => typeof key === "string" && (key.startsWith("/api/review/suggestions") || key.startsWith(keys.reviewRuns))),
+      mutate((key) => typeof key === "string" && (key.startsWith("/api/review/suggestions") || key.startsWith(keys.reviewRuns) || key.startsWith("/api/review/proposals"))),
       mutate(keys.settings),
       mutate(keys.isSettingsHistory),
     ]);
@@ -60,29 +60,31 @@ export function SuggestionCard({ s, onOpenRun }: { s: ReviewSuggestion; onOpenRu
 
   const calls = new Set(s.evidence.map((e) => e.call_uuid)).size;
 
+  /** Roadmap G2: approving goes through a proposal (a named approver, and the test or an override with a reason). */
   async function approve(value?: unknown, force = false) {
+    void force;
+    const by = getActorName();
+    if (by.length < 2) {
+      toast({ tone: "error", title: "Your name is needed", description: "Type it under Proposals on this page first." });
+      return;
+    }
     setBusy("approve");
     try {
-      const out = await api.review.approve(s.id, value === undefined ? { force } : { value, force });
+      const out = await api.review.propose(s.id, by, value);
       setEditOpen(false);
       setStale(null);
       toast({
         tone: "success",
-        title: `Approved: ${s.field_label} updated`,
-        description: out.decision_note ? `${out.decision_note}. It applies from the next call.` : "It applies from the next call.",
-        // a Knowledge base section's history is on that page; every other setting's on Settings
-        action: { label: "Undo in Change history", href: isKnowledgeKey(s.field) ? "/knowledge#history" : "/settings#history" },
+        title: `Proposal #${out.id} made`,
+        description:
+          out.status === "checked"
+            ? "It passed its free checks. Approve it and run its test (or override with a reason) under Proposals."
+            : "It didn't pass its free checks: see why under Proposals.",
       });
       await refresh();
     } catch (err) {
-      const data = err instanceof ApiError ? (err.data as { stale?: boolean; current?: unknown } | undefined) : undefined;
-      if (err instanceof ApiError && err.status === 409 && data?.stale) {
-        setEditOpen(false);
-        setStale({ message: err.detail, current: data.current });
-      } else {
-        toast({ tone: "error", title: "Couldn't approve", description: errorMessage(err) });
-        if (err instanceof ApiError && (err.status === 404 || err.status === 409)) void refresh();
-      }
+      toast({ tone: "error", title: "Couldn't make a proposal", description: errorMessage(err) });
+      if (err instanceof ApiError && (err.status === 404 || err.status === 409)) void refresh();
     } finally {
       setBusy(null);
     }
@@ -146,10 +148,10 @@ export function SuggestionCard({ s, onOpenRun }: { s: ReviewSuggestion; onOpenRu
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <Button variant="primary" size="sm" icon={<Check />} onClick={() => void approve()} loading={busy === "approve"} disabled={busy !== null}>
-          Approve
+          Make a proposal
         </Button>
         <Button variant="secondary" size="sm" icon={<Pencil />} onClick={() => openEdit(asEditable(s.proposed_value), false)} disabled={busy !== null}>
-          Edit &amp; approve
+          Edit, then propose
         </Button>
         <Button variant="ghost" size="sm" icon={<X />} onClick={() => setRejectOpen(true)} disabled={busy !== null}>
           Reject

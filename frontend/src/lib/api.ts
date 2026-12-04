@@ -47,6 +47,11 @@ import type {
   SystemInfo,
   TestProvidersResult,
   Voice,
+  DataRequest,
+  DataRequestStatus,
+  ValidationRunRole,
+  ChangeProposal,
+  ProposalAction,
 } from "./types";
 
 /** Error thrown for non-2xx responses and network failures. `status` 0 = network/offline. */
@@ -287,6 +292,13 @@ export const keys = {
   reviewRuns: "/api/review/runs",
   reviewRun: (id: number) => `/api/review/runs/${id}`,
   reviewSuggestions: (status?: ReviewSuggestionStatus) => `/api/review/suggestions${qs({ status })}`,
+  reviewDataRequests: (status?: DataRequestStatus) => `/api/review/data-requests${qs({ status })}`,
+  validationSets: "/api/review/validation/sets",
+  proposals: (status?: string) => `/api/review/proposals${qs({ status })}`,
+  proposalTargets: "/api/review/proposals/targets",
+  validationLabelling: (setId: number, by: string) => `/api/review/validation/sets/${setId}/label${qs({ by })}`,
+  validationReport: (setId: number, bar: number) => `/api/review/validation/sets/${setId}/report${qs({ bar: String(bar) })}`,
+  validationEstimate: (setId: number, model: string) => `/api/review/validation/sets/${setId}/estimate${qs({ model })}`,
   board: (search: string, limit = 50) => `/api/leads/board${qs({ search, limit })}`,
   analytics: (p: AnalyticsParams) =>
     `/api/analytics${qs({ from: p.from, to: p.to, campaign_id: p.campaign_id, include_tests: p.include_tests ? "true" : undefined })}`,
@@ -480,5 +492,29 @@ export const api = {
       request<ReviewSuggestion>(`/api/review/suggestions/${id}/approve`, { method: "POST", body }),
     reject: (id: number, note?: string) =>
       request<ReviewSuggestion>(`/api/review/suggestions/${id}/reject`, { method: "POST", body: { note } }),
+    /** Roadmap F3: mark a data request answered / dismissed / open again; `by` is required (activity log). */
+    decideDataRequest: (id: number, status: DataRequestStatus, by: string, note?: string) =>
+      request<DataRequest>(`/api/review/data-requests/${id}`, { method: "POST", body: { status, by, note } }),
+    /** Roadmap F4: freeze a validation set (the newest `calls` rehearsal calls plus the 30 written transcripts). */
+    createValidationSet: (name: string, by: string, calls: number) =>
+      request<{ id: number; name: string; items: number }>(keys.validationSets, { method: "POST", body: { name, by, calls } }),
+    saveValidationLabel: (itemId: number, by: string, moments: Record<string, string[]>) =>
+      request<{ item_id: number }>(`/api/review/validation/items/${itemId}/label`, { method: "POST", body: { by, moments } }),
+    /** Paid: needs confirmed = true after the estimate was shown. */
+    startValidationRun: (setId: number, model: string, role: ValidationRunRole, by: string) =>
+      request<{ id: number }>(`/api/review/validation/sets/${setId}/runs`, {
+        method: "POST",
+        body: { model, role, by, confirmed: true },
+      }),
+    /** Roadmap G2: a review suggestion becomes a proposal (optionally with an edited value). */
+    propose: (id: number, by: string, value?: unknown) =>
+      request<ChangeProposal>(`/api/review/suggestions/${id}/propose`, { method: "POST", body: value === undefined ? { by } : { by, value } }),
+    /** Roadmap G2: a proposal from feedback on a call (or a ticket for the developers). */
+    createProposal: (body: Record<string, unknown>) =>
+      request<ChangeProposal>("/api/review/proposals", { method: "POST", body }),
+    proposalAction: (id: number, action: ProposalAction, body: Record<string, unknown>) =>
+      request<ChangeProposal>(`/api/review/proposals/${id}/${action}`, { method: "POST", body }),
+    findingFeedback: (reportId: number, turn: string, category: string, verdict: "agree" | "disagree", by: string) =>
+      request<unknown>(`/api/review/reports/${reportId}/feedback`, { method: "POST", body: { turn, category, verdict, by } }),
   },
 };

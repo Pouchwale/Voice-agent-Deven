@@ -181,11 +181,14 @@ def test_a_run_stops_before_a_request_that_could_pass_its_limit(fresh, money, mo
     for _ in range(3):
         _pitch_call()
     out = asyncio.run(_manual(3))
-    # a request could cost up to $0.55 (16,000 answer tokens at $30 a million): after five ($0.50 spent) the sixth
+    # a request could cost up to $0.57 (16,000 answer tokens at $30 a million, and the judge's input: all of the
+    # built-in rules since roadmap F3, about 4,000 tokens more than the 41% it had): after five ($0.50 spent) the sixth
     # could pass $1.00 and is never sent. The run's error is the limit's, though two calls failed first for another
     # reason: automatic reviews read it.
     assert out["status"] == "failed" and out["error"].startswith(spend_caps.RUN_STOP), out["error"]
-    assert "$0.50 was spent, and the next request could cost up to $0.55" in out["error"]
+    # (read from the message, not pinned: every rule the judge gets moves it by a cent)
+    most = re.search(r"\$0\.50 was spent, and the next request could cost up to \$(\d+\.\d\d)", out["error"])
+    assert most and 0.50 < float(most.group(1)) < 0.65, out["error"]
     assert len(model.sent) == 5
     assert model.sent[0]["reasoning_effort"] == "low" and model.sent[0]["max_completion_tokens"] == 16_000
     with SessionLocal() as db:
@@ -301,6 +304,7 @@ def test_every_paid_tool_goes_through_the_budget():
     # the check saw every paid tool there is (finding none would prove nothing)
     assert found == {"ask_check.py": {"openai"}, "heer_fact_check.py": {"openai"}, "llm_compare.py": {"openai"},
                      "message_reading_eval.py": {"openai"},
+                     "proposal_gate.py": {"openai"},  # G2: the paid gate (4 Dec)
                      "stt_benchmark.py": {"sarvam"}, "stt_compare.py": {"sarvam"},
                      "stt_latency_noise.py": {"sarvam"}, "voice_compare.py": {"sarvam"}}
 

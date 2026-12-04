@@ -101,6 +101,9 @@ class Settings(BaseSettings):
     # pre-check finds may be about hearing; the frozen word rule (line_talk.cant_hear) stays the fallback
     reading_cant_hear: bool = False
     reading_no_calls: bool = False   # "don't call me": only when the reading AND line_reader's reading both say so
+    # roadmap G2: a proposal is applied only after the paid gate passed (or a named person overrode it with a reason);
+    # off = every proposal needs an override reason (the gate is never run)
+    proposal_gate: bool = True
 
     # --- Sarvam (STT + TTS) ---
     sarvam_api_key: str = ""
@@ -169,6 +172,19 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     alert_webhook_url: str = ""     # Google Chat or Slack incoming webhook: POST {"text": ...}
     alert_repeat_min: int = 30      # the same alert is not sent again within this many minutes
+    # Roadmap A3 (decision D4: which channel the team reads). Each one is off until its keys are set; any can be used.
+    alert_telegram_token: str = ""  # a Telegram bot's token (@BotFather) ...
+    alert_telegram_chat_id: str = ""  # ... and the chat (a person or a group) it writes to
+    alert_ntfy_url: str = ""        # an ntfy topic URL (https://ntfy.sh/<a long secret name>): free push to a phone app
+    alert_whatsapp_token: str = ""  # WhatsApp Business Cloud API: an access token ...
+    alert_whatsapp_phone_id: str = ""  # ... the sending number's id ...
+    alert_whatsapp_to: str = ""     # ... and the receiving numbers, comma-separated (country code, digits only)
+    # The outside check: every minute the backend asks for its own /api/health THROUGH the public URL (the tunnel), and
+    # when that answers, pings this URL (a free dead-man service such as healthchecks.io). When the pings stop (PC asleep
+    # or off, backend down, tunnel down), that service alerts the team itself: the one alert nothing on this PC can send.
+    alert_heartbeat_url: str = ""
+    alert_heartbeat_sec: int = 60   # how often; the outside service's period should match, with about 1 minute grace
+    alert_outside_check: bool = True  # false: no outside check at all (tests; a backend that is not public)
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -992,7 +992,7 @@ export interface AnalyticsParams {
 // ---------------------------------------------------------------------------
 
 /** "upgrade": a version update replaced shipped texts the team had never changed (e.g. version 10, 2026-11-30). */
-export type SettingsChangeSource = "settings" | "review" | "undo" | "reset" | "upgrade";
+export type SettingsChangeSource = "settings" | "review" | "undo" | "reset" | "upgrade" | "proposal";
 
 export interface SettingsChangeEntry {
   id: number;
@@ -1151,6 +1151,10 @@ export interface ReviewIssue {
   kb_quote?: string | null;
   /** wrong_info: the agent stated a fact the Knowledge base doesn't have at all (invented). */
   not_in_kb?: boolean;
+  /** Roadmap F3: why it happened, checked by code (reviews since 4 Dec 2026), what proves it, and the missing fact. */
+  cause?: ReviewFindingCause;
+  cause_proof?: string | null;
+  missing?: string;
 }
 
 export type ReviewDealStage = "no_conversation" | "pitched" | "qualifying" | "qualified" | "next_step_agreed";
@@ -1202,6 +1206,8 @@ export interface ReviewFact {
 }
 
 export interface ReviewCall {
+  /** Roadmap F4: the call report's id (agree / disagree on its findings). */
+  report_id?: number;
   call_uuid: string;
   lead: string;
   call_at: string | null;
@@ -1315,4 +1321,165 @@ export interface ReviewModelChoice {
   available: boolean | null;
   /** US$ per million tokens, and the day the price was read. */
   price: { input: number; cached: number; output: number; since: string } | null;
+}
+
+/** Roadmap F3: why a review finding happened (backend services/review/causes.py), "unclear" when not proven. */
+export type ReviewFindingCause =
+  | "missing_fact"
+  | "policy_blocks"
+  | "ignored"
+  | "invented"
+  | "code_rule"
+  | "speech_audio"
+  | "technical"
+  | "unclear";
+
+export type DataRequestStatus = "open" | "answered" | "dismissed";
+
+/** Roadmap F3: a fact customers asked for that the Knowledge base lacks (one per fact, however worded). */
+export interface DataRequest {
+  id: number;
+  topic: string;
+  status: DataRequestStatus;
+  /** Calls that asked for it (each call once). */
+  asks: number;
+  calls: string[];
+  examples: { call_uuid: string; lead: string; quote: string; at: string | null; run_id: number }[];
+  last_run_id: number | null;
+  note: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+/** Roadmap F4: checking the review agent on a frozen set. */
+export type ValidationRunRole = "primary" | "retest" | "second";
+
+export interface ValidationSetSummary {
+  id: number;
+  name: string;
+  created_by: string;
+  created_at: string | null;
+  items: number;
+  labellers: string[];
+}
+
+/** The blind labelling view: transcripts in the set's order and the asking person's own labels only. */
+export interface ValidationLabelling {
+  set_id: number;
+  labeller: string;
+  categories: string[];
+  items: {
+    id: number;
+    position: number;
+    turns: { id: string; role: "agent" | "customer"; text: string }[];
+    labels: Record<string, string[]> | null;
+  }[];
+}
+
+export interface ValidationScore {
+  tp: number;
+  fp: number;
+  fn: number;
+  precision: number | null;
+  precision_range: [number, number] | null;
+  recall: number | null;
+  recall_range: [number, number] | null;
+}
+
+export interface ValidationCheck {
+  value: number | string | null;
+  /** null: not enough data yet (never shown as a pass). */
+  ok: boolean | null;
+}
+
+export interface ValidationReport {
+  set_id: number;
+  items: { total: number; call: number; planted: number; clean: number };
+  labelled: Record<string, number>;
+  cells: number;
+  reference_positive: number;
+  reference_known: number;
+  labellers: { items: number; kappa: number | null; per_category: Record<string, number | null> };
+  runs: {
+    id: number;
+    role: ValidationRunRole;
+    model: string;
+    scores: Record<string, ValidationScore>;
+    planted_found: number;
+    planted: number;
+    serious_on_clean: number;
+  }[];
+  retest: { run: number; model: string; items: number; kappa: number | null } | null;
+  second_model: { run: number; model: string; items: number; kappa: number | null } | null;
+  checks: {
+    kappa: ValidationCheck;
+    precision: ValidationCheck;
+    recall: ValidationCheck;
+    planted_found: ValidationCheck;
+    serious_on_clean: ValidationCheck;
+    test_retest: ValidationCheck;
+    enough_data: boolean;
+    precision_bar: number;
+  } | null;
+  all_runs: {
+    id: number;
+    role: ValidationRunRole;
+    model: string;
+    status: "running" | "done" | "failed";
+    created_at: string | null;
+    tokens: number;
+    error: string | null;
+  }[];
+}
+
+export interface ValidationEstimate {
+  requests: number;
+  tokens: number;
+  usd: number | null;
+  model: string;
+}
+
+/** Roadmap G2: a change on its governed path. */
+export type ProposalAction = "edit" | "approve" | "override" | "apply" | "undo" | "reject" | "close";
+/** What a proposal may change, with today's value as text (a list: one item a line): the call page's box (G2). */
+export interface ProposalTarget {
+  key: string;
+  label: string;
+  kind: "setting" | "kb_section";
+  list: boolean;
+  value: string;
+}
+
+export interface ChangeProposal {
+  id: number;
+  source: "finding" | "suggestion" | "call_feedback" | "data_answer";
+  source_ref: Record<string, unknown>;
+  target_kind: "setting" | "kb_section" | "lesson" | "code_ticket";
+  target_key: string;
+  target_label: string;
+  title: string;
+  rationale: string | null;
+  base_value: unknown;
+  proposed_value: unknown;
+  case: { history: { role: string; text: string }[]; line: string; must: string[]; must_not: string[] } | null;
+  drafted_by: string;
+  status: "draft" | "checked" | "approved" | "applied" | "undone" | "rejected" | "ticket" | "done";
+  checks: { ok: boolean; valid: string | null; fact: string | null; guard: string[]; injection: string[] } | null;
+  gate: {
+    result?: "passed" | "failed";
+    reasons?: string[];
+    old?: { passed: number; n: number };
+    new?: { passed: number; n: number };
+    override?: { by: string; reason: string; at: string };
+  } | null;
+  approvals: { by: string; at: string }[];
+  approvers_needed: number;
+  change_id: number | null;
+  note: string | null;
+  created_by: string;
+  created_at: string | null;
+  blocked_by: string | null;
+  effect?: { category: string; after_calls: number; ready: boolean; rate_before: number | null; rate_after: number | null } | null;
 }

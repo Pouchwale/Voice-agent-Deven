@@ -69,6 +69,7 @@ import { ChatBubble } from "./ChatBubble";
 import { InterestMeter } from "./InterestMeter";
 import { QualificationChecklist } from "./Qualification";
 import { CallReviewCard } from "@/components/review/CallReviewCard";
+import { SuggestChangeCard } from "@/components/review/SuggestChangeCard";
 import { RatingGauge } from "./RatingGauge";
 import { useCallNow } from "./useCallNow";
 
@@ -673,6 +674,9 @@ export function CallDetailView({ uuid }: { uuid: string }) {
       {call.review ? (
         <CallReviewCard review={call.review} onSeek={recordingSrc ? (ms) => playerRef.current?.seekTo(ms) : undefined} />
       ) : null}
+
+      {/* Roadmap G2: feedback on this call becomes a proposal (checked, approved by name, tested) */}
+      <SuggestChangeCard callUuid={call.uuid} />
 
       {/* Customer timeline: this call in the context of everything else with the customer */}
       {call.lead_id ? (

@@ -1,5 +1,6 @@
 import type {
   ReviewDealStage,
+  ReviewFindingCause,
   ReviewLossCause,
   ReviewNextStepFit,
   ReviewOutcome,
@@ -61,6 +62,7 @@ export const SOURCE_LABEL: Record<SettingsChangeSource, string> = {
   undo: "Undo",
   reset: "Reset",
   upgrade: "Version update",
+  proposal: "Proposal",
 };
 
 export const SEVERITY_LABEL: Record<1 | 2 | 3, string> = { 1: "Minor", 2: "Hurt the call", 3: "Lost the customer" };
@@ -79,4 +81,16 @@ export const NEXT_STEP_FIT_LABEL: Record<ReviewNextStepFit, string> = {
   wrong: "Wrong next step",
   none: "No next step",
   not_applicable: "No next step needed",
+};
+
+/** Roadmap F3: why a finding happened, as checked by code (backend: services/review/causes.py). */
+export const FINDING_CAUSE_LABEL: Record<ReviewFindingCause, string> = {
+  missing_fact: "Fact missing from the Knowledge base",
+  policy_blocks: "Our rules stop the answer",
+  ignored: "AI ignored a fact or rule it had",
+  invented: "AI invented it",
+  code_rule: "Our code made her say it",
+  speech_audio: "Speech recognition or the line",
+  technical: "Speed or turn-taking",
+  unclear: "Cause not proven",
 };

@@ -24,6 +24,7 @@ import hashlib
 import json
 import logging
 import re
+from collections import Counter
 from contextvars import ContextVar
 from datetime import datetime, timedelta
 from typing import Any
@@ -33,7 +34,7 @@ from sqlalchemy import exists, func, select, update
 from ...config import get_settings
 from ...db import SessionLocal, utcnow
 from ...defaults import DEFAULT_AGENT_SETTINGS, SETTING_LABELS
-from ...models import (AgentSettings, AiUsage, Call, Lead, ReviewCallReport, ReviewRejection, ReviewRun,
+from ...models import (AgentSettings, AiUsage, Call, CallStateRecord, Lead, ReviewCallReport, ReviewRejection, ReviewRun,
                        ReviewSuggestion, SettingsChange, TranscriptTurn)
 from ...schemas import iso
 from .. import agent_config, audit, spend_caps
@@ -48,6 +49,8 @@ from ..repo import run_db
 from ..settings_rules import SettingsError, validate_patch
 from ..reply_guard import guard_sentence
 from ..shipping_price import kit_shipping_amount
+from . import data_requests
+from .causes import UNCLEAR, check_cause, claim_in_told, told_line
 from .evidence import build_evidence, norm_text, quote_in_turn, short_quote
 from .fact_change import fact_change, product_terms
 from .prompts import (CORE_RULES_CAP, CUSTOMER_TURN_CATEGORIES, DEAL_STAGES, FIELD_RULES, INTERESTS, ISSUE_CATEGORIES,
@@ -78,6 +81,8 @@ PROVING_FACTS: dict[str, set[str]] = {
 }
 # These compare words (listening.py): they back a finding of the call's own review, but alone they prove nothing.
 WORD_FACTS = {"asked_known", "repeated_handover"}
+# Causes (roadmap F3) that no settings change can fix: a pattern made only of these never becomes a suggestion
+NOT_THE_SCRIPT = frozenset({"missing_fact", "code_rule", "speech_audio", "technical"})
 # Sections of the agent's prompt that settings hold (sent to the batch review as editable fields instead)
 FIELD_SECTIONS = ("# Goal of this call", "# Qualification questions", "# Objection handling", "# Business knowledge",
                   "# Learned rules")
@@ -233,6 +238,10 @@ def _load_packs(call_ids: list[int]) -> list[dict[str, Any]]:
                     "end_reason": c.end_reason, "interest": c.interest, "rating": c.rating,
                     "sentiment": c.sentiment, "qualified": c.qualified, "summary": c.summary,
                     "objections": c.objections, "metrics": c.metrics, "qualification": c.qualification}
+            state = db.scalars(select(CallStateRecord).where(CallStateRecord.call_id == c.id)
+                               .order_by(CallStateRecord.id.desc()).limit(1)).first()
+            if state is not None and isinstance(state.data, dict):  # roadmap E: the question ledger
+                call["ledger"] = state.data.get("ledger") or []
             recording = settings.recordings_dir.parent / c.recording_path if c.recording_path else None
             pack = build_evidence(call, turns, recording)
             out.append({"call_id": c.id, "uuid": c.uuid, "created_at": iso(c.created_at),
@@ -402,6 +411,11 @@ def validate_call_review(raw: dict[str, Any], pack: dict[str, Any], told: str | 
                 not_in_kb = False
             elif not_in_kb:
                 kb_quote = ""  # an invented fact: there are no words of ours to quote
+                # roadmap F3: not invented when what she said, or its number or term, is in what she was told
+                given = claim_in_told(quote, told) if quote else None
+                if given:
+                    dropped.append(f"{category} at {turn} (\"invented\", but {given})")
+                    continue
             else:
                 dropped.append(f"{category} at {turn} (the fact or rule it breaks isn't quoted from what the agent "
                                "was told)")
@@ -425,11 +439,18 @@ def validate_call_review(raw: dict[str, Any], pack: dict[str, Any], told: str | 
         if category in RULE_CATEGORIES and (kb_quote or not_in_kb):
             item["kb_quote"] = kb_quote or None
             item["not_in_kb"] = not_in_kb
+        # roadmap F3: why it happened, checked by code (causes.py); an unproven cause becomes "unclear"
+        item["cause"], proof, not_kept = check_cause(item, it, pack, told, TECHNICAL_CATEGORIES)
+        item["cause_proof"] = _clip(proof, 300) or None
+        if item["cause"] == "missing_fact":
+            item["missing"] = _clip(proof, 120)
+        if not_kept:
+            dropped.append(not_kept)
         issues.append(item)
     issues.sort(key=lambda i: -i["severity"])
 
     score_check = _score_check(raw.get("score_check"), pack, scoring, dropped)
-    gaps = _knowledge_gaps(raw.get("knowledge_gaps"), pack, dropped)
+    gaps = _knowledge_gaps(raw.get("knowledge_gaps"), pack, dropped, told)
 
     strengths = []
     for it in raw.get("strengths") or []:
@@ -500,9 +521,10 @@ def _score_check(raw: Any, pack: dict[str, Any], scoring: str | None, dropped: l
             "agrees": expected == "unknown" or expected == scored}
 
 
-def _knowledge_gaps(raw: Any, pack: dict[str, Any], dropped: list[str]) -> list[dict[str, Any]]:
+def _knowledge_gaps(raw: Any, pack: dict[str, Any], dropped: list[str], told: str | None = None) -> list[dict[str, Any]]:
     """Customer questions the agent couldn't answer because the Knowledge base lacks the fact: each one quotes the
-    customer's own words, found in a customer turn of this call."""
+    customer's own words, found in a customer turn of this call. Roadmap F3: a gap whose words are all on one line of
+    what she was told is marked "in_told" (she had it): it stays in the report but never reaches the data requests."""
     customers = {t["id"]: t for t in pack["turns"] if t["role"] == "customer"}
     out: list[dict[str, Any]] = []
     for g in raw if isinstance(raw, list) else []:
@@ -518,7 +540,11 @@ def _knowledge_gaps(raw: Any, pack: dict[str, Any], dropped: list[str]) -> list[
             dropped.append(f"knowledge gap \"{topic}\" (the customer's words aren't in the call)")
             continue
         if all(x["topic"].lower() != topic.lower() for x in out):
-            out.append({"turn": found, "at": customers[found]["at"], "quote": quote, "topic": topic})
+            gap = {"turn": found, "at": customers[found]["at"], "quote": quote, "topic": topic}
+            line = told_line(topic, told or "")
+            if line:
+                gap["in_told"] = line
+            out.append(gap)
     return out[:5]
 
 
@@ -558,6 +584,8 @@ def batch_stats(items: list[dict[str, Any]]) -> dict[str, Any]:
         **{name: sum(1 for it in items if any(f["type"] == kind for f in it["pack"]["facts"]))
            for name, kind in (("asked_known_calls", "asked_known"), ("handed_over_3_times_calls", "repeated_handover"),
                               ("kept_asking_calls", "kept_asking"))},
+        # why the findings happened, as checked by code (roadmap F3)
+        "finding_causes": dict(sorted(Counter(i.get("cause") or UNCLEAR for ev in evals for i in ev["issues"]).items())),
         "lost_because_of_agent": sum(1 for ev in evals if ev["loss_cause"] == "agent"),
         "lost_customer_side": sum(1 for ev in evals if ev["loss_cause"] == "customer_side"),
         "lost_unclear_or_technical": sum(1 for ev in evals if ev["loss_cause"] in ("unclear", "technical")),
@@ -615,6 +643,15 @@ def _finding_at(c: dict[str, Any], turn: str, category: str) -> str | None:
     for f in c["pack"]["facts"]:
         if f.get("turn") == turn and f["type"] in PROVING_FACTS.get(category, set()) - WORD_FACTS:
             return f["text"]
+    return None
+
+
+def _cause_at(c: dict[str, Any], turn: str, category: str) -> str | None:
+    """The checked cause (roadmap F3) of the call review's finding of this category at this turn; None when the proof
+    is a measured fact only."""
+    for i in (c.get("evaluation") or {}).get("issues") or []:
+        if i.get("turn") == turn and i.get("category") == category:
+            return i.get("cause") or UNCLEAR
     return None
 
 
@@ -704,7 +741,7 @@ def validate_batch(raw: dict[str, Any], calls: dict[str, dict[str, Any]], cfg: d
             agents = _agent_turns(c["pack"])
             evidence.append({"call": e["call"], "call_uuid": c["uuid"], "lead": c["lead"], "call_at": c["created_at"],
                              "turn": turn, "at": agents[turn]["at"], "quote": _clip(e.get("quote"), 200),
-                             "finding": _clip(finding, 300)})
+                             "finding": _clip(finding, 300), "cause": _cause_at(c, turn, category)})
             proven_calls.add(e["call"])
         item = {"id": _clip(p.get("id"), 10) or f"P{len(patterns) + len(watch) + 1}",
                 "title": _clip(p.get("title"), 200), "category": category,
@@ -746,6 +783,11 @@ def validate_batch(raw: dict[str, Any], calls: dict[str, dict[str, Any]], cfg: d
             continue
         if field not in FIELD_RULES:
             removed.append(f"suggestion \"{title}\" (the review agent may not change {field})")
+            continue
+        causes = {e.get("cause") for e in pattern["evidence"]}
+        if None not in causes and causes <= NOT_THE_SCRIPT:  # roadmap F3: no wording fixes these
+            removed.append(f"suggestion \"{title}\" (its findings are caused by {', '.join(sorted(causes))}, which no "
+                           "settings change fixes: missing facts go to the data requests, the rest to the team notes)")
             continue
         current = cfg.get(field)
         op = str(s.get("operation") or "")
@@ -1033,6 +1075,10 @@ async def _review(run_id: int, call_ids: list[int], cfg: dict[str, Any], model: 
         report["calls"] = [{"id": cid, "call_uuid": it["uuid"], "lead": it["lead"], "call_at": it["created_at"],
                             "direction": it["direction"]} for cid, it in calls.items()]
         _add_score_and_gap_lists(report, calls)
+        try:  # roadmap F3: the proven gaps go to management's data-request list (deduplicated)
+            report["data_requests"] = await run_db(data_requests.add_from_run, run_id, calls)
+        except Exception:  # noqa: BLE001  (the list must never cost the review)
+            log.exception("review #%d: couldn't add its data requests", run_id)
         if failures:
             report["proof"]["removed"].append(f"{len(failures)} call(s) couldn't be reviewed: {failures[0]}")
         await run_db(_finish, run_id, report, suggestions, tokens, None)
@@ -1130,6 +1176,8 @@ def recover_on_startup() -> int:
     """Reviews still 'running' from a previous process can't finish: mark them failed, with the tokens their requests
     used before the restart (roadmap F1: each request's record was written as soon as it was over)."""
     retire_removed_field_suggestions()
+    from .validation import recover_on_startup as recover_validation  # (roadmap F4: its runs can't finish either)
+    recover_validation()
     with SessionLocal() as db:
         used = (select(func.coalesce(func.sum(AiUsage.input_tokens), 0)
                        + func.coalesce(func.sum(AiUsage.output_tokens), 0))
@@ -1272,7 +1320,7 @@ def run_detail(run_id: int) -> dict[str, Any]:
         out["calls"] = []
         for rep, call in reports:
             lead = db.get(Lead, call.lead_id) if call.lead_id else None
-            out["calls"].append({"call_uuid": call.uuid, "lead": (lead.name or lead.phone) if lead else "Unknown caller",
+            out["calls"].append({"report_id": rep.id, "call_uuid": call.uuid, "lead": (lead.name or lead.phone) if lead else "Unknown caller",
                                  "call_at": iso(call.created_at), "direction": call.direction,
                                  "duration_sec": call.duration_sec, "evaluation": rep.evaluation,
                                  "facts": (rep.evidence or {}).get("facts", []),

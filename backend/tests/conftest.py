@@ -13,6 +13,7 @@ os.environ["VOBIZ_AUTH_ID"] = "MA_TEST"
 os.environ["VOBIZ_AUTH_TOKEN"] = "test-token"
 os.environ["VOBIZ_FROM_NUMBER"] = "+918000000000"
 os.environ["PUBLIC_BASE_URL"] = "https://agent.example.com"
+os.environ["ALERT_OUTSIDE_CHECK"] = "false"  # roadmap A3: no check of agent.example.com during the tests
 os.environ["INBOUND_CDR_SYNC"] = "false"  # never poll provider call records from tests
 # The shared phone tests drive Vobiz (the fake account API speaks Vobiz); tests/test_plivo.py switches
 # the provider to Plivo per test.

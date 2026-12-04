@@ -18,6 +18,8 @@ import { api, errorMessage, keys } from "@/lib/api";
 import { formatAiCost, formatShortDateTime, formatTime, formatUsd, pluralize } from "@/lib/format";
 import type { ReviewMethod, ReviewRunSummary, ReviewStatus, ReviewSuggestion } from "@/lib/types";
 import { categoryLabel, SUGGESTION_STATUS_LABEL } from "./labels";
+import { DataRequestsCard } from "./DataRequestsCard";
+import { ProposalsCard } from "./ProposalsCard";
 import { RunDrawer } from "./RunDrawer";
 import { SuggestionCard, useRefreshReview } from "./SuggestionCard";
 
@@ -120,6 +122,15 @@ export function ReviewView() {
         )}
       </section>
 
+      <p className="text-[13px] text-subtle-fg">
+        How often is the reviewer right?{" "}
+        <Link href="/review/validation" className="font-medium text-primary hover:underline">
+          Check it on a frozen set
+        </Link>{" "}
+        (roadmap F4: blind labels from two people, planted mistakes, clean calls).
+      </p>
+      <ProposalsCard />
+      <DataRequestsCard />
       <RunsCard runs={runs.data} error={runs.error} onRetry={() => void runs.mutate()} onOpen={setOpenRun} />
       <DecisionsCard onOpenRun={setOpenRun} />
       <MethodCard />
