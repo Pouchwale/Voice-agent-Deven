@@ -301,6 +301,7 @@ def test_every_paid_tool_goes_through_the_budget():
             assert "approved_sarvam(" in text and "sarvam_take(" in text, path.name
     # the check saw every paid tool there is (finding none would prove nothing)
     assert found == {"ask_check.py": {"openai"}, "heer_fact_check.py": {"openai"}, "llm_compare.py": {"openai"},
+                     "proposal_gate.py": {"openai"},  # G2: the paid gate (4 Dec)
                      "stt_benchmark.py": {"sarvam"}, "stt_compare.py": {"sarvam"},
                      "stt_latency_noise.py": {"sarvam"}, "voice_compare.py": {"sarvam"}}
 
