@@ -2955,6 +2955,10 @@ class CallSession:
                 log.info("near-silent speech ignored on %s (level %d): %s", self.uuid, level2, text)
                 await self._emit_transcript("user", f"(background voice, ignored) {text}", True)
                 await self._answer_after_all(now)
+                again = final_gate.say_again(self, len(_norm_words(text)))  # roadmap B4 (voice_gate_v1)
+                if again:
+                    line["say_again"] = True
+                    self._respond_task = asyncio.get_running_loop().create_task(self._speak_system("say_again", again))
                 return
             if noise:
                 # loud, but nothing in it sounds like a voice: traffic or other noise the recogniser made a word of
@@ -2975,6 +2979,7 @@ class CallSession:
                 self._voice_levels.append(level)
                 if gate_v2:
                     self._voice_levels_v2.append(level2)
+                final_gate.learn_pitch(self, gate)  # roadmap B4: this customer's own pitch (voice_gate_v1 only)
             self.last_user_activity = self._last_words_at = now
             self.silence_stage = 0
             self.user_words += len(text.split())

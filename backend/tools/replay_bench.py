@@ -245,6 +245,7 @@ def replay_call(s: Any, call: dict, turns: list[dict], customer: Any, agent: Any
         r._segment_from = 0.0
         r._last_final_at, r._last_level, r._last_level_v2 = t, gate.level, gate.level2
         if decided == "answered":
+            s.final_gate.learn_pitch(r, gate)  # (B4, only with voice_gate_v1)
             r._voice_levels.append(gate.level)
             if gate.v2:
                 r._voice_levels_v2.append(gate.level2)
@@ -252,7 +253,7 @@ def replay_call(s: Any, call: dict, turns: list[dict], customer: Any, agent: Any
                   if rms[k] > s.VOICED_RMS]
         voice_end = (voiced[-1] + 1) * FRAME / RATE if voiced else None
         her_next = min([a for a in onsets if a > t], default=None)
-        out_lines.append({**e, "decided": decided, "level": gate.level2, "voice": round(gate.share, 2),
+        out_lines.append({**e, "decided": decided, "level": gate.level2, "voice": round(gate.share, 2), "own": gate.own, "call": call["uuid"][:8],
                           "voice_end": voice_end, "her_next": her_next,
                           "final_after_ms": int((t - voice_end) * 1000) if voice_end is not None else None,
                           "heard_after_ms": (int((her_next - voice_end) * 1000)
@@ -317,13 +318,29 @@ def load(data: Path, work: Path, only: list[int]) -> list[tuple[dict, list[dict]
     return out
 
 
+def label_of(x: dict, labels: dict) -> str:
+    """A line's label: from a downloaded listening sheet (call@second) or the WS5 labels (by number)."""
+    have = labels.get(f"{x.get('call', '')}@{x['t']:.2f}")
+    if isinstance(have, str):
+        return have
+    return (labels.get(str(x.get("ws5") or "")) or {}).get("label", "")
+
+
+def by_label(lines: list[dict], labels: dict) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for x in lines:
+        if x["logged"] != "answered" and (name := label_of(x, labels)):
+            out.setdefault(name, []).append(x)
+    return dict(sorted(out.items()))
+
+
 def sheet(rows: list[dict], labels: dict) -> str:
     """The listening sheet: every dropped line (by the call or by the replay) with its clip and a label to choose."""
     esc = __import__("html").escape
     items = []
     for k, x in enumerate(rows, 1):
         key = f"{x['call']}@{x['t']:.2f}"
-        have = labels.get(key) or labels.get(str(x.get("ws5") or ""), {}).get("label", "")
+        have = label_of(x, labels)
         opts = "".join(f'<option{" selected" if have == v else ""}>{v}</option>'
                        for v in ("", "customer", "background", "noise", "unclear"))
         items.append(f'<tr><td>{k}</td><td>{x["call"]} · {x["t"]:.1f} s</td><td>{esc(x["text"])}</td>'
@@ -350,8 +367,12 @@ def main() -> int:
     ap.add_argument("--calls", type=int, nargs="*", default=[], help="call ids (default: every phone call)")
     ap.add_argument("--old-drops", type=Path, help="the WS5 replay's discards.json (only its numbers, for labels)")
     ap.add_argument("--labels", type=Path, help="labels for the sheet: the WS5 labels.json and/or a downloaded sheet")
+    ap.add_argument("--voice-gate", action="store_true",
+                    help="replay with voice_gate_v1 (B4) on, and report the dropped lines per label")
     args = ap.parse_args()
     s = _session_module()
+    if args.voice_gate:
+        s.settings.voice_gate_v1 = True
     old_drops = json.loads(args.old_drops.read_text(encoding="utf-8")) if args.old_drops else []
     labels: dict = {}
     if args.labels and args.labels.exists():
@@ -409,6 +430,11 @@ def main() -> int:
                 a = c["as_ran"]
                 print(f"  call {c['id']} ({c['gate_ran']}): {a['lines']} lines, dropped logged {a['logged_drop_share']:.0%}"
                       f" / replayed {a['replayed_drop_share']:.0%}, same decision {a['agree']} of {a['lines']}")
+        if labels:
+            print("  the lines the call dropped, by label (who was speaking) -> what the replay does:")
+            for name, rows in by_label(report["as_ran"], labels).items():
+                print(f"    {name}: {len(rows)} lines; still dropped {sum(1 for x in rows if x['decided'] != 'answered')}"
+                      f", answered {sum(1 for x in rows if x['decided'] == 'answered')}")
         if args.out:
             args.out.mkdir(parents=True, exist_ok=True)
             (args.out / "bench.json").write_text(json.dumps({"totals": totals, "calls": report["calls"],

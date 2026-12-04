@@ -156,6 +156,10 @@ class Settings(BaseSettings):
     # used when the final says the same words in the other script (services/early_reply.py; numbers and negations
     # exactly). Also on English calls. Off: as before. Each restart is one more AI request (~$0.002).
     early_reply_v2: bool = False
+    # Roadmap B4: a quiet line in this customer's own voice (pitch, voice-like, more than a word) is answered, and a
+    # dropped line of more than one word gets a short "say that again" (services/final_gate.py). Off: as before. Its
+    # numbers wait for the D7 listening labels (tools/replay_bench.py --voice-gate).
+    voice_gate_v1: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:
