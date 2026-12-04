@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import logging
 import os
 import shutil
 import sqlite3
@@ -86,6 +87,12 @@ def main() -> int:
                 from app.db import engine
 
                 engine.dispose()
+            # the app's log file is in the copy: closed, or Windows won't let the copy be deleted
+            root = logging.getLogger()
+            for handler in list(root.handlers):
+                with contextlib.suppress(Exception):
+                    handler.close()
+                root.removeHandler(handler)
     finally:
         for _ in range(15):
             shutil.rmtree(work, ignore_errors=True)
