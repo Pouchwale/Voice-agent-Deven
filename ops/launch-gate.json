@@ -1,0 +1,6 @@
+{
+ "about": "SUPER S3-6: sign-offs the launch gate (GET /api/scorecard/launch-gate) reads. A sign-off is {\"by\": \"<name>\", \"on\": \"YYYY-MM-DD\", \"note\": \"...\"}; null = not signed.",
+ "signoffs": {
+  "compliance": null
+ }
+}

@@ -71,6 +71,13 @@ export function ScorecardView() {
           </Link>
         }
       />
+      <p className="text-[13px] text-subtle-fg">
+        Ready for real customers?{" "}
+        <Link href="/review/launch-gate" className="font-medium text-primary hover:underline">
+          The launch gate
+        </Link>{" "}
+        shows each go-live criterion against these numbers.
+      </p>
       {error && <p className="text-[13px] text-danger">Couldn&apos;t load the scorecard: {errorMessage(error)}</p>}
       {data && data.groups.length === 0 && <p className="text-[13px] text-subtle-fg">No finished calls in the last 30 days.</p>}
       {data?.groups.map((g) => (

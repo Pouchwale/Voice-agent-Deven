@@ -521,3 +521,5 @@ export const api = {
 
 /** SUPER S3-1: the call quality scorecard (GET /api/scorecard), per release, real and test calls apart. */
 export const scorecardKey = (p: { from?: string; to?: string }) => `/api/scorecard${qs({ from: p.from, to: p.to })}`;
+/** SUPER S3-6: the launch gate (GET /api/scorecard/launch-gate). */
+export const launchGateKey = (p: { from?: string; to?: string }) => `/api/scorecard/launch-gate${qs({ from: p.from, to: p.to })}`;

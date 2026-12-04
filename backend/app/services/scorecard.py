@@ -272,8 +272,9 @@ def scorecard(cards: list[dict[str, Any]]) -> dict[str, Any]:
             "groups": [{"release": rel, "kind": kind, **aggregate(group)} for (rel, kind), group in groups.items()]}
 
 
-def build(db: Any, calls: list[Any]) -> dict[str, Any]:
-    """Score these calls from the database (their turns, saved states and AI usage rows), then group them."""
+def build(db: Any, calls: list[Any], keep_waits: bool = False) -> dict[str, Any]:
+    """Score these calls from the database (their turns, saved states and AI usage rows), then group them. keep_waits:
+    each card keeps its reply waits (the launch gate pools them)."""
     from sqlalchemy import select
 
     from ..models import AiUsage, CallStateRecord, TranscriptTurn
@@ -296,5 +297,5 @@ def build(db: Any, calls: list[Any]) -> dict[str, Any]:
     cards = [call_card(c, turns=turns.get(c.id, ()), state=states.get(c.id), usage_rows=usage.get(c.uuid, ()))
              for c in calls]
     out = scorecard(cards)
-    out["cards"] = [{k: v for k, v in c.items() if k != "waits"} for c in cards]
+    out["cards"] = cards if keep_waits else [{k: v for k, v in c.items() if k != "waits"} for c in cards]
     return out
