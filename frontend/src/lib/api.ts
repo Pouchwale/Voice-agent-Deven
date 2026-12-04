@@ -518,3 +518,6 @@ export const api = {
       request<unknown>(`/api/review/reports/${reportId}/feedback`, { method: "POST", body: { turn, category, verdict, by } }),
   },
 };
+
+/** SUPER S3-1: the call quality scorecard (GET /api/scorecard), per release, real and test calls apart. */
+export const scorecardKey = (p: { from?: string; to?: string }) => `/api/scorecard${qs({ from: p.from, to: p.to })}`;

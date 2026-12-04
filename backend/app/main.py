@@ -210,6 +210,8 @@ for r in (auth.router, leads.router, calls.router, campaigns.router, dashboard.r
           settings_router.router, live.router, inbound.router, inbound_stats.router, review.router,
           activity.router, alerts_router.router, admin.router, outcomes.router):
     app.include_router(r)
+from .routers import scorecard as scorecard_router  # noqa: E402  (SUPER S3-1, appended: shared file)
+app.include_router(scorecard_router.router)
 # Plivo and Vobiz share one webhook / media-stream router (same protocol); URLs use the active provider's prefix.
 for prefix in ("/plivo", "/vobiz"):
     app.include_router(telephony.router, prefix=prefix)
