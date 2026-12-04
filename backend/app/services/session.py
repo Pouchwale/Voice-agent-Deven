@@ -46,6 +46,9 @@ from . import agent_config, call_memory, end_reader, pressing, repo, steady_voic
 from . import stamp as version_stamp
 from . import call_state as call_state_mod
 from . import message_reading, question_ledger
+from . import final_gate
+from . import early_reply
+from . import end_of_turn
 from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
                     voiced_share)
 from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
@@ -2498,9 +2501,9 @@ class CallSession:
         let the LLM start on the reply now, from the latest partial transcript. The final transcript, ~0.7 s
         after the voice ends on Sarvam (measured), decides whether it is used."""
         if (not self.cfg.get("fast_replies", True) or not settings.openai_ready or self.ending or not self.greeted
-                or self.greeting_playing or self.english):
+                or self.greeting_playing or (self.english and not settings.early_reply_v2)):
             # English calls: the partial transcripts come in Devanagari ("Around फाइव थाउजेंड") while the final
-            # one is English, so an early reply could never match
+            # one is English, so an early reply could never match (roadmap B2, early_reply_v2: now it can)
             return
         if self.agent_audible() or self.responding() or self.respond_after_playback:
             self._prefetch_skip = "she was talking"
@@ -2560,7 +2563,8 @@ class CallSession:
             self._turn_early = f"none ({skip or 'not started'})"
             return None
         final = _turn_key(user_text)
-        same = pf.key == final or content_words(pf.key) == content_words(final)
+        same = (pf.key == final or content_words(pf.key) == content_words(final)
+                or (settings.early_reply_v2 and early_reply.same_words(pf.key, user_text)))  # B2: in either script
         if not same:  # logged to tune matching later (local log only)
             self._turn_early = "words differ"
             log.info("early reply not used on %s: final words differ (%r vs %r)", self.uuid, pf.key, final)
@@ -3019,6 +3023,7 @@ class CallSession:
             self.user_speaking = True
             self._stt_speech_start_at = now
             self._segment_from = self._segment_from or now
+            end_of_turn.disarm(self)  # (roadmap B5: they went on, nothing is released)
             self.last_user_activity = now
             self.silence_stage = 0
             self._listening_in_segment = 0
@@ -3031,6 +3036,8 @@ class CallSession:
             self.last_user_activity = now
             self._last_speech_end = now  # reply latency is measured from here
             self._maybe_prefetch()  # start the reply now; the final transcript confirms it ~0.4 s later
+            if end_of_turn.on():
+                end_of_turn.arm(self, now)  # roadmap B5: no final soon after this, a complete partial is used
         elif kind == "partial":
             text = self._heard(data.get("text", ""))
             if not text:
@@ -3042,8 +3049,14 @@ class CallSession:
             self._segment_from = self._segment_from or now - 1.0  # (no "speech started": the words began before this)
             self._last_partial = text
             pf = self._prefetch
-            if pf is not None and not pf.ahead and pf.key != _turn_key(" ".join([*self.pending_user, text])):
-                self._drop_prefetch("words changed")
+            words_now = _turn_key(" ".join([*self.pending_user, text]))
+            v2 = settings.early_reply_v2  # roadmap B2 (services/early_reply.py)
+            if pf is not None and not pf.ahead and pf.key != words_now:
+                if not (v2 and early_reply.same_words(pf.key, words_now)):  # (the same words in the other script: kept)
+                    self._drop_prefetch("words changed")
+                    pf = None
+            if v2 and pf is None and not self.user_speaking:
+                self._maybe_prefetch()  # they have stopped: the early reply starts again from these newest words
             await self._emit_transcript("user", text, False)
             # a reaction ("अच्छा, ओह") or, while she is audibly talking, a "Hello?" never stops her (call 77)
             reaction = could_be_reaction(text, greeting=self.greeting_playing or not self.greeted or self.agent_audible())
@@ -3052,6 +3065,11 @@ class CallSession:
                 if not self.greeting_playing or (len(_norm_words(text)) >= 3 and wants_to_stop(text)):
                     await self.interrupt("speech")
         elif kind == "final":
+            if end_of_turn.on() and not data.get("released"):
+                end_of_turn.disarm(self)
+                if end_of_turn.late_final_is_known(self, str(data.get("text") or ""), now):
+                    self.user_speaking = False
+                    return  # roadmap B5: the words its release already answered
             heard = data.get("text", "")
             text = self._heard(heard)
             self.user_speaking = False
@@ -3064,23 +3082,12 @@ class CallSession:
                 return
             if text != heard:
                 log.info("heard on %s: %r, put right: %r", self.uuid, heard, text)
-            level = self._voice_level(now)
-            gate_v2 = self._filter_on() and self._noise_gate_v2()
-            if gate_v2:  # S-2: against the noise as it is now; a clear sentence as loud as this customer is kept
-                # never below the older measure: in noise that rises and falls (traffic) its floor follows the noise's
-                # average, while the quiet tenth counts the noise's peaks as voice (WS5 matrix: a soft "हाँ जी" in
-                # traffic measured 850 the new way, over 900 the old way; on steady noise the old way gave 0)
-                level2 = max(level, self._voice_level_v2(now))
-                share, active = self._voice_behind(now)
-                background = background_v2(level2, len(_norm_words(text)), share, self._voice_ref_v2(),
-                                           settings.min_voice_level)
-                noise = not background and active >= NO_VOICE_MIN_FRAMES and share <= NO_VOICE_SHARE
-            else:
-                level2 = level
-                background = self._is_background(level)
-                noise, share = (False, 0.0) if background else self._no_voice(now)
-            noise = noise and len(_norm_words(text)) <= NOISE_MAX_WORDS
+            # the gate (services/final_gate.py: the same rules the offline bench replays, roadmap B6)
+            gate = final_gate.decide(self, now, text)
+            level, level2, share, gate_v2 = gate.level, gate.level2, gate.share, gate.v2
+            background, noise = gate.background, gate.noise
             began, self._segment_from = self._segment_from, 0.0
+            line["from_ms"] = self._ms(began)  # where the gate's window began (the offline bench replays it, B6)
             self._last_final_at, self._last_level, self._last_level_v2 = now, level, level2
             if background:
                 # near-silent: shown live (so the team sees why), never answered, not saved as their words
@@ -3090,6 +3097,10 @@ class CallSession:
                 log.info("near-silent speech ignored on %s (level %d): %s", self.uuid, level2, text)
                 await self._emit_transcript("user", f"(background voice, ignored) {text}", True)
                 await self._answer_after_all(now)
+                again = final_gate.say_again(self, len(_norm_words(text)))  # roadmap B4 (voice_gate_v1)
+                if again:
+                    line["say_again"] = True
+                    self._respond_task = asyncio.get_running_loop().create_task(self._speak_system("say_again", again))
                 return
             if noise:
                 # loud, but nothing in it sounds like a voice: traffic or other noise the recogniser made a word of
@@ -3110,6 +3121,7 @@ class CallSession:
                 self._voice_levels.append(level)
                 if gate_v2:
                     self._voice_levels_v2.append(level2)
+                final_gate.learn_pitch(self, gate)  # roadmap B4: this customer's own pitch (voice_gate_v1 only)
             self.last_user_activity = self._last_words_at = now
             self.silence_stage = 0
             self.user_words += len(text.split())
@@ -3261,7 +3273,8 @@ class CallSession:
             if sounds_unfinished(" ".join(self.pending_user)):
                 # trailed off mid-thought ("...और"): give them a moment before jumping in. If they go on,
                 # speech_start holds the reply below and their next final restarts this debounce.
-                grace = time.monotonic() + UNFINISHED_GRACE_SEC
+                grace = time.monotonic() + (end_of_turn.grace(" ".join(self.pending_user)) if end_of_turn.on()
+                                            else UNFINISHED_GRACE_SEC)  # (roadmap B5: by how it trails off)
                 while not self.user_speaking and time.monotonic() < grace:
                     await asyncio.sleep(0.05)
             # customer continued talking: wait (bounded) — a new final restarts this debounce

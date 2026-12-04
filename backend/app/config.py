@@ -185,6 +185,18 @@ class Settings(BaseSettings):
     alert_heartbeat_url: str = ""
     alert_heartbeat_sec: int = 60   # how often; the outside service's period should match, with about 1 minute grace
     alert_outside_check: bool = True  # false: no outside check at all (tests; a backend that is not public)
+    # Roadmap B2: the early reply restarts from the newest partial transcript once the customer has stopped, and is
+    # used when the final says the same words in the other script (services/early_reply.py; numbers and negations
+    # exactly). Also on English calls. Off: as before. Each restart is one more AI request (~$0.002).
+    early_reply_v2: bool = False
+    # Roadmap B4: a quiet line in this customer's own voice (pitch, voice-like, more than a word) is answered, and a
+    # dropped line of more than one word gets a short "say that again" (services/final_gate.py). Off: as before. Its
+    # numbers wait for the D7 listening labels (tools/replay_bench.py --voice-gate).
+    voice_gate_v1: bool = False
+    # Roadmap B5: her answer starts sooner when the line sounds complete (no final 0.3 s after they stopped: the
+    # partial is used) and later when it trails off (a hesitation 1.5 s, a connector 1.2 s): services/end_of_turn.py.
+    # Off: as before.
+    end_of_turn_v1: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:
