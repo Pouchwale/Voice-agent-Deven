@@ -45,6 +45,7 @@ from . import agent_config, call_memory, end_reader, pressing, repo, steady_voic
 from . import stamp as version_stamp
 from . import call_state as call_state_mod
 from . import final_gate
+from . import early_reply
 from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
                     voiced_share)
 from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
@@ -2411,9 +2412,9 @@ class CallSession:
         let the LLM start on the reply now, from the latest partial transcript. The final transcript, ~0.7 s
         after the voice ends on Sarvam (measured), decides whether it is used."""
         if (not self.cfg.get("fast_replies", True) or not settings.openai_ready or self.ending or not self.greeted
-                or self.greeting_playing or self.english):
+                or self.greeting_playing or (self.english and not settings.early_reply_v2)):
             # English calls: the partial transcripts come in Devanagari ("Around फाइव थाउजेंड") while the final
-            # one is English, so an early reply could never match
+            # one is English, so an early reply could never match (roadmap B2, early_reply_v2: now it can)
             return
         if self.agent_audible() or self.responding() or self.respond_after_playback:
             self._prefetch_skip = "she was talking"
@@ -2473,7 +2474,8 @@ class CallSession:
             self._turn_early = f"none ({skip or 'not started'})"
             return None
         final = _turn_key(user_text)
-        same = pf.key == final or content_words(pf.key) == content_words(final)
+        same = (pf.key == final or content_words(pf.key) == content_words(final)
+                or (settings.early_reply_v2 and early_reply.same_words(pf.key, user_text)))  # B2: in either script
         if not same:  # logged to tune matching later (local log only)
             self._turn_early = "words differ"
             log.info("early reply not used on %s: final words differ (%r vs %r)", self.uuid, pf.key, final)
@@ -2910,8 +2912,14 @@ class CallSession:
             self._segment_from = self._segment_from or now - 1.0  # (no "speech started": the words began before this)
             self._last_partial = text
             pf = self._prefetch
-            if pf is not None and not pf.ahead and pf.key != _turn_key(" ".join([*self.pending_user, text])):
-                self._drop_prefetch("words changed")
+            words_now = _turn_key(" ".join([*self.pending_user, text]))
+            v2 = settings.early_reply_v2  # roadmap B2 (services/early_reply.py)
+            if pf is not None and not pf.ahead and pf.key != words_now:
+                if not (v2 and early_reply.same_words(pf.key, words_now)):  # (the same words in the other script: kept)
+                    self._drop_prefetch("words changed")
+                    pf = None
+            if v2 and pf is None and not self.user_speaking:
+                self._maybe_prefetch()  # they have stopped: the early reply starts again from these newest words
             await self._emit_transcript("user", text, False)
             # a reaction ("अच्छा, ओह") or, while she is audibly talking, a "Hello?" never stops her (call 77)
             reaction = could_be_reaction(text, greeting=self.greeting_playing or not self.greeted or self.agent_audible())

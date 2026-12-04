@@ -152,6 +152,10 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     alert_webhook_url: str = ""     # Google Chat or Slack incoming webhook: POST {"text": ...}
     alert_repeat_min: int = 30      # the same alert is not sent again within this many minutes
+    # Roadmap B2: the early reply restarts from the newest partial transcript once the customer has stopped, and is
+    # used when the final says the same words in the other script (services/early_reply.py; numbers and negations
+    # exactly). Also on English calls. Off: as before. Each restart is one more AI request (~$0.002).
+    early_reply_v2: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:
