@@ -49,6 +49,7 @@ import type {
   Voice,
   DataRequest,
   DataRequestStatus,
+  ValidationRunRole,
 } from "./types";
 
 /** Error thrown for non-2xx responses and network failures. `status` 0 = network/offline. */
@@ -290,6 +291,10 @@ export const keys = {
   reviewRun: (id: number) => `/api/review/runs/${id}`,
   reviewSuggestions: (status?: ReviewSuggestionStatus) => `/api/review/suggestions${qs({ status })}`,
   reviewDataRequests: (status?: DataRequestStatus) => `/api/review/data-requests${qs({ status })}`,
+  validationSets: "/api/review/validation/sets",
+  validationLabelling: (setId: number, by: string) => `/api/review/validation/sets/${setId}/label${qs({ by })}`,
+  validationReport: (setId: number, bar: number) => `/api/review/validation/sets/${setId}/report${qs({ bar: String(bar) })}`,
+  validationEstimate: (setId: number, model: string) => `/api/review/validation/sets/${setId}/estimate${qs({ model })}`,
   board: (search: string, limit = 50) => `/api/leads/board${qs({ search, limit })}`,
   analytics: (p: AnalyticsParams) =>
     `/api/analytics${qs({ from: p.from, to: p.to, campaign_id: p.campaign_id, include_tests: p.include_tests ? "true" : undefined })}`,
@@ -486,5 +491,18 @@ export const api = {
     /** Roadmap F3: mark a data request answered / dismissed / open again; `by` is required (activity log). */
     decideDataRequest: (id: number, status: DataRequestStatus, by: string, note?: string) =>
       request<DataRequest>(`/api/review/data-requests/${id}`, { method: "POST", body: { status, by, note } }),
+    /** Roadmap F4: freeze a validation set (the newest `calls` rehearsal calls plus the 30 written transcripts). */
+    createValidationSet: (name: string, by: string, calls: number) =>
+      request<{ id: number; name: string; items: number }>(keys.validationSets, { method: "POST", body: { name, by, calls } }),
+    saveValidationLabel: (itemId: number, by: string, moments: Record<string, string[]>) =>
+      request<{ item_id: number }>(`/api/review/validation/items/${itemId}/label`, { method: "POST", body: { by, moments } }),
+    /** Paid: needs confirmed = true after the estimate was shown. */
+    startValidationRun: (setId: number, model: string, role: ValidationRunRole, by: string) =>
+      request<{ id: number }>(`/api/review/validation/sets/${setId}/runs`, {
+        method: "POST",
+        body: { model, role, by, confirmed: true },
+      }),
+    findingFeedback: (reportId: number, turn: string, category: string, verdict: "agree" | "disagree", by: string) =>
+      request<unknown>(`/api/review/reports/${reportId}/feedback`, { method: "POST", body: { turn, category, verdict, by } }),
   },
 };

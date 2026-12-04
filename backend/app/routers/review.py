@@ -16,6 +16,7 @@ from ..services.llm import review_client
 from ..services.repo import run_db
 from ..services.review import agent as review
 from ..services.review import data_requests
+from ..services.review import validation
 from ..services.review.prompts import FIELD_HELP, FIELD_RULES, ISSUE_CATEGORIES
 
 router = APIRouter(prefix="/api/review", tags=["review"])
@@ -155,3 +156,93 @@ async def decide_data_request(request_id: int, body: dict[str, Any] = Body(defau
                             str(body.get("by") or ""), body.get("note"))
     except data_requests.DataRequestError as e:
         raise HTTPException(e.status, str(e)) from None
+
+
+# ---------------------------------------------------------------------- checking the reviewer (roadmap F4)
+def _vraise(e: validation.ValidationError) -> None:
+    raise HTTPException(e.status, str(e)) from None
+
+
+@router.get("/validation/sets")
+async def validation_sets():
+    return await run_db(validation.list_sets)
+
+
+@router.post("/validation/sets", status_code=201)
+async def create_validation_set(body: dict[str, Any] = Body(default={})):
+    """Freeze a new set: the newest rehearsal calls (`calls`, at most 60) and the 30 written transcripts."""
+    try:
+        limit = max(0, min(int(body.get("calls", 30)), validation.MAX_CALLS))
+    except (TypeError, ValueError):
+        raise HTTPException(422, "calls must be a number") from None
+    try:
+        ids = await run_db(validation.rehearsal_calls, limit) if limit else []
+        return await run_db(validation.create_set, str(body.get("name") or ""), str(body.get("by") or ""), ids,
+                            bool(body.get("written", True)))
+    except validation.ValidationError as e:
+        _vraise(e)
+
+
+@router.get("/validation/sets/{set_id}/label")
+async def validation_labelling(set_id: int, by: str = ""):
+    """The blind labelling view: transcripts and the asking person's own labels only."""
+    try:
+        return await run_db(validation.labelling_view, set_id, by)
+    except validation.ValidationError as e:
+        _vraise(e)
+
+
+@router.post("/validation/items/{item_id}/label")
+async def save_validation_label(item_id: int, body: dict[str, Any] = Body(default={})):
+    try:
+        moments = body.get("moments")
+        if not isinstance(moments, dict):
+            raise validation.ValidationError("moments must be {agent turn: [mistakes]}", 422)
+        return await run_db(validation.save_label, item_id, str(body.get("by") or ""), moments)
+    except validation.ValidationError as e:
+        _vraise(e)
+
+
+@router.get("/validation/sets/{set_id}/report")
+async def validation_report(set_id: int, bar: float = 0.9):
+    if bar not in (0.8, 0.9):
+        raise HTTPException(422, "The precision bar is 0.9 or 0.8 (decision 11).")
+    try:
+        return await run_db(validation.set_report, set_id, bar)
+    except validation.ValidationError as e:
+        _vraise(e)
+
+
+@router.get("/validation/sets/{set_id}/estimate")
+async def validation_estimate(set_id: int, model: str):
+    try:
+        return await run_db(validation.estimate, set_id, model)
+    except validation.ValidationError as e:
+        _vraise(e)
+
+
+@router.post("/validation/sets/{set_id}/runs", status_code=201)
+async def start_validation_run(set_id: int, body: dict[str, Any] = Body(default={})):
+    """Paid: the review judge over every transcript of the set. Needs a name and `confirmed: true` (the page shows the
+    estimate first); goes through the review spending limits."""
+    try:
+        return await validation.start_run(set_id, str(body.get("model") or ""), str(body.get("role") or "primary"),
+                                          str(body.get("by") or ""), body.get("confirmed") is True)
+    except validation.ValidationError as e:
+        _vraise(e)
+
+
+@router.post("/reports/{report_id}/feedback")
+async def finding_feedback(report_id: int, body: dict[str, Any] = Body(default={})):
+    """Agree or disagree with one finding of a review (a named person)."""
+    try:
+        return await run_db(validation.give_feedback, report_id, str(body.get("turn") or ""),
+                            str(body.get("category") or ""), str(body.get("verdict") or ""), str(body.get("by") or ""),
+                            body.get("note"))
+    except validation.ValidationError as e:
+        _vraise(e)
+
+
+@router.get("/validation/feedback")
+async def finding_feedback_summary():
+    return await run_db(validation.feedback_summary)

@@ -1206,6 +1206,8 @@ export interface ReviewFact {
 }
 
 export interface ReviewCall {
+  /** Roadmap F4: the call report's id (agree / disagree on its findings). */
+  report_id?: number;
   call_uuid: string;
   lead: string;
   call_at: string | null;
@@ -1349,4 +1351,92 @@ export interface DataRequest {
   decided_at: string | null;
   created_at: string | null;
   updated_at: string | null;
+}
+
+/** Roadmap F4: checking the review agent on a frozen set. */
+export type ValidationRunRole = "primary" | "retest" | "second";
+
+export interface ValidationSetSummary {
+  id: number;
+  name: string;
+  created_by: string;
+  created_at: string | null;
+  items: number;
+  labellers: string[];
+}
+
+/** The blind labelling view: transcripts in the set's order and the asking person's own labels only. */
+export interface ValidationLabelling {
+  set_id: number;
+  labeller: string;
+  categories: string[];
+  items: {
+    id: number;
+    position: number;
+    turns: { id: string; role: "agent" | "customer"; text: string }[];
+    labels: Record<string, string[]> | null;
+  }[];
+}
+
+export interface ValidationScore {
+  tp: number;
+  fp: number;
+  fn: number;
+  precision: number | null;
+  precision_range: [number, number] | null;
+  recall: number | null;
+  recall_range: [number, number] | null;
+}
+
+export interface ValidationCheck {
+  value: number | string | null;
+  /** null: not enough data yet (never shown as a pass). */
+  ok: boolean | null;
+}
+
+export interface ValidationReport {
+  set_id: number;
+  items: { total: number; call: number; planted: number; clean: number };
+  labelled: Record<string, number>;
+  cells: number;
+  reference_positive: number;
+  reference_known: number;
+  labellers: { items: number; kappa: number | null; per_category: Record<string, number | null> };
+  runs: {
+    id: number;
+    role: ValidationRunRole;
+    model: string;
+    scores: Record<string, ValidationScore>;
+    planted_found: number;
+    planted: number;
+    serious_on_clean: number;
+  }[];
+  retest: { run: number; model: string; items: number; kappa: number | null } | null;
+  second_model: { run: number; model: string; items: number; kappa: number | null } | null;
+  checks: {
+    kappa: ValidationCheck;
+    precision: ValidationCheck;
+    recall: ValidationCheck;
+    planted_found: ValidationCheck;
+    serious_on_clean: ValidationCheck;
+    test_retest: ValidationCheck;
+    enough_data: boolean;
+    precision_bar: number;
+  } | null;
+  all_runs: {
+    id: number;
+    role: ValidationRunRole;
+    model: string;
+    status: "running" | "done" | "failed";
+    created_at: string | null;
+    tokens: number;
+    error: string | null;
+  }[];
+}
+
+export interface ValidationEstimate {
+  requests: number;
+  tokens: number;
+  usd: number | null;
+  model: string;
 }

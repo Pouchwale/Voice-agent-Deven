@@ -1172,6 +1172,8 @@ def recover_on_startup() -> int:
     """Reviews still 'running' from a previous process can't finish: mark them failed, with the tokens their requests
     used before the restart (roadmap F1: each request's record was written as soon as it was over)."""
     retire_removed_field_suggestions()
+    from .validation import recover_on_startup as recover_validation  # (roadmap F4: its runs can't finish either)
+    recover_validation()
     with SessionLocal() as db:
         used = (select(func.coalesce(func.sum(AiUsage.input_tokens), 0)
                        + func.coalesce(func.sum(AiUsage.output_tokens), 0))
@@ -1314,7 +1316,7 @@ def run_detail(run_id: int) -> dict[str, Any]:
         out["calls"] = []
         for rep, call in reports:
             lead = db.get(Lead, call.lead_id) if call.lead_id else None
-            out["calls"].append({"call_uuid": call.uuid, "lead": (lead.name or lead.phone) if lead else "Unknown caller",
+            out["calls"].append({"report_id": rep.id, "call_uuid": call.uuid, "lead": (lead.name or lead.phone) if lead else "Unknown caller",
                                  "call_at": iso(call.created_at), "direction": call.direction,
                                  "duration_sec": call.duration_sec, "evaluation": rep.evaluation,
                                  "facts": (rep.evidence or {}).get("facts", []),

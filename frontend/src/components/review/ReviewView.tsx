@@ -121,6 +121,13 @@ export function ReviewView() {
         )}
       </section>
 
+      <p className="text-[13px] text-subtle-fg">
+        How often is the reviewer right?{" "}
+        <Link href="/review/validation" className="font-medium text-primary hover:underline">
+          Check it on a frozen set
+        </Link>{" "}
+        (roadmap F4: blind labels from two people, planted mistakes, clean calls).
+      </p>
       <DataRequestsCard />
       <RunsCard runs={runs.data} error={runs.error} onRetry={() => void runs.mutate()} onOpen={setOpenRun} />
       <DecisionsCard onOpenRun={setOpenRun} />

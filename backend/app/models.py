@@ -398,3 +398,80 @@ class DataRequest(Base):
     decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class ValidationSet(Base):
+    """A frozen set of transcripts for checking the review agent (roadmap F4, services/review/validation.py): rehearsal
+    calls copied as they were, planted-mistake transcripts and clean ones. Never used to tune the reviewer."""
+
+    __tablename__ = "validation_sets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120))
+    created_by: Mapped[str] = mapped_column(String(60), default="")
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class ValidationItem(Base):
+    """One transcript of a validation set, frozen: its turns are a copy, so later edits to the call change nothing."""
+
+    __tablename__ = "validation_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    set_id: Mapped[int] = mapped_column(ForeignKey("validation_sets.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)  # the order labellers see (shuffled, not by source)
+    source: Mapped[str] = mapped_column(String(10))            # call | planted | clean
+    call_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    turns: Mapped[Any] = mapped_column(JSONText)               # [{role, text}] (agent | user)
+    planted: Mapped[Any] = mapped_column(JSONText, default=list)  # planted mistakes [{turn: "T#", category}]: hidden
+
+
+class ValidationLabel(Base):
+    """One person's blind labels for one transcript: for each agent turn ("moment"), the mistakes they see (none =
+    fine). Labellers never see the reviewer's findings or each other's labels."""
+
+    __tablename__ = "validation_labels"
+    __table_args__ = (UniqueConstraint("item_id", "labeller", name="uq_validation_label"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("validation_items.id", ondelete="CASCADE"), index=True)
+    labeller: Mapped[str] = mapped_column(String(60))
+    moments: Mapped[Any] = mapped_column(JSONText)  # {"T3": ["too_long"], "T5": []}
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class ValidationRun(Base):
+    """The review agent's judge run over a validation set (paid: started only by a person, after its estimate):
+    primary, a re-run of the same model (test-retest), or a blind second model."""
+
+    __tablename__ = "validation_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    set_id: Mapped[int] = mapped_column(ForeignKey("validation_sets.id", ondelete="CASCADE"), index=True)
+    model: Mapped[str] = mapped_column(String(60))
+    role: Mapped[str] = mapped_column(String(10), default="primary")  # primary | retest | second
+    status: Mapped[str] = mapped_column(String(10), default="running")  # running | done | failed
+    started_by: Mapped[str] = mapped_column(String(60), default="")
+    results: Mapped[Any] = mapped_column(JSONText, default=dict)  # {item id: [{turn, category, severity, cause}]}
+    tokens: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class FindingFeedback(Base):
+    """A person's agree / disagree on one finding of a review (roadmap F4): the live check on the reviewer."""
+
+    __tablename__ = "finding_feedback"
+    __table_args__ = (UniqueConstraint("report_id", "turn", "category", "by", name="uq_finding_feedback"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    report_id: Mapped[int] = mapped_column(ForeignKey("review_call_reports.id", ondelete="CASCADE"), index=True)
+    turn: Mapped[str] = mapped_column(String(10))
+    category: Mapped[str] = mapped_column(String(40))
+    verdict: Mapped[str] = mapped_column(String(10))  # agree | disagree
+    by: Mapped[str] = mapped_column(String(60))
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

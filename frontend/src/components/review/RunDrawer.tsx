@@ -8,7 +8,9 @@ import { Chip } from "@/components/ui/Badge";
 import { Drawer } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
-import { keys } from "@/lib/api";
+import { useToast } from "@/components/ui/Toast";
+import { getActorName } from "@/lib/actor";
+import { api, errorMessage, keys } from "@/lib/api";
 import { formatAiCost, formatDuration, formatNumber, formatShortDateTime, pluralize } from "@/lib/format";
 import type { ReviewCall, ReviewRunDetail, ReviewStats } from "@/lib/types";
 import { CAUSE_LABEL, categoryLabel, FINDING_CAUSE_LABEL, OUTCOME_LABEL, SEVERITY_LABEL, SUGGESTION_STATUS_LABEL } from "./labels";
@@ -372,6 +374,7 @@ function CallVerdict({ call }: { call: ReviewCall }) {
               <KbQuote issue={i} />
               {i.why ? <p className="text-mixed mt-1 text-subtle-fg">{i.why}</p> : null}
               <BetterLine issue={i} />
+              {call.report_id ? <FindingVote reportId={call.report_id} turn={i.turn} category={i.category} /> : null}
               {i.customer_reaction ? <p className="text-mixed mt-1 text-[12px] text-muted">Customer: {i.customer_reaction}</p> : null}
             </div>
           ))}
@@ -394,5 +397,35 @@ function CallVerdict({ call }: { call: ReviewCall }) {
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** Roadmap F4: is this finding right? A named vote, counted into the reviewer's precision as the team sees it. */
+function FindingVote({ reportId, turn, category }: { reportId: number; turn: string; category: string }) {
+  const toast = useToast();
+  const [voted, setVoted] = useState<"agree" | "disagree" | null>(null);
+  async function vote(verdict: "agree" | "disagree") {
+    const by = getActorName();
+    if (by.length < 2) {
+      toast({ tone: "error", title: "Your name is needed", description: "Type it once on the “Is the review agent right?” page." });
+      return;
+    }
+    try {
+      await api.review.findingFeedback(reportId, turn, category, verdict, by);
+      setVoted(verdict);
+    } catch (err) {
+      toast({ tone: "error", title: "Couldn't save", description: errorMessage(err) });
+    }
+  }
+  return (
+    <p className="mt-1.5 flex items-center gap-2 text-[12px] text-muted">
+      Is this right?
+      <button type="button" aria-pressed={voted === "agree"} onClick={() => void vote("agree")} className={voted === "agree" ? "font-semibold text-primary" : "hover:underline"}>
+        Yes
+      </button>
+      <button type="button" aria-pressed={voted === "disagree"} onClick={() => void vote("disagree")} className={voted === "disagree" ? "font-semibold text-danger" : "hover:underline"}>
+        No
+      </button>
+    </p>
   );
 }
