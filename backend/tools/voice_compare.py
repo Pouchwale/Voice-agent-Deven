@@ -11,6 +11,7 @@ measured for each clip, and an index.html is written to listen and compare in th
     .\\.venv\\Scripts\\python tools\\voice_compare.py --only sarika_now aparna --takes 2
 
 Costs Sarvam characters: about 520 per setup with the default lines and 3 takes (the total is printed at the end).
+Nothing is sent without the limits the user approved (--max-requests, --max-chars: tools/ai_budget.py).
 Reads the saved settings read-only and changes nothing in the app. Setups that send "temperature" to a v4 voice
 test whether v4 honours it (Sarvam's API reference says it does, its v4 guide says it is ignored; live calls do
 not send it).
@@ -36,6 +37,7 @@ from app.services import sarvam  # noqa: E402
 from app.services.audio import (match_loudness, parse_wav_header_any, pcm16_to_ulaw, resample_once,  # noqa: E402
                                 ulaw_to_pcm16, wav_bytes)
 from app.services.prompts import fill_template  # noqa: E402
+from tools.ai_budget import BudgetStop, add_sarvam_arguments, approved_sarvam, sarvam_take  # noqa: E402
 
 try:
     import numpy as np
@@ -83,6 +85,7 @@ async def synth(text: str, cfg: dict, temperature: float | None, force: bool) ->
             "pace": float(cfg["tts_pace"]), "speech_sample_rate": STUDIO_RATE}
     if model != sarvam.V4_MODEL or force:
         body["temperature"] = float(temperature if temperature is not None else cfg.get("tts_temperature") or 0.6)
+    sarvam_take("tts", model, chars=len(spoken))  # paid: counted first (or stopped)
     chars_spent += len(spoken)
     resp = await sarvam.http().post("/text-to-speech", json=body, headers=sarvam._headers(), timeout=60)
     if resp.status_code >= 300:
@@ -170,6 +173,8 @@ async def run(setups: list[dict], takes: int, out: Path, reference: Path | None)
                     save(out / s["key"] / f"{stem}_phone.wav", phone(studio), PHONE_RATE)
                     entry["clips"].append({"line": name, "take": n, "stem": stem,
                                            **measure(studio, STUDIO_RATE, lines[name])})
+        except BudgetStop:
+            raise
         except Exception as e:  # noqa: BLE001  (one setup failing must not lose the others)
             entry["error"] = str(e)[:300]
             print(f"   failed: {entry['error']}", flush=True)
@@ -259,13 +264,21 @@ def main() -> None:
     ap.add_argument("--takes", type=int, default=3, help="takes of the reply per setup (default 3)")
     ap.add_argument("--out", type=Path, default=BACKEND.parent / "voice-samples" / f"compare-{dt.date.today()}")
     ap.add_argument("--reference", type=Path, help="a WAV of a take you liked, shown first for comparison")
+    add_sarvam_arguments(ap)
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Hindi in a message must not crash a paid run
     if not get_settings().sarvam_ready:
         sys.exit("SARVAM_API_KEY is not set in backend/.env")
     setups = [s for s in SETUPS if not args.only or s["key"] in args.only]
+    takes = max(1, args.takes)
+    approved_sarvam(args, "voice_compare", f"{len(setups)} setups x (greeting + {takes} reply takes + closing): "
+                                           f"{len(setups) * (2 + takes)} voice requests, about "
+                                           f"{len(setups) * (2 + takes) * 104:,} characters")
     args.out.mkdir(parents=True, exist_ok=True)
-    result = asyncio.run(run(setups, max(1, args.takes), args.out, args.reference))
+    try:
+        result = asyncio.run(run(setups, takes, args.out, args.reference))
+    except BudgetStop as e:
+        sys.exit(f"STOPPED, nothing more was sent: {e}")
     print(f"Sarvam characters used: {result['sarvam_characters']}")
     print(f"Open: {(args.out / 'index.html').resolve()}")
 

@@ -10,10 +10,11 @@ from fastapi.responses import Response
 from ..config import get_settings
 from ..defaults import SETTING_LABELS
 from ..schemas import VoicePreview
-from ..services import inbound_audio, preflight, steady_voice, telephony
+from ..services import inbound_audio, preflight, spend_caps, steady_voice, telephony
 from ..services.agent_config import (UndoError, list_history, load_agent_settings, reset_agent_settings,
                                      save_agent_settings, undo_change)
 from ..services.ai_params import request_settings
+from ..services.ai_prices import price
 from ..services.audio import wav_bytes
 from ..services.knowledge import sections_out
 from ..services.llm import client
@@ -84,6 +85,14 @@ def undo(change_id: int, force: bool = False):
     inbound_audio.schedule_prewarm(saved)
     steady_voice.schedule(saved)
     return {"settings": saved, "change": entry}
+
+
+@router.get("/spend")
+def spend():
+    """This month's AI spending and its limits (roadmap F2), for Settings -> AI spending: also which key reviews use
+    (their own OpenAI project, audit J-11) and whether the calls' model has a price (calls aren't dialled without)."""
+    return {**spend_caps.month_report(load_agent_settings()), "review_own_key": bool(settings.openai_review_api_key),
+            "call_model": settings.openai_model, "call_model_priced": price(settings.openai_model) is not None}
 
 
 @router.get("/system")

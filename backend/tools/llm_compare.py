@@ -11,7 +11,9 @@ first word, first full sentence (what the voice can start on), whole reply. Mode
 slow minute on OpenAI's side hits every model alike. The first request per model only warms up its prompt cache (a
 live call has a warm cache after its first reply) and is not counted.
 
-Changes nothing in the app. Costs a little OpenAI usage: the tokens per model are printed at the end.
+Changes nothing in the app. Costs OpenAI usage, so it sends nothing without the limits the user approved
+(--max-requests, --max-usd: tools/ai_budget.py; without them it shows its plan), with the tests' own key when there is
+one. Only models with a price can be compared. The tokens per model are printed at the end.
 Writes results.json and index.html (every reply side by side) to --out.
 """
 from __future__ import annotations
@@ -30,13 +32,16 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from openai import AsyncOpenAI  # noqa: E402
+
 from app.config import get_settings  # noqa: E402
-from app.services import llm  # noqa: E402
 from app.services.ai_params import request_settings  # noqa: E402
 from app.services.prompts import (MOOD_NOTES, NO_CALLS_NOTE, asked_no_calls, detect_mood, fill_template,  # noqa: E402
                                   lead_context, misheard_note, static_system_prompt)
+from tools.ai_budget import BudgetStop, add_arguments, aguarded, approved, openai_key  # noqa: E402
 
-DEFAULT_MODELS = ["gpt-4o-mini", "gpt-4.1-mini", "gpt-5.4-mini", "gpt-5.4-nano"]
+BACKEND = Path(__file__).resolve().parents[1]
+DEFAULT_MODELS = ["gpt-4.1-mini", "gpt-6-luna"]  # the calls' model and its replacement (roadmap A4); priced ones only
 LEAD = {"name": "Rahul", "company": "", "city": ""}
 LINES = [  # what customers say on our calls, one turn after the greeting
     "हाँ जी बोलिए, कौन बोल रहे हैं?",
@@ -73,11 +78,11 @@ def request_params(model: str, effort: str | None, settings) -> dict:
     return p
 
 
-async def ask(model: str, messages: list[dict], params: dict, key: str) -> dict:
-    t0 = time.perf_counter()
-    stream = await llm.client().chat.completions.create(
+async def ask(client, model: str, messages: list[dict], params: dict, key: str) -> dict:
+    stream = await client.chat.completions.create(
         model=model, messages=messages, stream=True, stream_options={"include_usage": True},
         prompt_cache_key=key, **params)
+    t0 = stream.sent_at  # (when it was sent, after any wait for the budget's rate limits)
     first = sentence = None
     text, usage = "", None
     async for chunk in stream:
@@ -99,15 +104,17 @@ async def ask(model: str, messages: list[dict], params: dict, key: str) -> dict:
             "output_tokens": getattr(usage, "completion_tokens", 0) or 0}
 
 
-async def warm_up(model: str, messages: list[dict], key: str, settings) -> tuple[str | None, str]:
+async def warm_up(client, model: str, messages: list[dict], key: str, settings) -> tuple[str | None, str]:
     """The first request per model (fills its prompt cache). For the gpt-5 family, finds the lowest reasoning
     setting the model accepts. Returns (effort, error)."""
     efforts = ["none", "minimal", "low"] if model.startswith("gpt-5") else [None]
     last = ""
     for effort in efforts:
         try:
-            await ask(model, messages, request_params(model, effort, settings), key)
+            await ask(client, model, messages, request_params(model, effort, settings), key)
             return effort, ""
+        except BudgetStop:
+            raise
         except Exception as e:  # noqa: BLE001
             last = f"{type(e).__name__}: {str(e)[:200]}"
     return None, last
@@ -159,7 +166,7 @@ on the first full sentence. Flags are quick hints only: read the replies.</p>
 {''.join(blocks)}</body></html>""", encoding="utf-8")
 
 
-async def run(models: list[str], repeats: int, out: Path) -> None:
+async def run(client, models: list[str], repeats: int, out: Path) -> None:
     settings = get_settings()
     cfg = json.load(urllib.request.urlopen("http://127.0.0.1:8100/api/settings", timeout=5))  # the saved settings
     static = static_system_prompt(cfg, "outbound", None)
@@ -169,10 +176,9 @@ async def run(models: list[str], repeats: int, out: Path) -> None:
             {"role": "assistant", "content": fill_template(cfg["opening_line"], cfg, LEAD)}]
     convo = [[*base, {"role": "user", "content": line}, *({"role": "system", "content": n} for n in notes_for(line))]
              for line in LINES]
-    await llm.warmup()
     results: dict = {}
     for m in models:
-        effort, error = await warm_up(m, convo[0], key, settings)
+        effort, error = await warm_up(client, m, convo[0], key, settings)
         results[m] = {"effort": effort, "error": error, "runs": []}
         print(f"{m}: {'warmed up' + (f' (reasoning {effort})' if effort else '') if not error else 'NOT USABLE - ' + error}")
     usable = [m for m in models if not results[m]["error"]]
@@ -180,7 +186,9 @@ async def run(models: list[str], repeats: int, out: Path) -> None:
         for i, messages in enumerate(convo):
             for m in usable:
                 try:
-                    r = await ask(m, messages, request_params(m, results[m]["effort"], settings), key)
+                    r = await ask(client, m, messages, request_params(m, results[m]["effort"], settings), key)
+                except BudgetStop:
+                    raise
                 except Exception as e:  # noqa: BLE001
                     print(f"  {m} line {i + 1}: failed ({type(e).__name__}: {str(e)[:120]})")
                     continue
@@ -214,8 +222,23 @@ def main() -> None:
     ap.add_argument("--repeats", type=int, default=2)
     ap.add_argument("--out", type=Path,
                     default=Path(__file__).resolve().parents[2] / "llm-samples" / f"compare-{date.today():%Y-%m-%d}")
+    add_arguments(ap)
     a = ap.parse_args()
-    asyncio.run(run(a.models, a.repeats, a.out))
+    most = len(a.models) * (3 + a.repeats * len(LINES))  # (up to 3 warm-up tries per gpt-5 model)
+    budget = approved(a, "llm_compare", f"{len(a.models)} models x ({a.repeats} x {len(LINES)} lines + a warm-up): up to "
+                                        f"{most} streamed requests of about 5,000 tokens each (the agent's prompt), so "
+                                        f"about {most * 5000:,} tokens")
+    env = {}
+    for line in open(BACKEND / ".env", encoding="utf-8"):
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            env[k.strip()] = v.strip().strip('"')
+    client = aguarded(AsyncOpenAI(api_key=openai_key(env), max_retries=0), budget)
+    try:
+        asyncio.run(run(client, a.models, a.repeats, a.out))
+    except BudgetStop as e:
+        print(f"STOPPED, nothing more was sent: {e}")
+    print(budget.summary())
 
 
 if __name__ == "__main__":

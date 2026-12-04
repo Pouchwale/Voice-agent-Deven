@@ -15,7 +15,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useEntrance } from "@/hooks/useEntrance";
 import { useNow } from "@/hooks/useNow";
 import { api, errorMessage, keys } from "@/lib/api";
-import { formatAiCost, formatShortDateTime, formatTime, pluralize } from "@/lib/format";
+import { formatAiCost, formatShortDateTime, formatTime, formatUsd, pluralize } from "@/lib/format";
 import type { ReviewMethod, ReviewRunSummary, ReviewStatus, ReviewSuggestion } from "@/lib/types";
 import { categoryLabel, SUGGESTION_STATUS_LABEL } from "./labels";
 import { RunDrawer } from "./RunDrawer";
@@ -73,7 +73,7 @@ export function ReviewView() {
               icon={<Play />}
               onClick={() => void runNow()}
               loading={starting}
-              disabled={!!running || st?.openai_ready === false}
+              disabled={!!running || st?.openai_ready === false || !!st?.blocked}
             >
               Run review now
             </Button>
@@ -156,9 +156,25 @@ function StatusCard({ st, onOpenRun }: { st: ReviewStatus; onOpenRun: (id: numbe
             The last review failed, so automatic reviews wait until {formatTime(st.auto_paused_until)}. Check the error below, or run one now.
           </p>
         ) : null}
+        {st.blocked && !running ? <p className="text-[13px] font-medium">{st.blocked}</p> : null}
+        {st.auto_stopped && !running && !st.blocked ? (
+          <p className="text-[13px]">
+            The last review was stopped by its spending limit, so automatic reviews wait for you: run one now, or change the limit in{" "}
+            <Link href="/settings#ai-spend" className="font-medium text-primary hover:underline">
+              Settings → AI spending
+            </Link>
+            .
+          </p>
+        ) : null}
         <p className="text-[13px] text-muted">
           Model: <span className="font-medium text-fg">{st.model}</span> · proof needed: same problem in {pluralize(st.min_evidence, "call")} ·{" "}
           {st.include_inbound ? "outbound and inbound calls" : "outbound calls only"}
+          {st.spend ? (
+            <>
+              {" "}
+              · reviews this month: {formatUsd(st.spend.reviews_usd, "$0")} of {formatUsd(st.spend.review_month_cap_usd)}
+            </>
+          ) : null}
         </p>
         {st.last_run ? (
           <p className="text-[13px] text-muted">

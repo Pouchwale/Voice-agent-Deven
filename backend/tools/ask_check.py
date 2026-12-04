@@ -24,7 +24,7 @@ from openai import OpenAI  # noqa: E402
 
 from app.services import ask_reader  # noqa: E402
 from app.services.pressing import asked_for, may_ask  # noqa: E402
-from tools.ai_budget import BudgetStop, add_arguments, approved, guarded  # noqa: E402
+from tools.ai_budget import BudgetStop, add_arguments, approved, guarded, openai_key  # noqa: E402
 
 
 def main() -> None:
@@ -40,7 +40,7 @@ def main() -> None:
         if "=" in line and not line.lstrip().startswith("#"):
             k, v = line.split("=", 1)
             env[k.strip()] = v.strip().strip('"')
-    client = guarded(OpenAI(api_key=env["OPENAI_API_KEY"], max_retries=0), budget)
+    client = guarded(OpenAI(api_key=openai_key(env), max_retries=0), budget)
     extra = missed = 0
     for r in unsure:
         text, want = r["text"], (set(r["asks"]) - asked_for(r["text"])) & may_ask(r["text"])

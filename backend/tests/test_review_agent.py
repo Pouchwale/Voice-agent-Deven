@@ -105,11 +105,13 @@ class FakeModel:
 
     def __init__(self, suggestions: list[dict] | None = None, fail_calls: bool = False):
         self.calls: list[list[dict]] = []
+        self.efforts: list[str | None] = []
         self.suggestions = suggestions
         self.fail_calls = fail_calls
 
-    async def __call__(self, model, messages, max_out):
+    async def __call__(self, model, messages, max_out, effort=None):
         self.calls.append(messages)
+        self.efforts.append(effort)
         system = messages[0]["content"]
         if "conversation analyst" in system:  # the per-call judge (the batch prompt is the "conversation designer")
             if self.fail_calls:
@@ -588,7 +590,7 @@ def test_model_parameters_and_retries(monkeypatch):
         def with_options(self, **kw):
             return self
 
-    monkeypatch.setattr(review, "client", lambda: Client())
+    monkeypatch.setattr(review, "review_client", lambda: Client())
     msgs = [{"role": "user", "content": "x"}]
     assert asyncio.run(REAL_ASK("gpt-5.5", msgs, 100)) == ({"ok": True}, 42)
     assert asyncio.run(REAL_ASK("gpt-4o-mini", msgs, 100)) == ({"ok": True}, 42)
@@ -617,7 +619,7 @@ def test_review_api(fresh, monkeypatch):
         async def list(self):
             return SimpleNamespace(data=[SimpleNamespace(id="gpt-4o-mini"), SimpleNamespace(id="gpt-5.5")])
 
-    monkeypatch.setattr(review_router, "client", lambda: SimpleNamespace(models=Models()))
+    monkeypatch.setattr(review_router, "review_client", lambda: SimpleNamespace(models=Models()))
     monkeypatch.setitem(review_router._models_cache, "ids", None)
     for _ in range(2):
         _pitch_call()
@@ -628,9 +630,12 @@ def test_review_api(fresh, monkeypatch):
         method = c.get("/api/review/method").json()
         assert len(method["steps"]) == 6 and "too_long" in method["categories"]
         assert any(f["key"] == "learned_rules" for f in method["fields"]) and "Proof rules" in method["rubric"]
-        models = {m["id"]: m["available"] for m in c.get("/api/review/models").json()["models"]}
-        assert models == {"gpt-4o-mini": True, "gpt-5.6-luna": False, "gpt-5.6-terra": False, "gpt-5.5": True,
-                          "gpt-5.6-sol": False}
+        listed = c.get("/api/review/models").json()["models"]
+        models = {m["id"]: m["available"] for m in listed}
+        # only models with a price are offered (roadmap F2: the unpriced gpt-5.6 names are gone), cheapest first
+        assert models == {"gpt-6-luna": False, "gpt-4o-mini": True, "gpt-4.1-mini": False, "gpt-6.1-terra": False,
+                          "gpt-4.1": False, "gpt-5.5": True}
+        assert [m["id"] for m in listed][0] == "gpt-6-luna" and all(m["price"]["output"] > 0 for m in listed)
         assert c.post("/api/review/runs", json={"limit": "many"}).status_code == 422
         r = c.post("/api/review/runs", json={"limit": 2})
         assert r.status_code == 201, r.text

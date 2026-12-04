@@ -107,6 +107,11 @@ def end_call(call_uuid: str) -> CallMeter | None:
     return _open.pop(call_uuid, None)
 
 
+def open_meters() -> list[CallMeter]:
+    """The meters of the calls not written yet (the monthly spending limit counts them: services/spend_caps.py)."""
+    return list(_open.values())
+
+
 @contextlib.contextmanager
 def scope(*, call_uuid: str | None = None, review_run_id: int | None = None) -> Iterator[None]:
     """Requests made inside are this call's (the after-call analysis) or this review run's, written at once."""

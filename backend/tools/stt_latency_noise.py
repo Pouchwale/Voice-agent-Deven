@@ -3,7 +3,8 @@
    final transcript. Reply delay depends on it directly (the agent starts answering when the final arrives).
 2. Words from noise: clips with NO speech (traffic at a speaking level, and the faint hiss of a quiet line) - every
    word transcribed is invented, and is something the agent might answer.
-usage (from backend/): python tools/stt_latency_noise.py <benchmark folder> [setup ...]   (spends ~2 min STT per setup)
+usage (from backend/): python tools/stt_latency_noise.py <benchmark folder> [setup ...] --max-requests N --max-audio-min M
+(spends ~2 min STT per setup; nothing is sent without the limits the user approved: tools/ai_budget.py)
 """
 from __future__ import annotations
 
@@ -21,11 +22,13 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import stt_benchmark as b  # noqa: E402
 from app.services.sarvam import _headers, stt_hints  # noqa: E402
+from tools.ai_budget import BudgetStop, add_sarvam_arguments, approved_sarvam, sarvam_take  # noqa: E402
 from websockets.asyncio.client import connect  # noqa: E402
 
 
 async def timed(mulaw: bytes, speech_end_s: float, setup: dict) -> tuple[str, float | None]:
     """Stream at real time; seconds from the end of speech to the first final transcript after it."""
+    sarvam_take("stt", setup["model"], audio_sec=len(mulaw) / b.RATE + 2.0)  # paid: counted first (or stopped)
     q = {"model": setup["model"], "language_code": "hi-IN", "mode": b.settings.sarvam_stt_mode,
          "stream_type": b.settings.sarvam_stt_stream_type, "encoding": "mulaw", "sample_rate": str(b.RATE),
          "endpointing": "vad", "silence_duration_ms": str(b.settings.sarvam_stt_silence_ms), "min_speech_duration_ms": "200"}
@@ -91,6 +94,24 @@ async def run(folder: Path, names: list[str]) -> None:
     (folder / "latency_noise.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-if __name__ == "__main__":  # spends Sarvam credit: never on import
+def main() -> None:
+    import argparse
+
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    asyncio.run(run(Path(sys.argv[1]), sys.argv[2:] or list(b.SETUPS)))
+    ap = argparse.ArgumentParser(description="Speech-recognition speed and words from noise (spends Sarvam credit)")
+    ap.add_argument("folder", type=Path)
+    ap.add_argument("setups", nargs="*")
+    add_sarvam_arguments(ap)
+    args = ap.parse_args()
+    names = args.setups or list(b.SETUPS)
+    approved_sarvam(args, "stt_latency_noise", f"{len(names)} setup(s): {len(names) * 16} speech-recognition streams at "
+                                               f"real time, about {len(names) * 2} minutes of audio (the clean clips "
+                                               f"come from the benchmark folder; any missing one is voiced first)")
+    try:
+        asyncio.run(run(args.folder, names))
+    except BudgetStop as e:
+        sys.exit(f"STOPPED, nothing more was sent: {e}")
+
+
+if __name__ == "__main__":  # spends Sarvam credit: never on import
+    main()

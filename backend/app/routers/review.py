@@ -11,7 +11,8 @@ from fastapi import APIRouter, Body, HTTPException
 
 from ..defaults import DEFAULT_AGENT_SETTINGS
 from ..services import agent_config, inbound_audio, steady_voice
-from ..services.llm import client
+from ..services.ai_prices import price
+from ..services.llm import review_client
 from ..services.repo import run_db
 from ..services.review import agent as review
 from ..services.review.prompts import FIELD_HELP, FIELD_RULES, ISSUE_CATEGORIES
@@ -58,17 +59,24 @@ def method():
 _models_cache: dict[str, Any] = {"at": 0.0, "ids": None}
 
 
+def _price(model: str) -> dict[str, Any] | None:
+    p = price(model)
+    return None if p is None else {"input": p.input, "cached": p.cached, "output": p.output,
+                                   "since": p.since.isoformat()}
+
+
 @router.get("/models")
 async def models():
-    """Models offered for reviews, and whether this OpenAI key can use them (checked at most once an hour)."""
+    """Models offered for reviews (only priced ones: roadmap F2), with their price in US$ per million tokens, and
+    whether the reviews' OpenAI key can use them (checked at most once an hour)."""
     if _models_cache["ids"] is None or time.monotonic() - _models_cache["at"] > 3600:
         try:
-            page = await client().models.list()
+            page = await review_client().models.list()
             _models_cache.update(at=time.monotonic(), ids={m.id for m in page.data})
         except Exception:  # noqa: BLE001
             _models_cache.update(at=time.monotonic(), ids=None)
     ids = _models_cache["ids"]
-    return {"models": [{"id": m, "note": note, "available": None if ids is None else m in ids}
+    return {"models": [{"id": m, "note": note, "available": None if ids is None else m in ids, "price": _price(m)}
                        for m, note in review.MODEL_CHOICES]}
 
 

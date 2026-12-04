@@ -230,7 +230,7 @@ def _offline(monkeypatch):
     async def no_auto_review() -> None:
         return None
 
-    async def offline_model(model, messages, max_out):
+    async def offline_model(model, messages, max_out, **_):
         raise review_agent.ReviewError("no real OpenAI from tests")
 
     monkeypatch.setattr(review_agent, "maybe_auto_run", no_auto_review)

@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   UserRound,
+  Wallet,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
@@ -42,6 +43,7 @@ import { ChangeHistorySection, LearnedRulesSection, ReviewAgentSection } from ".
 import { CallScriptSection } from "./ScriptSections";
 import { SectionNav, type NavItem } from "./SectionNav";
 import { SilenceSection } from "./SilenceSection";
+import { SpendingSection } from "./SpendingSection";
 import { ToneSection } from "./ToneSection";
 
 const NAV: NavItem[] = [
@@ -56,6 +58,7 @@ const NAV: NavItem[] = [
   { id: "window", label: "Calling window", icon: Clock },
   { id: "team-hours", label: "Team working hours", icon: CalendarClock },
   { id: "review-agent", label: "Review agent", icon: ClipboardCheck },
+  { id: "ai-spend", label: "AI spending", icon: Wallet },
   { id: "ai-brain", label: "AI brain", icon: Brain },
   { id: "history", label: "Change history", icon: ScrollText },
 ];
@@ -289,6 +292,7 @@ export function SettingsView() {
               <CampaignWindowSection {...sectionProps} />
               <TeamHoursSection {...sectionProps} />
               <ReviewAgentSection {...sectionProps} />
+              <SpendingSection {...sectionProps} />
             </>
           )}
 

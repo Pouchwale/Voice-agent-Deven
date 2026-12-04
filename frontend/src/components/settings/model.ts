@@ -1,4 +1,4 @@
-import type { AgentSettings, InboundOffAction, LanguageMix, SpeakingTone } from "@/lib/types";
+import type { AgentSettings, InboundOffAction, LanguageMix, ReviewEffort, SpeakingTone } from "@/lib/types";
 
 export type SetField = <K extends keyof AgentSettings>(key: K, value: AgentSettings[K]) => void;
 export type FieldErrors = Partial<Record<keyof AgentSettings, string>>;
@@ -16,6 +16,7 @@ export const COMPANY_PLACEHOLDERS = ["{company_name}", "{agent_name}"] as const;
 export const SPEAKING_TONES: readonly SpeakingTone[] = ["warm", "professional", "energetic", "calm"];
 export const LANGUAGE_MIXES: readonly LanguageMix[] = ["hinglish", "hindi", "english"];
 export const INBOUND_OFF_ACTIONS: readonly InboundOffAction[] = ["message", "reject"];
+export const REVIEW_EFFORTS: readonly ReviewEffort[] = ["none", "low", "medium", "high"];
 
 /** Lines spoken word for word on the phone. Same rules as the backend: required, at most 600 characters (~40 s). */
 export const SPOKEN_LINES = [
@@ -126,6 +127,13 @@ export function validate(f: AgentSettings): FieldErrors {
   if (proof) e.review_min_evidence = proof;
   else if (!Number.isInteger(f.review_min_evidence)) e.review_min_evidence = "Use a whole number.";
   if (!REVIEW_MODEL.test(f.review_model.trim())) e.review_model = "Use an OpenAI model name like gpt-4o-mini.";
+  // AI spending limits, US$ (ranges mirror settings_rules: a limit is never off)
+  const month = checkRange(f.ai_month_cap_usd, 1, 10000, "US$");
+  if (month) e.ai_month_cap_usd = month;
+  const reviewMonth = checkRange(f.review_month_cap_usd, 1, 10000, "US$");
+  if (reviewMonth) e.review_month_cap_usd = reviewMonth;
+  const run = checkRange(f.review_run_cap_usd, 0.5, 1000, "US$");
+  if (run) e.review_run_cap_usd = run;
   if (!f.review_rubric.trim()) e.review_rubric = "The review agent needs these rules (Restore default brings them back).";
   else if (f.review_rubric.length > TEXT_MAX) e.review_rubric = `Keep it under ${TEXT_MAX.toLocaleString("en-IN")} characters.`;
   if (f.learned_rules.length > LEARNED_RULES_MAX) {
@@ -250,6 +258,10 @@ export function coerce(d: AgentSettings): AgentSettings {
     review_every_calls: num(d.review_every_calls, 5),
     review_min_evidence: num(d.review_min_evidence, 2),
     review_model: s(d.review_model) || "gpt-4o-mini",
+    review_reasoning_effort: oneOf(d.review_reasoning_effort, REVIEW_EFFORTS, "medium"),
+    ai_month_cap_usd: num(d.ai_month_cap_usd, 50),
+    review_month_cap_usd: num(d.review_month_cap_usd, 20),
+    review_run_cap_usd: num(d.review_run_cap_usd, 5),
     review_include_inbound: bool(d.review_include_inbound, true),
     review_rubric: s(d.review_rubric),
   };

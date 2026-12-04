@@ -21,6 +21,7 @@ log = logging.getLogger("llm")
 settings = get_settings()
 
 _client: AsyncOpenAI | None = None
+_review_client: AsyncOpenAI | None = None
 
 
 # A call's replies come 5-30 s apart, and the SDK's default pool closes an idle HTTPS connection after 5 s, so every
@@ -37,6 +38,17 @@ def client() -> AsyncOpenAI:
         _client = AsyncOpenAI(api_key=settings.openai_api_key or "missing", timeout=20.0, max_retries=1,
                               http_client=http)
     return _client
+
+
+def review_client() -> AsyncOpenAI:
+    """The client reviews use: their own key (OPENAI_REVIEW_API_KEY, a separate OpenAI project: roadmap F2, audit J-11)
+    when one is set, else the calls' client."""
+    global _review_client
+    if not settings.openai_review_api_key:
+        return client()
+    if _review_client is None:
+        _review_client = AsyncOpenAI(api_key=settings.openai_review_api_key, timeout=20.0, max_retries=1)
+    return _review_client
 
 
 # Sentence boundaries for Hindi (।) and English; flush early on commas if the buffer is long

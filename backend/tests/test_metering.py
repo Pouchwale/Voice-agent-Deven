@@ -320,7 +320,7 @@ def test_a_review_run_whose_judgments_fail_keeps_what_they_used(fresh, monkeypat
         def with_options(self, **kw):
             return self
 
-    monkeypatch.setattr(review, "client", lambda: Client())
+    monkeypatch.setattr(review, "review_client", lambda: Client())
     monkeypatch.setattr(review, "_ask_json", REAL_ASK)
     _pitch_call()
     out = asyncio.run(_manual(1))

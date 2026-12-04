@@ -21,8 +21,10 @@ Method (written 2026-11-25):
 
 Setups compared (SETUPS): the current one (saaras:v3-realtime), saaras:v4, and saaras:v4 with our key terms (v4 only).
 
-usage (from backend/):  python tools/stt_benchmark.py <out folder> [setup ...]
-It spends Sarvam credit: voice synthesis once (~700 characters), then about 8-9 minutes of STT audio per setup.
+usage (from backend/):  python tools/stt_benchmark.py <out folder> [setup ...] --max-requests N --max-audio-min M
+                        [--max-chars C]
+It spends Sarvam credit: voice synthesis once (~700 characters), then about 8-9 minutes of STT audio per setup. Nothing
+is sent without the limits the user approved (tools/ai_budget.py): without them it shows its plan.
 """
 from __future__ import annotations
 
@@ -44,7 +46,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import get_settings  # noqa: E402
 from app.services.audio import pcm16_to_ulaw, ulaw_to_pcm16  # noqa: E402
 from app.services.hindi_words import WORDS  # noqa: E402
-from app.services.sarvam import _headers, stt_hints, tts_rest  # noqa: E402
+from app.services.sarvam import _headers, model_for, stt_hints, tts_rest  # noqa: E402
+from tools.ai_budget import BudgetStop, add_sarvam_arguments, approved_sarvam, sarvam_take  # noqa: E402
 from websockets.asyncio.client import connect  # noqa: E402
 
 settings = get_settings()
@@ -205,6 +208,7 @@ def phone(x: np.ndarray) -> bytes:
 
 # ---------------------------------------------------------------- speech recognition, as on a call
 async def transcribe(mulaw: bytes, setup: dict) -> str:
+    sarvam_take("stt", setup["model"], audio_sec=len(mulaw) / RATE + 1.2)  # paid: counted first (or stopped)
     q = {"model": setup["model"], "language_code": "hi-IN", "mode": settings.sarvam_stt_mode,
          "stream_type": settings.sarvam_stt_stream_type, "encoding": "mulaw", "sample_rate": str(RATE),
          "endpointing": "vad", "silence_duration_ms": str(settings.sarvam_stt_silence_ms), "min_speech_duration_ms": "200"}
@@ -245,6 +249,7 @@ async def synth_clean(out: Path) -> list[np.ndarray]:
     for i, (text, _, voice) in enumerate(SENTENCES):
         path = out / "clean" / f"{i:02d}.wav"
         if not path.exists():
+            sarvam_take("tts", model_for(voice), chars=len(text))  # paid: counted first (or stopped)
             cfg = {"language_code": "hi-IN", "voice": voice, "tts_pace": 1.0}
             write_wav(path, np.frombuffer(await tts_rest(text, cfg, RATE), dtype=np.int16).astype(np.float64))
         clips.append(read_wav(path))
@@ -284,6 +289,8 @@ async def run(out: Path, names: list[str]) -> None:
                 for attempt in range(3):
                     try:
                         return i, cond, await transcribe(audio, setup)
+                    except BudgetStop:
+                        raise
                     except Exception as e:  # noqa: BLE001
                         if attempt == 2:
                             return i, cond, f"<error: {e}>"
@@ -335,7 +342,27 @@ def write_report(out: Path, results: dict) -> None:
         print(name, json.dumps(s, ensure_ascii=False))
 
 
-if __name__ == "__main__":  # spends Sarvam credit: never on import
+def main() -> None:
+    import argparse
+
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    folder = Path(sys.argv[1])
-    asyncio.run(run(folder, sys.argv[2:] or list(SETUPS)))
+    ap = argparse.ArgumentParser(description="Speech-recognition benchmark (spends Sarvam credit)")
+    ap.add_argument("out", type=Path)
+    ap.add_argument("setups", nargs="*")
+    add_sarvam_arguments(ap)
+    args = ap.parse_args()
+    names = args.setups or list(SETUPS)
+    missing = [t for i, (t, _, _) in enumerate(SENTENCES) if not (args.out / "clean" / f"{i:02d}.wav").exists()]
+    streams = len(names) * len(SENTENCES) * len(CONDITIONS)
+    approved_sarvam(args, "stt_benchmark", f"{len(names)} setup(s): {streams} speech-recognition streams (each tried at "
+                                           f"most 3 times), about {len(names) * 9} minutes of audio; voice: "
+                                           f"{sum(len(t) for t in missing):,} characters for the {len(missing)} clean "
+                                           f"clips not saved yet")
+    try:
+        asyncio.run(run(args.out, names))
+    except BudgetStop as e:
+        sys.exit(f"STOPPED, nothing more was sent: {e}")
+
+
+if __name__ == "__main__":  # spends Sarvam credit: never on import
+    main()

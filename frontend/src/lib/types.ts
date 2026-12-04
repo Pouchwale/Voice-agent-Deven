@@ -391,12 +391,42 @@ export interface AgentSettings {
   review_every_calls: number;
   /** A problem must be proven in at least this many calls to become a suggestion (1-5). */
   review_min_evidence: number;
-  /** OpenAI model used for reviews (not for live calls). */
+  /** OpenAI model used for reviews (not for live calls); only a model with a price can be saved (roadmap F2). */
   review_model: string;
+  /** How much a model that thinks first (gpt-5 and later) thinks before each verdict. */
+  review_reasoning_effort: ReviewEffort;
   /** Also review inbound calls (outbound calls are always reviewed). */
   review_include_inbound: boolean;
   /** How calls are judged: the review agent's rubric. */
   review_rubric: string;
+  /** AI spending limits in US$ (roadmap F2): all AI per month, reviews per month, one review run. */
+  ai_month_cap_usd: number;
+  review_month_cap_usd: number;
+  review_run_cap_usd: number;
+}
+
+export type ReviewEffort = "none" | "low" | "medium" | "high";
+
+/** This month's AI spending and its limits (GET /api/settings/spend; the review status carries the same). */
+export interface MonthSpend {
+  /** "2026-12": OpenAI's month (it starts at 5:30 am India time on the 1st). */
+  month: string;
+  all_usd: number;
+  reviews_usd: number;
+  /** Everything that isn't a review: the calls, their after-call analyses, provider checks. */
+  calls_usd: number;
+  /** Requests this month with no cost (tokens never reported, e.g. a reply cut off mid-stream). */
+  uncounted_requests: number;
+  ai_month_cap_usd: number;
+  review_month_cap_usd: number;
+  review_run_cap_usd: number;
+  /** The early warning (an alert) at this share of a monthly limit. */
+  warn_share: number;
+  /** Reviews use their own OpenAI key (a separate project, audit J-11). Settings page only. */
+  review_own_key?: boolean;
+  call_model?: string;
+  /** Calls aren't dialled while the calls' model has no price. */
+  call_model_priced?: boolean;
 }
 
 export type SpeakingTone = "warm" | "professional" | "energetic" | "calm";
@@ -996,6 +1026,11 @@ export interface ReviewStatus {
   /** After a failed review, automatic reviews wait until then ("Run review now" still works). */
   auto_paused_until: string | null;
   pending_suggestions: number;
+  /** Why no review may start now (a spending limit, or a review model without a price). */
+  blocked?: string | null;
+  /** The last review was stopped by its limit per run: automatic reviews wait until one is run by hand. */
+  auto_stopped?: string | null;
+  spend?: MonthSpend;
 }
 
 export interface ReviewIssue {
@@ -1179,4 +1214,6 @@ export interface ReviewModelChoice {
   note: string;
   /** null = couldn't check with OpenAI right now. */
   available: boolean | null;
+  /** US$ per million tokens, and the day the price was read. */
+  price: { input: number; cached: number; output: number; since: string } | null;
 }

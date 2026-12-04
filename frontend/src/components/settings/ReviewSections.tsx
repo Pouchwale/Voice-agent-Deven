@@ -8,9 +8,9 @@ import { SOURCE_LABEL } from "@/components/review/labels";
 import { ValueChange } from "@/components/review/ValueChange";
 import { Chip } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Field, TextAreaField, TextInput } from "@/components/ui/Input";
+import { Field, TextAreaField } from "@/components/ui/Input";
 import { ConfirmDialog } from "@/components/ui/Modal";
-import { Select } from "@/components/ui/Select";
+import { Select, SelectField } from "@/components/ui/Select";
 import { ErrorState } from "@/components/ui/States";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
@@ -19,7 +19,14 @@ import { TypeConfirmDialog } from "@/components/ui/TypeConfirmDialog";
 import { useLogPages } from "@/hooks/useLogPages";
 import { ApiError, api, errorMessage, keys } from "@/lib/api";
 import { formatShortDateTime, pluralize } from "@/lib/format";
-import type { AgentSettings, ReviewMethod, ReviewModelChoice, SettingsChangeEntry, UndoConflict } from "@/lib/types";
+import type {
+  AgentSettings,
+  ReviewEffort,
+  ReviewMethod,
+  ReviewModelChoice,
+  SettingsChangeEntry,
+  UndoConflict,
+} from "@/lib/types";
 import { LEARNED_RULES_MAX, type SectionProps } from "./model";
 import { NumberField, SettingsSection } from "./SettingsSection";
 
@@ -65,17 +72,30 @@ export function LearnedRulesSection({ form, set, errors }: SectionProps) {
 
 // ---------------------------------------------------------------------------------------------- Review agent
 
-const OTHER = "__other__";
+const EFFORTS: { value: ReviewEffort; label: string }[] = [
+  { value: "none", label: "None: answers at once" },
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium (what reviews did before)" },
+  { value: "high", label: "High: most careful, costs most" },
+];
+
+/** A model that thinks before it answers (gpt-5 and later): the backend's ai_params.thinks(). */
+function thinksFirst(model: string): boolean {
+  return !/^(gpt-4|gpt-3\.5|chatgpt-)/.test(model.trim().toLowerCase());
+}
+
+function priceText(p: ReviewModelChoice["price"]): string {
+  return p ? `$${p.input} in / $${p.output} out per million tokens` : "";
+}
 
 export function ReviewAgentSection({ form, set, errors }: SectionProps) {
   const { data: models } = useSWR<{ models: ReviewModelChoice[] }>(keys.reviewModels, { revalidateOnFocus: false });
   const { data: method } = useSWR<ReviewMethod>(keys.reviewMethod, { revalidateOnFocus: false });
+  // Only models with a price are offered (roadmap F2), so what reviews cost can be limited
   const choices = useMemo(() => models?.models ?? [], [models]);
   const listed = choices.some((m) => m.id === form.review_model);
-  // "Other model…": any OpenAI model name can be typed in (e.g. a newer one than the list knows)
-  const [typing, setTyping] = useState(false);
-  const custom = typing || (!!choices.length && !listed);
   const selected = choices.find((m) => m.id === form.review_model);
+  const thinks = thinksFirst(form.review_model);
   const defaultRubric = method?.default_rubric ?? "";
 
   return (
@@ -132,47 +152,36 @@ export function ReviewAgentSection({ form, set, errors }: SectionProps) {
         htmlFor="review_model"
         error={errors.review_model}
         hint={
-          selected?.available === false
+          selected?.available === false || (choices.length && !listed)
             ? undefined
-            : "Used only for reviews (live calls keep their own model). The gpt-5.x models judge more carefully than gpt-4o-mini; switch once approved."
+            : "Used only for reviews (live calls keep their own model). Only models with a price are offered, so what reviews cost can be limited (AI spending, below)."
         }
       >
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <Select
             id="review_model"
             aria-label="Review model"
-            value={custom ? OTHER : form.review_model}
-            onChange={(v) => {
-              if (v === OTHER) {
-                setTyping(true);
-                return;
-              }
-              setTyping(false);
-              set("review_model", v);
-            }}
+            value={form.review_model}
+            onChange={(v) => set("review_model", v)}
             options={[
-              ...(choices.length ? [] : [{ value: form.review_model, label: form.review_model }]),
+              // the saved model, when it isn't offered (no price): shown so the page says so, never chosen anew
+              ...(listed ? [] : [{ value: form.review_model, label: choices.length ? `${form.review_model} (no price)` : form.review_model }]),
               ...choices.map((m) => ({
                 value: m.id,
                 label: `${m.id}${m.available === false ? " (not on this OpenAI key)" : ""}`,
               })),
-              { value: OTHER, label: "Other model…" },
             ]}
           />
-          {custom ? (
-            <TextInput
-              aria-label="Model name"
-              value={form.review_model}
-              onChange={(e) => set("review_model", e.target.value)}
-              placeholder="e.g. gpt-5.5-pro"
-              invalid={!!errors.review_model}
-              spellCheck={false}
-              autoCapitalize="none"
-            />
-          ) : (
-            <p className="self-center text-[13px] text-muted">{selected?.note ?? ""}</p>
-          )}
+          <p className="self-center text-[13px] text-muted">
+            {selected ? [selected.note, priceText(selected.price)].filter(Boolean).join(" · ") : ""}
+          </p>
         </div>
+        {choices.length && !listed ? (
+          <p className="mt-2 flex items-start gap-1.5 text-[13px] font-medium text-fg">
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            {form.review_model} has no price, so what its reviews cost can&apos;t be limited: no review starts until you choose a model from the list.
+          </p>
+        ) : null}
         {selected?.available === false ? (
           <p className="mt-2 flex items-start gap-1.5 text-[13px] font-medium text-fg">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -180,6 +189,20 @@ export function ReviewAgentSection({ form, set, errors }: SectionProps) {
           </p>
         ) : null}
       </Field>
+
+      <SelectField
+        label="Reasoning effort"
+        value={form.review_reasoning_effort}
+        onChange={(v) => set("review_reasoning_effort", v)}
+        options={EFFORTS}
+        disabled={!thinks}
+        error={errors.review_reasoning_effort}
+        hint={
+          thinks
+            ? "How much the model thinks before each verdict: more is more careful, slower and dearer (thinking is paid as answer tokens)."
+            : "This model doesn't think before it answers: the setting is ignored."
+        }
+      />
 
       <TextAreaField
         id="review_rubric"

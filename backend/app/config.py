@@ -70,6 +70,9 @@ class Settings(BaseSettings):
 
     # --- LLM brain (OpenAI) ---
     openai_api_key: str = ""
+    # Reviews' own key (roadmap F2, audit J-11): from a separate OpenAI project with its own monthly limit set at
+    # OpenAI, so reviews can never use up the credit the calls need. Empty: reviews use OPENAI_API_KEY.
+    openai_review_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
     llm_max_tokens: int = 120
     llm_temperature: float = 0.6
@@ -163,6 +166,11 @@ class Settings(BaseSettings):
     @property
     def openai_ready(self) -> bool:
         return bool(self.openai_api_key)
+
+    @property
+    def review_ai_ready(self) -> bool:
+        """Reviews have a key: their own (OPENAI_REVIEW_API_KEY) or the calls' one."""
+        return bool(self.openai_review_api_key or self.openai_api_key)
 
     @property
     def sarvam_ready(self) -> bool:

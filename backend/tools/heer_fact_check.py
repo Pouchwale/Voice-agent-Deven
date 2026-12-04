@@ -44,7 +44,7 @@ from app.services import call_memory, end_reader, steady_voice  # noqa: E402
 from app.services.endings import maybe_no  # noqa: E402
 from app.services.llm import ListFlattener, SentenceChunker, strip_end_token  # noqa: E402
 from app.services.no_smell import mentions_smell  # noqa: E402
-from tools.ai_budget import BudgetStop, add_arguments, approved, guarded  # noqa: E402
+from tools.ai_budget import BudgetStop, add_arguments, approved, guarded, openai_key  # noqa: E402
 from app.services.order_size import combine, numbers_said, worth_checking  # noqa: E402
 from app.services.prompts import (MOOD_NOTES, NO_CALLS_NOTE, asked_no_calls, lead_context,  # noqa: E402
                                   static_system_prompt)
@@ -488,7 +488,7 @@ def main() -> None:
     if args.patch:
         cfg.update(json.load(open(args.patch, encoding="utf-8")))
 
-    client = guarded(OpenAI(api_key=env["OPENAI_API_KEY"], max_retries=0), budget)
+    client = guarded(OpenAI(api_key=openai_key(env), max_retries=0), budget)
     model = env.get("OPENAI_MODEL", "gpt-4.1-mini")
     temperature, max_tokens = float(env.get("LLM_TEMPERATURE", 0.6)), int(env.get("LLM_MAX_TOKENS", 120))
     system = static_system_prompt(cfg, "outbound", None)

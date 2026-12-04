@@ -24,6 +24,7 @@ import hashlib
 import json
 import logging
 import re
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -35,12 +36,13 @@ from ...defaults import DEFAULT_AGENT_SETTINGS, SETTING_LABELS
 from ...models import (AgentSettings, AiUsage, Call, Lead, ReviewCallReport, ReviewRejection, ReviewRun,
                        ReviewSuggestion, SettingsChange, TranscriptTurn)
 from ...schemas import iso
-from .. import agent_config, audit
+from .. import agent_config, audit, spend_caps
 from ..events import bus, spawn
-from ..ai_params import thinks
+from ..ai_params import THINKING_ROOM, thinks
+from ..ai_prices import PRICES, cost
 from ..knowledge import KB_KEYS, heer_text, render_business_knowledge, sample_kit_text
-from ..llm import client
-from ..metering import metered, scope, summary
+from ..llm import review_client
+from ..metering import metered, scope, status_of, summary, tokens_of
 from ..prompts import static_system_prompt
 from ..repo import run_db
 from ..settings_rules import SettingsError, validate_patch
@@ -79,14 +81,17 @@ WORD_FACTS = {"asked_known", "repeated_handover"}
 # Sections of the agent's prompt that settings hold (sent to the batch review as editable fields instead)
 FIELD_SECTIONS = ("# Goal of this call", "# Qualification questions", "# Objection handling", "# Business knowledge",
                   "# Learned rules")
-# Models offered in Settings (any other OpenAI model name can be typed in too)
-MODEL_CHOICES = (
-    ("gpt-4o-mini", "Cheapest; the model the live calls use. Verdicts vary more."),
-    ("gpt-5.6-luna", "Newest small model: fast and cheap, careful reasoning."),
-    ("gpt-5.6-terra", "About as good as gpt-5.5 at half its price: good for automatic reviews."),
-    ("gpt-5.5", "Strong, careful judgement."),
-    ("gpt-5.6-sol", "Newest flagship: best judgement, same price as gpt-5.5."),
-)
+# Models offered in Settings: only those with a price (services/ai_prices.py), so what reviews cost can be limited
+# (roadmap F2; before, any model name could be typed in), cheapest first
+_MODEL_NOTES = {
+    "gpt-4o-mini": "Cheap; verdicts vary more. OpenAI turns it off on 14 Jan 2027.",
+    "gpt-4.1-mini": "The live calls' model. OpenAI turns it off on 14 Jan 2027.",
+    "gpt-4.1": "OpenAI turns it off on 14 Jan 2027.",
+    "gpt-5.5": "Strong, careful judgement (the reviews so far).",
+}
+MODEL_CHOICES = tuple((m, _MODEL_NOTES.get(m, "")) for m in sorted(PRICES, key=lambda m: (PRICES[m][0].output, m)))
+# The spending guard of the review run in progress (roadmap F2): every request is checked before it is sent
+_GUARD: ContextVar[spend_caps.RunGuard | None] = ContextVar("review_spend_guard", default=None)
 
 
 class ReviewError(Exception):
@@ -163,20 +168,36 @@ def _is_reasoning(model: str) -> bool:
     return thinks(model)  # (one rule for every request: services/ai_params.py; the gpt-6 models were missed here)
 
 
-async def _ask_json(model: str, messages: list[dict], max_out: int) -> tuple[dict, int]:
+async def _ask_json(model: str, messages: list[dict], max_out: int, *, effort: str | None = None) -> tuple[dict, int]:
     """One JSON answer from the review model, with the right parameters for reasoning models (gpt-5.x / o-series
-    take max_completion_tokens and no temperature). One retry if the answer is cut off or isn't JSON."""
+    take max_completion_tokens and no temperature, and are told how much to think first: `effort`, roadmap F2). One
+    retry if the answer is cut off or isn't JSON. In a review run, every request is first checked against the spending
+    limits (it isn't sent if it could go over one: spend_caps.CapReached)."""
     reasoning = _is_reasoning(model)
-    budget = max_out * (4 if reasoning else 1)
+    effort = (effort or "").strip().lower() if reasoning else ""
+    budget = max_out * (THINKING_ROOM if reasoning and effort != "none" else 1)
     tokens = 0
     msgs = list(messages)
+    guard = _GUARD.get()
     for attempt in range(2):
         kwargs: dict[str, Any] = {"model": model, "messages": msgs, "response_format": {"type": "json_object"},
                                   "max_completion_tokens": budget}
         if not reasoning:
             kwargs["temperature"] = 0  # the same calls should get the same verdict
-        # every attempt is recorded under the run (roadmap F1), also one that fails or whose answer can't be used
-        resp = await metered("review", kwargs, client=client().with_options(timeout=240.0, max_retries=2))
+        elif effort:
+            kwargs["reasoning_effort"] = effort
+        most = await guard.reserve(model, kwargs) if guard is not None else 0.0
+        try:
+            # every attempt is recorded under the run (roadmap F1), also one that fails or whose answer can't be used
+            resp = await metered("review", kwargs, client=review_client().with_options(timeout=240.0, max_retries=2))
+        except BaseException as e:
+            if guard is not None:  # stopped: OpenAI may have charged without saying how much; failed: nothing charged
+                guard.settle(most, most if status_of(e) == "stopped" else 0.0)
+            raise
+        if guard is not None:
+            inp, cached, out, _ = tokens_of(resp.usage)
+            usd = cost(model, inp, cached, out)
+            guard.settle(most, most if usd is None else usd)
         tokens += resp.usage.total_tokens if resp.usage else 0
         choice = resp.choices[0]
         text = choice.message.content or ""
@@ -796,9 +817,14 @@ def _create_run(trigger: str, model: str, call_ids: list[int]) -> int:
 
 async def start_run(trigger: str = "manual", limit: int | None = None) -> dict[str, Any]:
     """Start a review in the background. Raises ReviewError when one is running or there's nothing to review."""
-    if not settings.openai_ready:
+    if not settings.review_ai_ready:
         raise ReviewError("OPENAI_API_KEY is not set: the review agent needs OpenAI.")
     cfg = agent_config.load_agent_settings()
+    model = str(cfg.get("review_model") or DEFAULT_AGENT_SETTINGS["review_model"])
+    # the spending limits (roadmap F2): a model without a price, or a month without room for a whole run, starts nothing
+    blocked = await run_db(spend_caps.review_blocker, cfg, model)
+    if blocked:
+        raise ReviewError(blocked, 409)
     async with _lock():
         if await run_db(_running_run_id) is not None:
             raise ReviewError("A review is already running.", 409)
@@ -806,7 +832,6 @@ async def start_run(trigger: str = "manual", limit: int | None = None) -> dict[s
         call_ids = await run_db(_pick_calls, cfg, trigger, n)
         if not call_ids:
             raise ReviewError("No calls to review yet: reviews need phone calls in which the customer spoke.")
-        model = str(cfg.get("review_model") or DEFAULT_AGENT_SETTINGS["review_model"])
         run_id = await run_db(_create_run, trigger, model, call_ids)
     log.info("review #%d started (%s, %d calls, %s)", run_id, trigger, len(call_ids), model)
     spawn(_execute(run_id, call_ids, cfg, model))
@@ -925,8 +950,12 @@ def editable_fields(cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _execute(run_id: int, call_ids: list[int], cfg: dict[str, Any], model: str) -> None:
-    with scope(review_run_id=run_id):  # every request in it is this run's (roadmap F1)
-        await _review(run_id, call_ids, cfg, model)
+    token = _GUARD.set(spend_caps.RunGuard(run_id, spend_caps.Caps.of(cfg)))  # its spending limits (roadmap F2)
+    try:
+        with scope(review_run_id=run_id):  # every request in it is this run's (roadmap F1)
+            await _review(run_id, call_ids, cfg, model)
+    finally:
+        _GUARD.reset(token)
 
 
 async def _review(run_id: int, call_ids: list[int], cfg: dict[str, Any], model: str) -> None:
@@ -937,6 +966,7 @@ async def _review(run_id: int, call_ids: list[int], cfg: dict[str, Any], model: 
             raise ReviewError("The calls to review were deleted.")
         rubric = str(cfg.get("review_rubric") or DEFAULT_AGENT_SETTINGS["review_rubric"])
         company = str(cfg.get("company_name") or "our company")
+        effort = str(cfg.get("review_reasoning_effort") or DEFAULT_AGENT_SETTINGS["review_reasoning_effort"])
         sem = asyncio.Semaphore(CALL_CONCURRENCY)
         done = 0
         # Each call is judged against what the agent was told on THAT call: the settings as they were at the call's
@@ -956,7 +986,8 @@ async def _review(run_id: int, call_ids: list[int], cfg: dict[str, Any], model: 
             nonlocal tokens, done
             told, scoring, kit_amount = await told_for(item)
             async with sem:
-                raw, used = await _ask_json(model, call_review_messages(rubric, company, told, item["pack"]), 4000)
+                raw, used = await _ask_json(model, call_review_messages(rubric, company, told, item["pack"]), 4000,
+                                            effort=effort)
             tokens += used
             item["evaluation"] = validate_call_review(raw, item["pack"], told, scoring, kit_amount)
             await run_db(_store_call_report, run_id, item["call_id"], item["pack"], item["evaluation"])
@@ -991,13 +1022,14 @@ async def _review(run_id: int, call_ids: list[int], cfg: dict[str, Any], model: 
         decisions, recent = await run_db(_context, cfg)
         fields = editable_fields(cfg)
         raw, used = await _ask_json(model, batch_messages(rubric, company, min_evidence, compact, stats, fields,
-                                                          decisions, recent, _core_rules(cfg)), 4000)
+                                                          decisions, recent, _core_rules(cfg)), 4000, effort=effort)
         tokens += used
         report, suggestions = validate_batch(raw, calls, cfg, min_evidence,
                                              [d for d in decisions if d["status"] == "rejected"],
                                              await run_db(rejected_fingerprints))
         report["stats"] = stats
         report["min_evidence"] = min_evidence
+        report["reasoning_effort"] = effort if _is_reasoning(model) else None
         report["calls"] = [{"id": cid, "call_uuid": it["uuid"], "lead": it["lead"], "call_at": it["created_at"],
                             "direction": it["direction"]} for cid, it in calls.items()]
         _add_score_and_gap_lists(report, calls)
@@ -1008,7 +1040,14 @@ async def _review(run_id: int, call_ids: list[int], cfg: dict[str, Any], model: 
                  len(report["patterns"]), len(suggestions), tokens)
     except Exception as e:  # noqa: BLE001
         log.exception("review #%d failed", run_id)
-        message = str(e) if isinstance(e, ReviewError) else f"{type(e).__name__}: {str(e)[:300]}"
+        guard = _GUARD.get()
+        if guard is not None and guard.stopped:
+            # a spending limit stopped the run: that is its error, whatever else failed first (automatic reviews
+            # read it: after a stop by the limit per run they wait for a person instead of trying every 30 minutes)
+            message = guard.stopped
+        else:
+            message = (str(e) if isinstance(e, (ReviewError, spend_caps.CapReached))
+                       else f"{type(e).__name__}: {str(e)[:300]}")
         if "model" in message.lower() and ("not found" in message.lower() or "does not exist" in message.lower()):
             message += " (check Settings > Review agent > Model)"
         await run_db(_finish, run_id, None, [], tokens, message)
@@ -1050,17 +1089,32 @@ def auto_paused_until() -> datetime | None:
                           .order_by(ReviewRun.id.desc()).limit(1)).first()
         if last is None or last.status != "failed" or last.error == INTERRUPTED or last.finished_at is None:
             return None
+        if (last.error or "").startswith(spend_caps.RUN_STOP):
+            return None  # (not a wait: automatic reviews wait for a person, auto_stopped)
         until = last.finished_at + AUTO_RETRY_AFTER
     return until if until > utcnow() else None
+
+
+def auto_stopped() -> str | None:
+    """The last review was stopped by the limit per run (roadmap F2): automatic reviews wait until a person runs one,
+    since the same calls would only hit the limit again. Its error, else None."""
+    with SessionLocal() as db:
+        last = db.scalars(select(ReviewRun).where(ReviewRun.status != "running")
+                          .order_by(ReviewRun.id.desc()).limit(1)).first()
+        if last is not None and last.status == "failed" and (last.error or "").startswith(spend_caps.RUN_STOP):
+            return last.error
+    return None
 
 
 async def maybe_auto_run() -> None:
     """After every call analysis (and at startup): start an automatic review once enough new calls wait."""
     try:
         cfg = agent_config.load_agent_settings()
-        if not cfg.get("review_enabled", True) or not settings.openai_ready:
+        if not cfg.get("review_enabled", True) or not settings.review_ai_ready:
             return
         if await run_db(_running_run_id) is not None or await run_db(auto_paused_until) is not None:
+            return
+        if await run_db(auto_stopped) is not None:
             return
         every = int(cfg.get("review_every_calls") or 5)
         if await run_db(new_call_count, cfg) < every:
@@ -1238,11 +1292,16 @@ def status() -> dict[str, Any]:
                                 .where(ReviewSuggestion.status == "pending")) or 0)
         running_out = run_summary(running, db) if running else None
         last_out = run_summary(last, db) if last else None
-    return {"enabled": bool(cfg.get("review_enabled", True)), "openai_ready": settings.openai_ready,
+    model = str(cfg.get("review_model") or DEFAULT_AGENT_SETTINGS["review_model"])
+    return {"enabled": bool(cfg.get("review_enabled", True)), "openai_ready": settings.review_ai_ready,
             "every": int(cfg.get("review_every_calls") or 5), "min_evidence": int(cfg.get("review_min_evidence") or 2),
             "model": cfg.get("review_model"), "include_inbound": bool(cfg.get("review_include_inbound", True)),
             "new_calls": new_call_count(cfg), "running": running_out, "last_run": last_out,
-            "auto_paused_until": iso(auto_paused_until()), "pending_suggestions": pending}
+            "auto_paused_until": iso(auto_paused_until()), "pending_suggestions": pending,
+            # the spending limits (roadmap F2): why no review may start now, why automatic reviews wait for a person,
+            # and this month's spending
+            "blocked": None if running_out else spend_caps.review_blocker(cfg, model),
+            "auto_stopped": auto_stopped(), "spend": spend_caps.month_report(cfg)}
 
 
 async def publish() -> None:

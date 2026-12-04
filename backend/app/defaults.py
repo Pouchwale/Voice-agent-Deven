@@ -363,9 +363,19 @@ DEFAULT_AGENT_SETTINGS: dict = {
     "review_enabled": True,
     "review_every_calls": 5,         # an automatic review after this many new calls with a conversation
     "review_min_evidence": 2,        # a problem must show up in at least this many calls to become a suggestion
-    "review_model": "gpt-4o-mini",   # OpenAI model for reviews (live calls keep OPENAI_MODEL)
+    "review_model": "gpt-4o-mini",   # OpenAI model for reviews (live calls keep OPENAI_MODEL); only a priced one
+    # how much a model that thinks first (gpt-5 and later) thinks before its verdict: sent with every review request
+    # (roadmap F2). "medium" is what those models do when they are not told (reviews never told them before F2).
+    "review_reasoning_effort": "medium",
     "review_include_inbound": True,  # inbound calls are reviewed too (outbound always)
     "review_rubric": REVIEW_RUBRIC,  # how calls are judged (editable)
+
+    # ---------------- AI spending limits (roadmap F2: services/spend_caps.py) ----------------
+    # US$ per calendar month (OpenAI's month), counted from the record of every AI request (F1). At the monthly limit no
+    # new outbound or test call starts and reviews stop; calls in progress finish and inbound calls are still answered.
+    "ai_month_cap_usd": 50.0,
+    "review_month_cap_usd": 20.0,    # reviews alone, within the limit above: they stop first, the calls go on
+    "review_run_cap_usd": 5.0,       # one review run (an average run used about $0.6 on gpt-5.5)
 }
 
 # Allowed values of the choice settings (validated on save, used by the prompt).
@@ -394,7 +404,9 @@ SETTING_LABELS: dict[str, str] = {
     "language_mix": "Language mix", "learned_rules": "Learned rules", "review_enabled": "Review agent",
     "review_every_calls": "Review every N calls", "review_min_evidence": "Proof needed (calls)",
     "review_model": "Review model", "review_include_inbound": "Review inbound calls",
-    "review_rubric": "How calls are judged",
+    "review_rubric": "How calls are judged", "review_reasoning_effort": "Review reasoning effort",
+    "ai_month_cap_usd": "AI spending limit per month", "review_month_cap_usd": "Review spending limit per month",
+    "review_run_cap_usd": "Spending limit per review run",
     # no longer a setting (the history is kept forever); the name stays for old history entries that list it
     "history_days": "Keep history (days)",
     # the single box that held every fact before the Knowledge base page split it into sections (2026-11-29)
@@ -406,6 +418,7 @@ SETTING_LABELS: dict[str, str] = {
 SPEAKING_TONES = ("warm", "professional", "energetic", "calm")
 LANGUAGE_MIXES = ("hinglish", "hindi", "english")
 INBOUND_OFF_ACTIONS = ("message", "reject")
+REVIEW_EFFORTS = ("none", "low", "medium", "high")  # review_reasoning_effort (ignored by the gpt-4 models)
 
 # Earlier shipped defaults. A saved value still equal to one of these was never customised, so the
 # one-time upgrade (services/agent_config.py) replaces it with the current default.

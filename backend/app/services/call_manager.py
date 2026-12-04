@@ -29,7 +29,7 @@ from ..db import SessionLocal, UTCDateTime, utcnow
 from ..defaults import DEFAULT_AGENT_SETTINGS
 from ..models import ACTIVE_CALL_STATUSES, Call, CampaignLead, Lead, TranscriptTurn
 from ..schemas import call_list_out, iso as _iso, lead_out
-from . import alerts, compliance, inbound_audio, metering, preflight, steady_voice, telephony
+from . import alerts, compliance, inbound_audio, metering, preflight, spend_caps, steady_voice, telephony
 from .agent_config import load_agent_settings
 from .analysis import RETRY_AFTER_SEC, analyze_call
 from .events import bus, spawn
@@ -407,6 +407,11 @@ class CallManager:
         problems = self.provider_problems(phone=True)
         if problems:
             raise CallError("Cannot place call: " + "; ".join(problems))
+        # this month's AI spending limit, and a call model with a price (roadmap F2): like the checks below, nothing is
+        # stored and a campaign pauses without using up its list
+        over = await run_db(spend_caps.call_blocker, cfg, settings.openai_model)
+        if over:
+            raise CallError(" ".join([preflight.REFUSED, over]))
         # Proven right now that the customer would pick up a silent line (the voice provider has no credit, or
         # the tunnel the phone provider reaches us through is not running): say so on the dashboard instead of
         # ringing them. Nothing is stored and the lead is untouched; a campaign pauses without using up its
@@ -607,6 +612,9 @@ class CallManager:
         problems = self.provider_problems(phone=False)
         if problems:
             raise CallError("Cannot start test call: " + "; ".join(problems))
+        over = await run_db(spend_caps.call_blocker, load_agent_settings(), settings.openai_model)  # (roadmap F2)
+        if over:
+            raise CallError("Cannot start test call: " + over)
         call_uuid = uuidlib.uuid4().hex
         inbound = direction == "inbound"
 

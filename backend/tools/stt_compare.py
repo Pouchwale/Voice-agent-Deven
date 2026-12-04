@@ -7,7 +7,8 @@ settings and prints, per setting, what it heard, next to what the live call hear
     .\\.venv\\Scripts\\python tools\\stt_compare.py 49 45 43            # call ids (default: the last 5 phone calls)
     .\\.venv\\Scripts\\python tools\\stt_compare.py 49 --only v4-terms   # one setting
 
-Costs Sarvam STT minutes (each setting = the customers' talk time of each call). Reads the database read-only;
+Costs Sarvam STT minutes (each setting = the customers' talk time of each call): nothing is sent without the limits the
+user approved (--max-requests, --max-audio-min: tools/ai_budget.py; without them it shows its plan). Reads the database read-only;
 changes nothing. Settings to try live in CONFIGS below; the winner goes into backend/.env
 (SARVAM_STT_MODEL, SARVAM_STT_KEYTERMS, SARVAM_STT_PROMPT, SARVAM_STT_SILENCE_MS) after a listen-check.
 """
@@ -29,6 +30,7 @@ from websockets.asyncio.client import connect  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
 from app.services.sarvam import _headers, stt_hints  # noqa: E402
+from tools.ai_budget import BudgetStop, add_sarvam_arguments, approved_sarvam, sarvam_take  # noqa: E402
 
 settings = get_settings()
 KEYTERMS = ("PouchWale, pouch, standup pouch, stand up pouch, center seal pouch, three side seal pouch, 3 side seal, "
@@ -68,6 +70,7 @@ def customer_mulaw(path: str) -> bytes:
 
 
 async def transcribe(audio: bytes, over: dict, speed: float = 2.0) -> list[str]:
+    sarvam_take("stt", over.get("model", settings.sarvam_stt_model), audio_sec=len(audio) / 8000 + 2)  # paid: counted
     finals: list[str] = []
     async with connect(url_for(over), additional_headers=_headers(), open_timeout=10, max_size=2 ** 21) as ws:
         async def reader():
@@ -105,19 +108,27 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("calls", nargs="*", type=int)
     ap.add_argument("--only", nargs="*")
+    add_sarvam_arguments(ap)
     args = ap.parse_args()
     db = sqlite3.connect(f"file:{settings.database_url.replace('sqlite:///', '')}?mode=ro", uri=True)
     ids = args.calls or [r[0] for r in db.execute(
         "select id from calls where channel='phone' and recording_path is not null order by id desc limit 5")]
     configs = {k: v for k, v in CONFIGS.items() if not args.only or k in args.only}
     sys.stdout.reconfigure(encoding="utf-8")
+    audios: dict[int, bytes | None] = {}
     for cid in ids:
         row = db.execute("select recording_path from calls where id=?", (cid,)).fetchone()
         rec = str(settings.recordings_dir.parent / row[0]) if row and row[0] else None  # "recordings/<uuid>.wav"
-        if not rec or not os.path.exists(rec):
+        audios[cid] = customer_mulaw(rec) if rec and os.path.exists(rec) else None
+    seconds = sum(len(a) / 8000 + 2 for a in audios.values() if a) * len(configs)
+    approved_sarvam(args, "stt_compare", f"{sum(1 for a in audios.values() if a)} recorded calls x {len(configs)} "
+                                         f"settings: {sum(1 for a in audios.values() if a) * len(configs)} streams, "
+                                         f"{seconds / 60:.1f} minutes of audio")
+    for cid in ids:
+        audio = audios[cid]
+        if audio is None:
             print(f"\n=== call {cid}: no recording")
             continue
-        audio = customer_mulaw(rec)
         print(f"\n=== call {cid}  ({len(audio) / 8000:.0f} s)")
         heard = [t for (t,) in db.execute("select text from transcript_turns where call_id=? and role='user' "
                                           "order by id", (cid,))]
@@ -126,6 +137,8 @@ def main() -> None:
             try:
                 out = asyncio.run(transcribe(audio, over))
                 print(f"  [{name:16}] {' | '.join(out)}")
+            except BudgetStop as e:
+                sys.exit(f"STOPPED, nothing more was sent: {e}")
             except Exception as e:  # noqa: BLE001
                 print(f"  [{name:16}] FAILED: {str(e)[:160]}")
 

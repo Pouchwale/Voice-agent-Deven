@@ -32,6 +32,7 @@ import type {
   PreviewVoiceBody,
   ReviewMethod,
   ReviewModelChoice,
+  MonthSpend,
   ReviewRunDetail,
   ReviewRunSummary,
   ReviewStatus,
@@ -225,6 +226,7 @@ export const keys = {
   health: "/api/health",
   authStatus: "/api/auth/status",
   system: "/api/settings/system",
+  spend: "/api/settings/spend",
   stats: (days: number, includeTests = false) =>
     `/api/dashboard/stats${qs({ days, include_tests: includeTests ? "true" : undefined })}`,
   leads: (p: LeadListParams) =>
@@ -414,6 +416,8 @@ export const api = {
     previewVoice: (body: PreviewVoiceBody, signal?: AbortSignal) =>
       request<Blob>("/api/settings/preview-voice", { method: "POST", body, as: "blob", signal, timeoutMs: 60_000 }),
     testProviders: () => request<TestProvidersResult>("/api/settings/test-providers", { method: "POST", timeoutMs: 60_000 }),
+    /** This month's AI spending and its limits (roadmap F2). */
+    spend: () => request<MonthSpend>(keys.spend),
     /** Newest first, kept forever. `before_id` loads the entries older than that one; `keys` keeps only the changes
      *  that touched one of those settings. */
     history: (p: { before_id?: number; limit?: number; keys?: readonly string[] } = {}) =>

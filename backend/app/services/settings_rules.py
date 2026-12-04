@@ -6,7 +6,8 @@ import math
 import re
 from typing import Any
 
-from ..defaults import DEFAULT_AGENT_SETTINGS, INBOUND_OFF_ACTIONS, LANGUAGE_MIXES, SPEAKING_TONES
+from ..defaults import DEFAULT_AGENT_SETTINGS, INBOUND_OFF_ACTIONS, LANGUAGE_MIXES, REVIEW_EFFORTS, SPEAKING_TONES
+from .ai_prices import PRICES, base_model
 from .compliance import LEGAL_END, LEGAL_START
 from .knowledge import OLD_KEY as OLD_KNOWLEDGE_KEY
 from .sarvam import VALID_VOICES
@@ -22,6 +23,8 @@ _NUMERIC_LIMITS = {
     "inbound_max_call_sec": (60, 3600),
     "review_every_calls": (3, 50), "review_min_evidence": (2, 5),  # one call is never proof (roadmap G1)
     "consent_valid_days": (1, 365),
+    # US$ (roadmap F2): a limit is never off; above these the limit stops nothing a typo wouldn't explain
+    "ai_month_cap_usd": (1, 10000), "review_month_cap_usd": (1, 10000), "review_run_cap_usd": (0.5, 1000),
 }
 # Lines filled in with fill_template(): an unknown {placeholder} would be spoken literally on the call.
 TEMPLATE_FIELDS = ("opening_line", "closing_line", "silence_prompt_text", "silence_goodbye_text", "call_purpose",
@@ -94,6 +97,10 @@ def validate_patch(patch: dict[str, Any], current: dict[str, Any] | None = None)
                 raise SettingsError("review_model must be an OpenAI model name such as gpt-4o-mini or gpt-5.5")
             if k == "review_model":
                 v = v.strip()
+                # only a model with a price: its spending is limited (roadmap F2)
+                if base_model(v) not in PRICES:
+                    raise SettingsError(f"{v} has no price yet, so what its reviews cost can't be limited. Choose "
+                                        f"one of: {', '.join(sorted(PRICES))}")
         if k == "pronunciations":
             bad = next((line for line in v if "=" not in line or not all(p.strip() for p in line.split("=", 1))), None)
             if bad is not None:
@@ -105,7 +112,7 @@ def validate_patch(patch: dict[str, Any], current: dict[str, Any] | None = None)
         if k == "agent_gender" and v not in ("female", "male"):
             raise SettingsError("agent_gender must be female or male")
         for key, allowed in (("speaking_tone", SPEAKING_TONES), ("language_mix", LANGUAGE_MIXES),
-                             ("inbound_off_action", INBOUND_OFF_ACTIONS)):
+                             ("inbound_off_action", INBOUND_OFF_ACTIONS), ("review_reasoning_effort", REVIEW_EFFORTS)):
             if k == key and v not in allowed:
                 raise SettingsError(f"{k} must be one of {', '.join(allowed)}")
         if k in _SPOKEN_LINES and len(v) > 600:
