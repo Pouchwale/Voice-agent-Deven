@@ -3042,6 +3042,8 @@ class CallSession:
             text = self._heard(data.get("text", ""))
             if not text:
                 return
+            if end_of_turn.on() and end_of_turn.repeats_release(self, text, now):
+                return  # roadmap B5: the recogniser repeating the words already released is not new speech
             self._line_begins(now)
             self.last_user_activity = now
             self.silence_stage = 0
