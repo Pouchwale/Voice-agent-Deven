@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import functools
 import hashlib
 import logging
@@ -1656,7 +1657,37 @@ def answering_line(session: Any) -> int | None:
     return lines[-1] if lines else getattr(session, "_answered_line", None)
 
 
+def _owned(field_name: str) -> property:
+    """Roadmap D2: an old attribute name of the session, kept for every reader and writer (and the tests); the value lives
+    in the call's owner (call_state.Owner), where a flag also remembers the line that set it."""
+
+    def get(self: "CallSession") -> Any:
+        return getattr(self.owned, field_name)
+
+    def put(self: "CallSession", value: Any) -> None:
+        self.owned.put(field_name, value, line=answering_line(self), turn=getattr(self, "turns", 0))
+
+    return property(get, put, doc=f"call_state.Owner.{field_name}")
+
+
 class CallSession:
+    # roadmap D2: what the call knows has one owner (self.owned); these names read and write it
+    no_calls = _owned("no_calls")            # they said "don't call me"
+    deletion_request = _owned("deletion")    # they asked us to delete their recording / number
+    language_pref = _owned("language")       # "english" / "hindi" once the customer asks for a language
+    mood = _owned("mood")                    # irritated / busy / friendly / brief (from their words)
+    notes = _owned("notes")                  # call_memory.Memory: what they have told us on this call
+    _newer_notes = _owned("newer_notes")     # ... newer ones, not in use until the next reply
+    cut_answer = _owned("cut_answer")        # her last answer the customer cut off (until one plays out)
+    meant = _owned("meant")                  # what a line wants of the call (line_reader)
+    ask_reads = _owned("ask_reads")          # lines that ask for the rate, a date or a number (_check_asks)
+    end_reads = _owned("end_reads")          # lines that may turn us down, as the AI read them (_check_refusal)
+    order_reads = _owned("order_reads")      # lines whose number was read twice (_check_order)
+
+    def _flag(self, name: str, value: Any, source: str) -> None:
+        """Set a flag of the call, saying how it was found (call_state.Why)."""
+        self.owned.put(name, value, line=answering_line(self), turn=getattr(self, "turns", 0), source=source)
+
     def __init__(
         self,
         *,
@@ -1673,6 +1704,7 @@ class CallSession:
         purpose: str | None = None,
         stamp: dict | None = None,
     ):
+        self.owned = call_state_mod.Owner()  # roadmap D2: the one place the call keeps what it knows (first: see above)
         self.call_id = call_id
         self.uuid = call_uuid
         self.lead = lead or {}
@@ -1830,8 +1862,9 @@ class CallSession:
         # their lines that ask for the rate, a date or a number in words the patterns don't know (_check_asks)
         self.ask_reads: dict[str, frozenset[str]] = {}
         # what they have told us on this call (call_memory): the notes in use, newer ones not in use yet, and the
-        # background task that keeps them
-        self.notes = call_memory.EMPTY
+        # background task that keeps them; what earlier calls learnt comes with the caller memory (roadmap D2: only with
+        # "Remember earlier calls" on, else `memory` is "" here)
+        self.notes = call_memory.EMPTY._replace(earlier=tuple(getattr(memory, "earlier", ()) or ()))
         self._newer_notes: call_memory.Memory | None = None
         self._notes_due = False
         self._notes_task: asyncio.Task | None = None
@@ -2018,7 +2051,7 @@ class CallSession:
         """Switch the call's language. English: replies, fillers and fixed lines in English, read with the
         Indian-English voice settings; the pre-opened voice socket is replaced (it was set up for Hindi)."""
         was_english = self.english
-        self.language_pref = lang
+        self._flag("language", lang, "auto" if auto else "asked")
         self._lang_auto = auto and lang == "english"
         if self.english == was_english:
             return
@@ -2090,7 +2123,8 @@ class CallSession:
     def _update_mood(self, user_text: str) -> str | None:
         """Track the mood; returns the note for this reply. Only her words follow the mood, never her voice."""
         before = self.mood
-        self.mood, self._short_answers = self._next_mood(user_text)
+        mood, self._short_answers = self._next_mood(user_text)
+        self._flag("mood", mood, "words")
         if self.mood != before:
             log.info("session %s mood -> %s", self.uuid, self.mood or "neutral")
         return MOOD_NOTES.get(self.mood) if self.mood else None
@@ -3227,10 +3261,10 @@ class CallSession:
         language_note = self._update_language(user_text)
         mood_note = self._update_mood(user_text)
         if not self.no_calls and asked_no_calls(user_text):
-            self.no_calls = True
+            self._flag("no_calls", True, "words")
             log.info("session %s: customer asked not to be called", self.uuid)
         if not self.deletion_request and asks_to_delete(user_text):
-            self.deletion_request = True
+            self._flag("deletion", True, "words")
             log.info("session %s: customer asked us to delete their recording / number", self.uuid)
         no_calls_note = NO_CALLS_NOTE if self.no_calls else None
         prefetch: _Prefetch | None = None
@@ -3268,7 +3302,8 @@ class CallSession:
                 await self._check_refusal(user_text, history_len)
                 key = (user_text, self._last_agent_text(history_len))
                 if self.meant.get(key) == "no_calls" and self.end_reads.get(key) and not self.no_calls:
-                    self.no_calls, no_calls_note = True, NO_CALLS_NOTE
+                    self._flag("no_calls", True, "ai_reading")
+                    no_calls_note = NO_CALLS_NOTE
                     log.info("session %s: customer asked not to be called (as the AI read it)", self.uuid)
             if self._prefetch is None:  # (one that was started early keeps the notes it was written with)
                 self._use_newer_notes()
@@ -4405,9 +4440,11 @@ class CallSession:
             "false_starts": self.false_starts,
             "early_replies": self.prefetch_used, "language": self.language_pref or "default",
             "mood": self.mood or "neutral",
-            # "don't call me" heard on the call (the after-call analysis decides on Do-Not-Call), a request to delete
-            # their recording / number (flagged on the dashboard), and every sentence the reply guard replaced
+            # "don't call me" heard on the call (roadmap D2: the lead becomes Do-Not-Call when the call ends,
+            # call_state.wants_no_calls), a request to delete their recording / number (flagged on the dashboard), the
+            # line and reason that set each flag, and every sentence the reply guard replaced
             "no_calls": self.no_calls, "deletion_request": self.deletion_request, "guard": self.guard_events,
+            "flags_why": {name: dataclasses.asdict(w) for name, w in sorted(self.owned.why.items())},
             "kept_going": self.kept_going,
         })
         if self.sounds:

@@ -335,6 +335,18 @@ class Known(NamedTuple):
     since: int = 0  # ... when they had told it before: the first line that did
 
 
+# an earlier call's "next week" or "design in 10 days" may be stale today: those are asked again, never carried over
+DAY_RELATIVE = frozenset({"date", "design_when"})
+
+
+class Earlier(NamedTuple):
+    """A topic the customer told on an earlier call (roadmap D2: call_state.earlier_facts, from that call's saved state)."""
+    topic: str
+    value: str          # in their words, "" when it can't be shown
+    call: str           # that call's uuid
+    line: int | None    # its line in THAT call
+
+
 class Memory(NamedTuple):
     topics: dict[str, Known]
     upto: int      # how many of their lines the notes cover
@@ -344,6 +356,9 @@ class Memory(NamedTuple):
     items: tuple[str, ...] = ()            # the separate products they named ("chilli", "turmeric": line_reader)
     items_line: int = 0                    # ... and their line it comes from
     wants: str = ""                        # what one message wants of the call (line_reader), never kept in the notes
+    # what earlier calls learnt (roadmap D2; only with "Remember earlier calls" on): the plan never has her ask it again,
+    # unless this call says otherwise or opens the topic again
+    earlier: tuple[Earlier, ...] = ()
 
 
 EMPTY = Memory({}, 0)
@@ -500,7 +515,8 @@ def merge(old: Memory, new: Memory) -> Memory:
     # one of several products they go on about ("हल्दी के लिए ...") doesn't end the list
     newer = bool(new.items) and new.items_line >= old.items_line and (len(new.items) > 1 or len(old.items) < 2)
     return Memory(topics, max(old.upto, new.upto), old.claimed | new.claimed, new.likely - set(topics),
-                  old.names | new.names, *((new.items, new.items_line) if newer else (old.items, old.items_line)))
+                  old.names | new.names, *((new.items, new.items_line) if newer else (old.items, old.items_line)),
+                  earlier=old.earlier or new.earlier)
 
 
 # Two or more words with capitals ("Snuffle Jar"), as the recogniser writes brands. A single word or a Hindi name can be
@@ -653,6 +669,11 @@ def plan(cfg: dict[str, Any], history: list[dict[str, Any]], text: str, notes: M
     if len(items) > 1:
         settled.setdefault("designs", f"{len(items)}, one for each product ({', '.join(items)}): this is what you "
                                       "understood, so if they say another number, use theirs")
+    for e in notes.earlier:  # told on an earlier call (D2): settled unless this call has it (a line below may reopen it)
+        if (e.topic in TOPICS and e.topic not in DAY_RELATIVE and e.topic not in settled and e.topic not in just_answered
+                and not (e.topic == "product" and names_drug(e.value) is not None)):
+            settled[e.topic] = ("told on an earlier call" if e.topic in NEVER_SHOWN or not e.value
+                                else f"from an earlier call: {e.value}")
     capped: dict[str, int] = {}
     for key, n in asked.items():
         if n >= MAX_ASKS and key not in settled:

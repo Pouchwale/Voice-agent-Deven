@@ -12,7 +12,14 @@ The session builds it after every reply (`project`, read-only: it never changes 
 call) and compares its settled topics with the plan the call really used; a difference is recorded, never acted on.
 The final state is written once when the call ends, to the additive table call_states (switch: CALL_STATE_V1). The
 same line number is on the transcript rows (transcript_turns.line_n) and on every guard event ("line"), so the
-transcript, the guard and the review all name the same message. Moving decisions onto it is D2, one field at a time.
+transcript, the guard and the review all name the same message.
+
+Roadmap D2 (one owner): `Owner` is now the ONE place the call keeps what it knows: the flags with the line and the
+reason that set each one, the call notes, her cut answer and the readers' results. The session's old attribute names
+(no_calls, notes, mood, ...) still work: they read and write the owner. Do-Not-Call has one decision for the lead
+(`mark_do_not_call`), taken when the call ends and again when the analysis has read the whole call. What earlier calls
+learnt (`earlier_facts`, from their saved states) reaches the call notes when "Remember earlier calls" is on, so the
+plan never has her ask it again.
 """
 from __future__ import annotations
 
@@ -56,6 +63,103 @@ class Flags:
 
 
 @dataclass(frozen=True)
+class Why:
+    """What set a flag to its value: the customer line it came from, how, and at which of their turns."""
+    line: int | None
+    source: str   # words (their words matched) | ai_reading (a reader read it) | asked | auto (language) | set (other code)
+    turn: int
+
+
+FLAGS = ("no_calls", "deletion", "language", "mood")
+
+
+class Owner:
+    """Roadmap D2: the one place a call keeps what it knows. The session's old attribute names delegate to it (session.py,
+    `_owned`), so every reader and writer of a flag, the notes or a reading goes through here, and a flag remembers the
+    line that set it."""
+
+    def __init__(self, notes: Any = None) -> None:
+        from .call_memory import EMPTY
+
+        self.no_calls = False      # they said "don't call me": no call-back offers; the lead becomes Do-Not-Call
+        self.deletion = False      # they asked us to delete their recording / number (a person decides)
+        self.language: str | None = None   # "english" / "hindi" once the customer asks for one (or keeps speaking it)
+        self.mood: str | None = None       # irritated / busy / friendly / brief, from their words
+        self.why: dict[str, Why] = {}      # flag -> what set it to its present value
+        self.notes = notes if notes is not None else EMPTY  # call_memory.Memory: what they told us on this call
+        self.newer_notes: Any = None       # newer notes, not in use until the next reply
+        self.cut_answer: str | None = None  # her last answer the customer cut off (until one plays out)
+        self.meant: dict = {}              # what a line wants of the call (line_reader)
+        self.ask_reads: dict = {}          # lines that ask for the rate, a date or a number (_check_asks)
+        self.end_reads: dict = {}          # lines that may turn us down, as the AI read them (_check_refusal)
+        self.order_reads: dict = {}        # lines whose number was read twice (_check_order)
+
+    def put(self, field_name: str, value: Any, *, line: int | None = None, turn: int = 0, source: str = "set") -> None:
+        """Set one field; a flag that changes remembers why."""
+        if field_name in FLAGS and getattr(self, field_name) != value:
+            self.why[field_name] = Why(line, source, int(turn or 0))
+        setattr(self, field_name, value)
+
+
+def wants_no_calls(metrics: dict[str, Any] | None, analysis_says: bool = False) -> bool:
+    """Roadmap D2: the ONE Do-Not-Call decision for a call. The call heard it (its flag: their words, or a reader that
+    read it), or the analysis read it in the whole call. Either is enough: the team's rule (30 Nov) is that "don't call me"
+    means we never call them again; a wrong mark is undone in the lead's form, a missed one calls them again."""
+    return bool((metrics or {}).get("no_calls")) or bool(analysis_says)
+
+
+def mark_do_not_call(db: Any, lead: Any, call: Any, *, by: str) -> bool:
+    """The lead becomes Do-Not-Call, once, with the activity log saying why (by: "the call" | "the analysis"). Phone calls
+    only: a browser rehearsal never changes a lead. One call marks a lead at most once: when a person has changed it
+    back since, a later analysis of the same call leaves their choice alone. -> whether it was marked now."""
+    if lead is None or getattr(call, "channel", None) != "phone" or lead.status == "dnc":
+        return False
+    from sqlalchemy import select
+
+    from ..models import ActivityLog
+    from . import audit
+
+    marked = db.scalars(select(ActivityLog.details).where(
+        ActivityLog.action == "lead.dnc", ActivityLog.target_type == "lead", ActivityLog.target_id == str(lead.id))).all()
+    if any(isinstance(d, dict) and d.get("call_uuid") == call.uuid for d in marked):
+        return False
+
+    lead.status = "dnc"
+    who = f"{lead.name} ({lead.phone})" if lead.name else lead.phone
+    why = ((call.metrics or {}).get("flags_why") or {}).get("no_calls") if isinstance(call.metrics, dict) else None
+    audit.record(db, area="leads", action="lead.dnc", actor="",
+                 summary=f"Marked lead {who} Do-Not-Call: they asked not to be called on the call",
+                 target_type="lead", target_id=lead.id,
+                 details={"call_uuid": call.uuid, "decided_by": by, **({"heard": why} if why else {})})
+    log.info("lead %s marked Do-Not-Call by %s: the customer asked not to be called (call %s)", lead.id, by, call.uuid)
+    return True
+
+
+def earlier_facts(db: Any, calls: list[Any]) -> tuple[Any, ...]:
+    """What the customer told on earlier calls (`calls`: their conversations, newest first), from those calls' saved
+    states: every "told" fact of their own call notes; the newest call wins a topic. -> call_memory.Earlier items."""
+    from sqlalchemy import select
+
+    from ..models import CallStateRecord
+    from .call_memory import Earlier
+
+    ids = [c.id for c in calls]
+    if not ids:
+        return ()
+    records = {r.call_id: r for r in db.scalars(select(CallStateRecord).where(CallStateRecord.call_id.in_(ids))).all()}
+    out: dict[str, Earlier] = {}
+    for c in calls:
+        record = records.get(c.id)
+        facts = (record.data or {}).get("facts") if record is not None and isinstance(record.data, dict) else None
+        for f in facts if isinstance(facts, list) else []:
+            if (isinstance(f, dict) and f.get("status") == "told" and f.get("source") == "call_notes"
+                    and isinstance(f.get("topic"), str) and f["topic"] not in out):
+                out[f["topic"]] = Earlier(f["topic"], str(f.get("value") or ""), str(c.uuid),
+                                          f.get("line") if isinstance(f.get("line"), int) else None)
+    return tuple(out[t] for t in sorted(out))
+
+
+@dataclass(frozen=True)
 class CallState:
     version: str
     turn: int
@@ -68,11 +172,12 @@ class CallState:
     cut_answer: str | None          # her last answer the customer cut off
     line_counts: dict[str, int]     # messages by status
     unanswered: int                 # messages nobody answered (status unanswered or no_final)
+    why: dict[str, dict[str, Any]] = field(default_factory=dict)  # flag -> the line, source and turn that set it (D2)
 
     @property
     def settled(self) -> frozenset[str]:
-        """The topics the state counts as settled: told, or settled by the plan."""
-        return frozenset(f.topic for f in self.facts if f.status in ("told", "settled"))
+        """The topics the state counts as settled: told (on this call or an earlier one), or settled by the plan."""
+        return frozenset(f.topic for f in self.facts if f.status in ("told", "settled", "earlier"))
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -121,9 +226,17 @@ def project(session: Any) -> CallState:
     to_line = _history_lines(session)
     facts = [Fact(topic=t, value=str(k.value or ""), status=str(k.status), line=to_line.get(int(k.line or 0)),
                   source="call_notes") for t, k in sorted(topics.items())]
+    # told on an earlier call (D2; only with "Remember earlier calls" on): its line is a line of THAT call
+    earlier = {e.topic: e for e in getattr(notes, "earlier", ()) or () if e.topic not in topics}
+    from .call_memory import DAY_RELATIVE  # (a date from an earlier call is kept, but not as settled: she asks again)
+
+    facts += [Fact(topic=e.topic, value=e.value, status="earlier_dated" if e.topic in DAY_RELATIVE else "earlier",
+                   line=e.line, source=f"earlier_call:{e.call}") for e in earlier.values()]
     plan = getattr(session, "_plan", None)
     plan_settled = tuple(sorted((getattr(plan, "settled", None) or {}).keys()))
     for topic in plan_settled:
+        if topic in earlier and topic not in DAY_RELATIVE:
+            continue
         if topic not in topics or topics[topic].status != "told":
             shown = (getattr(plan, "settled", None) or {}).get(topic) or ""
             facts = [f for f in facts if f.topic != topic]
@@ -144,7 +257,8 @@ def project(session: Any) -> CallState:
                     language=getattr(session, "language_pref", None), mood=getattr(session, "mood", None),
                     busy=getattr(session, "mood", None) == "busy"),
         questions=dict(sorted(asked.items())), cut_answer=getattr(session, "cut_answer", None),
-        line_counts=dict(counts), unanswered=counts.get("unanswered", 0) + counts.get("no_final", 0))
+        line_counts=dict(counts), unanswered=counts.get("unanswered", 0) + counts.get("no_final", 0),
+        why={name: asdict(w) for name, w in sorted((getattr(getattr(session, "owned", None), "why", None) or {}).items())})
 
 
 def difference(state: CallState) -> dict[str, list[str]] | None:

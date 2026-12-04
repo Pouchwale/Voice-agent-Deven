@@ -22,7 +22,7 @@ from .metering import scope
 from .prompts import CALL_REASONS, OBJECTION_TAGS, build_analysis_prompt
 from .repo import run_db
 from ..schemas import call_list_out, lead_out
-from . import audit
+from . import call_state
 
 log = logging.getLogger("analysis")
 settings = get_settings()
@@ -218,8 +218,11 @@ def _save(call_uuid: str, result: dict[str, Any], status: str, error: str | None
                                                   call.from_number if inbound else call.to_number),
                 # also kept on the call: a caller without a lead (international) is remembered by number
                 **{f"customer_{k}": v for k, v in found.items()},
-                # "never call me again" as the whole call shows it (not "call me later"): the lead becomes Do-Not-Call
-                "asked_not_to_be_called": _yes(result.get("asked_not_to_be_called")),
+                # "never call me again" (not "call me later"): what this analysis read in the whole call, and the one
+                # decision (roadmap D2, call_state.wants_no_calls: heard on the call, or read here): the lead becomes
+                # Do-Not-Call
+                "analysis_no_calls": _yes(result.get("asked_not_to_be_called")),
+                "asked_not_to_be_called": call_state.wants_no_calls(metrics, _yes(result.get("asked_not_to_be_called"))),
                 # a request to delete their recording / number, heard on the call or found here: a person decides
                 "deletion_request": _yes(result.get("deletion_request")) or bool(metrics.get("deletion_request")),
             }
@@ -247,16 +250,11 @@ def _save(call_uuid: str, result: dict[str, Any], status: str, error: str | None
                 for k, v in found.items():
                     if v and not (getattr(lead, k) or "").strip():
                         setattr(lead, k, v)
-            if (call.metrics or {}).get("asked_not_to_be_called") and lead.status != "dnc":
+            if (call.metrics or {}).get("asked_not_to_be_called"):
                 # the team's rule (2026-11-30): "don't call me" means we never call them again. Campaigns and "Call
                 # now" skip a Do-Not-Call lead; the team can change it back in the lead's edit form. The activity log
-                # says why (the dashboard's log covers every change, this automatic one too).
-                lead.status = "dnc"
-                who = f"{lead.name} ({lead.phone})" if lead.name else lead.phone
-                audit.record(db, area="leads", action="lead.dnc", actor="",
-                             summary=f"Marked lead {who} Do-Not-Call: they asked not to be called on the call",
-                             target_type="lead", target_id=lead.id, details={"call_uuid": call.uuid})
-                log.info("lead %s marked Do-Not-Call: the customer asked not to be called (call %s)", lead.id, call.uuid)
+                # says why. Usually the call itself marked it when it ended (roadmap D2: one decision, call_state).
+                call_state.mark_do_not_call(db, lead, call, by="the analysis")
         db.commit()
         db.refresh(call)
         out = call_list_out(call)

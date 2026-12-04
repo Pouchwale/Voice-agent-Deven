@@ -23,6 +23,7 @@ from sqlalchemy import and_, or_, select
 
 from ..db import SessionLocal, utcnow
 from ..models import ACTIVE_CALL_STATUSES, Call, Lead, TranscriptTurn
+from . import call_state
 from .prompts import NOTES_LABEL, day_label, redact_private, relative_age
 
 MAX_CHARS = 1800                     # part of every LLM request (cached only within one call): keep it small
@@ -69,7 +70,22 @@ def caller_memory(lead_id: int | None, exclude_call_uuid: str | None = None, *, 
         calls = sorted(db.scalars(q).all(), key=_when, reverse=True)
         dropped_call, turns = _just_dropped(db, calls, now)
         notes = _team_notes(lead) if lead is not None and direction != "inbound" else ""
-        return _render(calls, dropped_call, turns, notes, leadless=lead is None, now=now)
+        text = _render(calls, dropped_call, turns, notes, leadless=lead is None, now=now)
+        earlier = call_state.earlier_facts(db, [c for c in calls if _is_conversation(c)])
+        return Remembered(text, earlier) if earlier and text else text
+
+
+class Remembered(str):
+    """The caller memory's text, which also carries the topics earlier calls learnt, each with its proof (roadmap D2:
+    call_state.earlier_facts): the session puts them in the call notes, so the plan never has her ask them again. It is
+    passed on wherever the text goes; anything that only reads the text sees a plain string."""
+
+    earlier: tuple[Any, ...]
+
+    def __new__(cls, text: str, earlier: tuple[Any, ...] = ()) -> "Remembered":
+        made = super().__new__(cls, text)
+        made.earlier = tuple(earlier)
+        return made
 
 
 # ---------------------------------------------------------------- loading helpers

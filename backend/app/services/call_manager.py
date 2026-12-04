@@ -29,7 +29,7 @@ from ..db import SessionLocal, UTCDateTime, utcnow
 from ..defaults import DEFAULT_AGENT_SETTINGS
 from ..models import ACTIVE_CALL_STATUSES, Call, CampaignLead, Lead, TranscriptTurn
 from ..schemas import call_list_out, iso as _iso, lead_out
-from . import alerts, compliance, inbound_audio, metering, preflight, spend_caps, steady_voice, telephony
+from . import alerts, call_state, compliance, inbound_audio, metering, preflight, spend_caps, steady_voice, telephony
 from . import stamp as version_stamp
 from .agent_config import load_agent_settings, settings_and_revision
 from .analysis import RETRY_AFTER_SEC, analyze_call
@@ -993,6 +993,10 @@ class CallManager:
                 # inbound: only a real conversation counts as "called"; a missed inbound call is never 'failed'
                 if lead is not None and lead.status != "dnc" and (call.direction != "inbound" or talked):
                     lead.status = "called"
+                # roadmap D2: "don't call me" heard on the call makes the lead Do-Not-Call now, not only once (and if)
+                # the analysis runs; the analysis takes the same decision again with the whole call (call_state)
+                if call_state.wants_no_calls({"no_calls": getattr(session, "no_calls", False)}):
+                    call_state.mark_do_not_call(db, lead, call, by="the call")
                 db.commit()
 
         await run_db(lead_update)
