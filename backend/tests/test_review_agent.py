@@ -614,6 +614,10 @@ def test_model_parameters_and_retries(monkeypatch):
 # ---------------------------------------------------------------- API
 def test_review_api(fresh, monkeypatch):
     monkeypatch.setattr(review, "_ask_json", FakeModel())
+    # the one-click approve is the rollback of roadmap G2's gate switch (tests/test_review_proposals.py covers the
+    # governed path, and that this endpoint refuses while the gate is on)
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "proposal_gate", False)
 
     class Models:
         async def list(self):

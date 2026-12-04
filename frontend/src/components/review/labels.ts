@@ -62,6 +62,7 @@ export const SOURCE_LABEL: Record<SettingsChangeSource, string> = {
   undo: "Undo",
   reset: "Reset",
   upgrade: "Version update",
+  proposal: "Proposal",
 };
 
 export const SEVERITY_LABEL: Record<1 | 2 | 3, string> = { 1: "Minor", 2: "Hurt the call", 3: "Lost the customer" };

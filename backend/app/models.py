@@ -475,3 +475,33 @@ class FindingFeedback(Base):
     by: Mapped[str] = mapped_column(String(60))
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class ChangeProposal(Base):
+    """A change to what Heer is told, on its governed path (roadmap G2, services/review/proposals.py): drafted from a
+    finding, a review suggestion, feedback on a call or a data answer; free checks; a named approver (two for a fact);
+    the paid gate (or an override with a reason); applied with history and undo. Lessons and code tickets are never
+    applied by the system."""
+
+    __tablename__ = "change_proposals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String(20))             # finding | suggestion | call_feedback | data_answer
+    source_ref: Mapped[Any] = mapped_column(JSONText, default=dict)
+    target_kind: Mapped[str] = mapped_column(String(20))        # setting | kb_section | lesson | code_ticket
+    target_key: Mapped[str] = mapped_column(String(60), default="")
+    title: Mapped[str] = mapped_column(String(300), default="")
+    rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    base_value: Mapped[Any] = mapped_column(JSONText, nullable=True)
+    proposed_value: Mapped[Any] = mapped_column(JSONText, nullable=True)
+    case: Mapped[Any] = mapped_column(JSONText, nullable=True)   # the regression case {history, line, must, must_not}
+    drafted_by: Mapped[str] = mapped_column(String(60), default="")
+    status: Mapped[str] = mapped_column(String(12), default="draft", index=True)
+    checks: Mapped[Any] = mapped_column(JSONText, nullable=True)
+    gate: Mapped[Any] = mapped_column(JSONText, nullable=True)
+    approvals: Mapped[Any] = mapped_column(JSONText, default=list)
+    change_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the settings history entry it made
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(60), default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

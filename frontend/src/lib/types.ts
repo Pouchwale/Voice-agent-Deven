@@ -992,7 +992,7 @@ export interface AnalyticsParams {
 // ---------------------------------------------------------------------------
 
 /** "upgrade": a version update replaced shipped texts the team had never changed (e.g. version 10, 2026-11-30). */
-export type SettingsChangeSource = "settings" | "review" | "undo" | "reset" | "upgrade";
+export type SettingsChangeSource = "settings" | "review" | "undo" | "reset" | "upgrade" | "proposal";
 
 export interface SettingsChangeEntry {
   id: number;
@@ -1439,4 +1439,39 @@ export interface ValidationEstimate {
   tokens: number;
   usd: number | null;
   model: string;
+}
+
+/** Roadmap G2: a change on its governed path. */
+export type ProposalAction = "edit" | "approve" | "override" | "apply" | "undo" | "reject" | "close";
+
+export interface ChangeProposal {
+  id: number;
+  source: "finding" | "suggestion" | "call_feedback" | "data_answer";
+  source_ref: Record<string, unknown>;
+  target_kind: "setting" | "kb_section" | "lesson" | "code_ticket";
+  target_key: string;
+  target_label: string;
+  title: string;
+  rationale: string | null;
+  base_value: unknown;
+  proposed_value: unknown;
+  case: { history: { role: string; text: string }[]; line: string; must: string[]; must_not: string[] } | null;
+  drafted_by: string;
+  status: "draft" | "checked" | "approved" | "applied" | "undone" | "rejected" | "ticket" | "done";
+  checks: { ok: boolean; valid: string | null; fact: string | null; guard: string[]; injection: string[] } | null;
+  gate: {
+    result?: "passed" | "failed";
+    reasons?: string[];
+    old?: { passed: number; n: number };
+    new?: { passed: number; n: number };
+    override?: { by: string; reason: string; at: string };
+  } | null;
+  approvals: { by: string; at: string }[];
+  approvers_needed: number;
+  change_id: number | null;
+  note: string | null;
+  created_by: string;
+  created_at: string | null;
+  blocked_by: string | null;
+  effect?: { category: string; after_calls: number; ready: boolean; rate_before: number | null; rate_after: number | null } | null;
 }

@@ -19,6 +19,7 @@ import { formatAiCost, formatShortDateTime, formatTime, formatUsd, pluralize } f
 import type { ReviewMethod, ReviewRunSummary, ReviewStatus, ReviewSuggestion } from "@/lib/types";
 import { categoryLabel, SUGGESTION_STATUS_LABEL } from "./labels";
 import { DataRequestsCard } from "./DataRequestsCard";
+import { ProposalsCard } from "./ProposalsCard";
 import { RunDrawer } from "./RunDrawer";
 import { SuggestionCard, useRefreshReview } from "./SuggestionCard";
 
@@ -128,6 +129,7 @@ export function ReviewView() {
         </Link>{" "}
         (roadmap F4: blind labels from two people, planted mistakes, clean calls).
       </p>
+      <ProposalsCard />
       <DataRequestsCard />
       <RunsCard runs={runs.data} error={runs.error} onRetry={() => void runs.mutate()} onOpen={setOpenRun} />
       <DecisionsCard onOpenRun={setOpenRun} />

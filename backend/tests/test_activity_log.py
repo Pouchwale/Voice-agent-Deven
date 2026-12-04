@@ -99,7 +99,9 @@ def test_reset_and_undo_are_logged(client):
     assert len(_new(client, mark)) == 3
 
 
-def test_an_approved_review_suggestion_is_one_entry_and_a_rejected_one_too(client):
+def test_an_approved_review_suggestion_is_one_entry_and_a_rejected_one_too(client, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "proposal_gate", False)  # (the one-click path: roadmap G2's rollback)
     current = client.get("/api/settings").json()["closing_line"]
     with SessionLocal() as db:
         run = ReviewRun(trigger="manual", status="done", model="gpt-4o-mini", call_count=1)

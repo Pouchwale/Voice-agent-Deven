@@ -16,7 +16,8 @@ from ..services.llm import review_client
 from ..services.repo import run_db
 from ..services.review import agent as review
 from ..services.review import data_requests
-from ..services.review import validation
+from ..services.review import proposals, validation
+from ..config import get_settings
 from ..services.review.prompts import FIELD_HELP, FIELD_RULES, ISSUE_CATEGORIES
 
 router = APIRouter(prefix="/api/review", tags=["review"])
@@ -119,7 +120,12 @@ async def suggestions(status: str | None = None, limit: int = 100):
 
 @router.post("/suggestions/{suggestion_id}/approve")
 async def approve(suggestion_id: int, body: dict[str, Any] = Body(default={})):
-    """Approve (optionally with an edited value). 409 if the setting changed since: repeat with force=true."""
+    """Approve (optionally with an edited value). 409 if the setting changed since: repeat with force=true.
+    Roadmap G2: with the test gate on (PROPOSAL_GATE, the default) a suggestion is approved through its proposal
+    (POST /suggestions/{id}/propose); this one-click path is the gate switch's rollback only."""
+    if get_settings().proposal_gate:
+        raise HTTPException(409, "Approving goes through a proposal now: a named approver and the test (or an "
+                                 "override with a reason). Use “Make a proposal”.")
     try:
         out = await run_db(review.approve, suggestion_id, body.get("value"), bool(body.get("force")))
     except review.ReviewError as e:
@@ -246,3 +252,85 @@ async def finding_feedback(report_id: int, body: dict[str, Any] = Body(default={
 @router.get("/validation/feedback")
 async def finding_feedback_summary():
     return await run_db(validation.feedback_summary)
+
+
+# ---------------------------------------------------------------------- the governed path (roadmap G2)
+def _praise(e: proposals.ProposalError) -> None:
+    raise HTTPException(e.status, str(e)) from None
+
+
+async def _after_settings_change() -> None:
+    """Like every settings change: keep the ready-made clips in step (a no-op unless a spoken line changed)."""
+    saved = await run_db(agent_config.load_agent_settings)
+    inbound_audio.schedule_prewarm(saved)
+    steady_voice.schedule(saved)
+
+
+@router.post("/suggestions/{suggestion_id}/propose", status_code=201)
+async def propose_suggestion(suggestion_id: int, body: dict[str, Any] = Body(default={})):
+    """A review suggestion becomes a proposal (optionally with an edited value)."""
+    try:
+        out = await run_db(proposals.from_suggestion, suggestion_id, str(body.get("by") or ""))
+        if body.get("value") is not None and body.get("value") != out["proposed_value"]:
+            out = await run_db(lambda: proposals.edit(out["id"], str(body.get("by") or ""),
+                                                      proposed_value=body.get("value")))
+        return out
+    except proposals.ProposalError as e:
+        _praise(e)
+
+
+@router.get("/proposals")
+async def list_proposals(status: str | None = None):
+    return await run_db(proposals.list_proposals, status)
+
+
+@router.post("/proposals", status_code=201)
+async def create_proposal(body: dict[str, Any] = Body(default={})):
+    """A proposal from a finding, feedback on a call, or a data answer (or a ticket for a lesson or the code)."""
+    try:
+        return await run_db(lambda: proposals.create(
+            source=str(body.get("source") or ""), target_kind=str(body.get("target_kind") or ""),
+            target_key=str(body.get("target_key") or ""), title=str(body.get("title") or ""),
+            proposed_value=body.get("proposed_value"), rationale=str(body.get("rationale") or ""),
+            case=body.get("case"), source_ref=body.get("source_ref") if isinstance(body.get("source_ref"), dict) else {},
+            by=str(body.get("by") or "")))
+    except proposals.ProposalError as e:
+        _praise(e)
+
+
+@router.get("/proposals/{proposal_id}")
+async def get_proposal(proposal_id: int):
+    try:
+        return await run_db(proposals.get, proposal_id)
+    except proposals.ProposalError as e:
+        _praise(e)
+
+
+@router.post("/proposals/{proposal_id}/{action}")
+async def proposal_action(proposal_id: int, action: str, body: dict[str, Any] = Body(default={})):
+    """edit | approve | override | apply | undo | reject | close (a ticket). Every one needs a name ("by")."""
+    by = str(body.get("by") or "")
+    try:
+        if action == "edit":
+            out = await run_db(lambda: proposals.edit(proposal_id, by, proposed_value=body.get("proposed_value"),
+                                                      case=body.get("case"), title=body.get("title")))
+        elif action == "approve":
+            out = await run_db(proposals.approve, proposal_id, by)
+        elif action == "override":
+            out = await run_db(proposals.override_gate, proposal_id, by, str(body.get("reason") or ""))
+        elif action == "apply":
+            out = await run_db(proposals.apply, proposal_id, by, bool(body.get("force")))
+            await _after_settings_change()
+        elif action == "undo":
+            out = await run_db(proposals.undo, proposal_id, by)
+            await _after_settings_change()
+        elif action == "reject":
+            out = await run_db(proposals.reject, proposal_id, by, str(body.get("note") or ""))
+        elif action == "close":
+            out = await run_db(proposals.close_ticket, proposal_id, by, str(body.get("note") or ""))
+        else:
+            raise HTTPException(404, "Unknown action.")
+    except proposals.ProposalError as e:
+        _praise(e)
+    await review.publish()
+    return out

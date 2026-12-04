@@ -50,6 +50,8 @@ import type {
   DataRequest,
   DataRequestStatus,
   ValidationRunRole,
+  ChangeProposal,
+  ProposalAction,
 } from "./types";
 
 /** Error thrown for non-2xx responses and network failures. `status` 0 = network/offline. */
@@ -292,6 +294,7 @@ export const keys = {
   reviewSuggestions: (status?: ReviewSuggestionStatus) => `/api/review/suggestions${qs({ status })}`,
   reviewDataRequests: (status?: DataRequestStatus) => `/api/review/data-requests${qs({ status })}`,
   validationSets: "/api/review/validation/sets",
+  proposals: (status?: string) => `/api/review/proposals${qs({ status })}`,
   validationLabelling: (setId: number, by: string) => `/api/review/validation/sets/${setId}/label${qs({ by })}`,
   validationReport: (setId: number, bar: number) => `/api/review/validation/sets/${setId}/report${qs({ bar: String(bar) })}`,
   validationEstimate: (setId: number, model: string) => `/api/review/validation/sets/${setId}/estimate${qs({ model })}`,
@@ -502,6 +505,11 @@ export const api = {
         method: "POST",
         body: { model, role, by, confirmed: true },
       }),
+    /** Roadmap G2: a review suggestion becomes a proposal (optionally with an edited value). */
+    propose: (id: number, by: string, value?: unknown) =>
+      request<ChangeProposal>(`/api/review/suggestions/${id}/propose`, { method: "POST", body: value === undefined ? { by } : { by, value } }),
+    proposalAction: (id: number, action: ProposalAction, body: Record<string, unknown>) =>
+      request<ChangeProposal>(`/api/review/proposals/${id}/${action}`, { method: "POST", body }),
     findingFeedback: (reportId: number, turn: string, category: string, verdict: "agree" | "disagree", by: string) =>
       request<unknown>(`/api/review/reports/${reportId}/feedback`, { method: "POST", body: { turn, category, verdict, by } }),
   },

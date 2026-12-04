@@ -84,6 +84,9 @@ class Settings(BaseSettings):
     # Roadmap D1: the call's typed state (services/call_state.py), built in shadow after every reply and saved when the
     # call ends (table call_states). It changes nothing a call does; off: not built, not saved (the rollback switch).
     call_state_v1: bool = True
+    # roadmap G2: a proposal is applied only after the paid gate passed (or a named person overrode it with a reason);
+    # off = every proposal needs an override reason (the gate is never run)
+    proposal_gate: bool = True
 
     # --- Sarvam (STT + TTS) ---
     sarvam_api_key: str = ""
