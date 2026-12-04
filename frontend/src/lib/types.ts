@@ -237,6 +237,71 @@ export interface CallDetail extends CallListItem {
   usage?: Usage | null;
   /** Which versions made the call (roadmap H-C; null: a call from before stamps). */
   stamp?: CallStamp | null;
+  /** The sales results that followed this call (roadmap H-B). */
+  outcomes?: { stage: OutcomeStage; label: string; happened_on: string; value_inr: number | null; corrected: boolean }[];
+}
+
+/** A sales result (roadmap H-B): an append-only ledger, a correction being a new entry. */
+export type OutcomeStage = "contacted" | "interested" | "quote_sent" | "sample_sent" | "won" | "lost" | "withdrawn";
+
+export interface OutcomeItem {
+  id: number;
+  stage: OutcomeStage;
+  label: string;
+  /** YYYY-MM-DD, India time: the day it happened. */
+  happened_on: string;
+  value_inr: number | null;
+  lost_reason: string | null;
+  note: string | null;
+  entered_by: string;
+  source: "manual" | "import";
+  /** The entry this one corrects. */
+  corrects_id: number | null;
+  /** A newer entry corrected this one. */
+  corrected: boolean;
+  created_at: string;
+  /** The conversation it followed (its stamp names the versions that made it). */
+  call: { uuid: string; at: string; release: string | null; settings_rev: number | null } | null;
+}
+
+export interface LeadOutcomes {
+  lead_id: number;
+  current: OutcomeItem | null;
+  items: OutcomeItem[];
+  stages: { value: OutcomeStage; label: string }[];
+}
+
+export interface OutcomeInput {
+  stage: OutcomeStage;
+  happened_on: string;
+  value_inr?: number | string | null;
+  lost_reason?: string | null;
+  note?: string | null;
+  entered_by: string;
+  corrects_id?: number | null;
+}
+
+export interface OutcomeImportRow {
+  line: number;
+  phone: string;
+  stage: string;
+  date: string;
+  status: "new" | "already" | "error";
+  problems: string[];
+  warnings: string[];
+  lead_id?: number;
+  lead?: string;
+  stage_label?: string;
+  happened_on?: string;
+  value_inr?: number | null;
+}
+
+export interface OutcomeImportPlan {
+  rows: OutcomeImportRow[];
+  counts: { new: number; already: number; error: number };
+  entered_by: string | null;
+  /** After an import: how many were added. */
+  added?: number;
 }
 
 /** Which versions made a call (roadmap H-C), read with its settings when it was dialled, answered or started. Every

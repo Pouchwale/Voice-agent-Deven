@@ -45,6 +45,7 @@ model Lead {
   interestSetAt DateTime?     @map("interest_set_at") // when a person last set the interest (R7)
   calls        Call[]
   campaigns    CampaignLead[]
+  outcomes     Outcome[]
 
   @@index([status], map: "ix_leads_status")
   @@index([interest], map: "ix_leads_interest")
@@ -124,10 +125,12 @@ model Call {
   error          String?
   createdAt      DateTime         @default(now()) @map("created_at")
   isTest         Boolean?         @default(false) @map("is_test")   // a team test call, marked itself (roadmap H-A)
+  stamp          String?                              // JSON: which versions made it (roadmap H-C, services/stamp.py)
   lead           Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
   campaign       Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   turns          TranscriptTurn[]
   reviewReports  ReviewCallReport[]
+  outcomes       Outcome[]
 
   @@index([providerCallId], map: "ix_calls_provider_call_id")
   @@index([leadId], map: "ix_calls_lead_id")
@@ -280,4 +283,55 @@ model Alert {
   error     String?  // why a channel failed, or "no alert channel is set"
 
   @@map("alerts")
+}
+
+// One paid AI request (roadmap F1, backend services/metering.py): what it was for, its tokens and what it cost. No
+// foreign keys: the record of what was spent outlives a deleted call or review run.
+model AiUsage {
+  id              Int      @id @default(autoincrement())
+  at              DateTime @default(now())
+  kind            String   // reply | line_reader | ... | analysis | review | provider_check
+  model           String   @default("")
+  status          String   @default("ok") // ok | failed | stopped
+  error           String?
+  inputTokens     Int?     @map("input_tokens")
+  cachedTokens    Int?     @map("cached_tokens")
+  outputTokens    Int?     @map("output_tokens")
+  reasoningTokens Int?     @map("reasoning_tokens")
+  ms              Int?
+  costUsd         Float?   @map("cost_usd") // at the day's price; null: no price
+  callUuid        String?  @map("call_uuid")
+  reviewRunId     Int?     @map("review_run_id")
+
+  @@index([at], map: "ix_ai_usage_at")
+  @@index([callUuid], map: "ix_ai_usage_call_uuid")
+  @@index([reviewRunId], map: "ix_ai_usage_review_run_id")
+  @@map("ai_usage")
+}
+
+// One sales result of a lead (roadmap H-B, backend services/outcomes.py): an append-only ledger. A correction is a
+// new row naming the one it replaces; a row goes only with its lead.
+model Outcome {
+  id          Int       @id @default(autoincrement())
+  leadId      Int       @map("lead_id")
+  stage       String    // contacted | interested | quote_sent | sample_sent | won | lost | withdrawn (a correction)
+  happenedOn  DateTime  @map("happened_on") // a day, stored as YYYY-MM-DD (India time)
+  valueInr    Int?      @map("value_inr")
+  lostReason  String?   @map("lost_reason")
+  note        String?
+  enteredBy   String    @map("entered_by")
+  source      String    @default("manual") // manual | import
+  correctsId  Int?      @map("corrects_id")
+  callId      Int?      @map("call_id")     // the conversation it followed
+  importKey   String?   @unique @map("import_key")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  lead        Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  call        Call?     @relation(fields: [callId], references: [id], onDelete: SetNull)
+  corrects    Outcome?  @relation("Corrections", fields: [correctsId], references: [id], onDelete: Cascade)
+  correctedBy Outcome[] @relation("Corrections")
+
+  @@index([leadId, happenedOn], map: "ix_outcomes_lead")
+  @@index([correctsId], map: "ix_outcomes_corrects_id")
+  @@index([callId], map: "ix_outcomes_call_id")
+  @@map("outcomes")
 }

@@ -33,6 +33,9 @@ import type {
   ReviewMethod,
   ReviewModelChoice,
   MonthSpend,
+  LeadOutcomes,
+  OutcomeImportPlan,
+  OutcomeInput,
   ReviewRunDetail,
   ReviewRunSummary,
   ReviewStatus,
@@ -259,6 +262,7 @@ export const keys = {
     })}`,
   activeCalls: "/api/calls/active",
   leadTimeline: (id: number) => `/api/leads/${id}/timeline`,
+  leadOutcomes: (id: number) => `/api/leads/${id}/outcomes`,
   inboundSummary: (p: { from?: string; to?: string } = {}) => `/api/inbound/summary${qs({ from: p.from, to: p.to })}`,
   inboundSetup: "/api/inbound/setup",
   call: (uuid: string) => `/api/calls/${encodeURIComponent(uuid)}`,
@@ -327,6 +331,25 @@ export const api = {
     board: (search = "", limit = 50) => request<BoardResponse>(keys.board(search, limit)),
     templateUrl: () => apiUrl("/api/leads/template"),
     timeline: (id: number) => request<LeadTimeline>(keys.leadTimeline(id)),
+  },
+  /** Sales results (roadmap H-B). */
+  outcomes: {
+    list: (leadId: number) => request<LeadOutcomes>(keys.leadOutcomes(leadId)),
+    add: (leadId: number, body: OutcomeInput) =>
+      request<LeadOutcomes>(keys.leadOutcomes(leadId), { method: "POST", body }),
+    preview: (file: File, enteredBy: string) => {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("entered_by", enteredBy);
+      return request<OutcomeImportPlan>("/api/outcomes/import/preview", { method: "POST", body: form, timeoutMs: 120_000 });
+    },
+    import: (file: File, enteredBy: string) => {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("entered_by", enteredBy);
+      return request<OutcomeImportPlan>("/api/outcomes/import", { method: "POST", body: form, timeoutMs: 120_000 });
+    },
+    templateUrl: () => apiUrl("/api/outcomes/template"),
   },
 
   inbound: {

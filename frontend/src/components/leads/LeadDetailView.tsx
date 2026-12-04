@@ -39,6 +39,7 @@ import { api, ApiError, errorMessage, keys } from "@/lib/api";
 import { formatDateTime, formatNumber, formatPhone, isCallActive, leadName, telHref } from "@/lib/format";
 import type { LeadWithCalls } from "@/lib/types";
 import { LeadFormModal } from "./LeadFormModal";
+import { SalesResultCard } from "./SalesResultCard";
 
 function Detail({ label, children, icon }: { label: string; children: ReactNode; icon?: ReactNode }) {
   return (
@@ -216,6 +217,7 @@ export function LeadDetailView({ id }: { id: number }) {
         </Card>
 
         <div className="flex min-w-0 flex-col gap-5 lg:col-span-2">
+          <SalesResultCard leadId={lead.id} />
           {lead.last_summary ? (
             <section className="rounded-xl border border-line bg-canvas p-5" data-anim>
               <p className="text-[13px] font-medium text-muted">Latest call summary</p>

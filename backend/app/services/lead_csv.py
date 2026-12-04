@@ -33,15 +33,16 @@ TEMPLATE_CSV = ("name,phone,company,city,email,source,notes\n"
                 "Priya Patel,+91 98250 12345,Organic Roots,Pune,,Website,Needs stand-up pouches\n")
 
 
-def map_columns(headers: list[str]) -> dict[str, str]:
-    """field -> CSV header, matched case-insensitively against COLUMN_ALIASES."""
+def map_columns(headers: list[str], aliases: dict[str, tuple[str, ...]] | None = None) -> dict[str, str]:
+    """field -> CSV header, matched case-insensitively against COLUMN_ALIASES (or other `aliases`: the sales-result
+    sheet, services/outcomes.py)."""
     mapping: dict[str, str] = {}
-    norm = {h: h.strip().lower().replace("_", " ") for h in headers}
-    for field, aliases in COLUMN_ALIASES.items():
+    norm = {h: (h or "").strip().lower().replace("_", " ") for h in headers}
+    for field, names in (aliases or COLUMN_ALIASES).items():
         for h, n in norm.items():
             if h in mapping.values():
                 continue
-            if n in aliases:
+            if n in names:
                 mapping[field] = h
                 break
     if "phone" not in mapping:  # fuzzy: any header containing phone/mobile/number

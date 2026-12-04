@@ -6,8 +6,9 @@
  * the change that popup confirms (save, reset to defaults, undo). The dashboard has no user accounts, so the name is
  * remembered on this computer to pre-fill that popup next time.
  *
- * No other page asks for a name and no other request carries one. It is a label, not a login: nothing checks that
- * the name is true.
+ * Sales results (roadmap H-B) also say who entered them: their form has a visible "Recorded by" field, pre-filled
+ * from this remembered name, sent as part of the result (not as a header). No other page asks for a name and no
+ * other request carries one. It is a label, not a login: nothing checks that the name is true.
  */
 
 export const ACTOR_STORAGE_KEY = "va-actor-name";

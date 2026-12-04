@@ -1,10 +1,10 @@
 """SQLAlchemy models. Mirrored 1:1 in frontend/prisma/schema.prisma."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, Date, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base, JSONText, UTCDateTime, utcnow
@@ -337,3 +337,28 @@ class AiUsage(Base):
     cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)  # ai_prices on the day; None: no price
     call_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     review_run_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+
+
+class Outcome(Base):
+    """One sales result of a lead (roadmap H-B, services/outcomes.py), in an append-only ledger: a row is never changed
+    or removed. A correction is a new row naming the one it replaces (corrects_id); a row goes only with its lead."""
+
+    __tablename__ = "outcomes"
+    __table_args__ = (Index("ix_outcomes_lead", "lead_id", "happened_on"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id", ondelete="CASCADE"))
+    stage: Mapped[str] = mapped_column(String(20))  # outcomes.STAGES, or "withdrawn" (a correction only)
+    happened_on: Mapped[date] = mapped_column(Date)  # the day it happened (India time), not the day it was entered
+    value_inr: Mapped[int | None] = mapped_column(Integer, nullable=True)  # rupees: a quote, an order
+    lost_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    entered_by: Mapped[str] = mapped_column(String(60))  # whoever entered it (typed in the form, or the sheet's "by")
+    source: Mapped[str] = mapped_column(String(10), default="manual")  # manual | import
+    corrects_id: Mapped[int | None] = mapped_column(ForeignKey("outcomes.id", ondelete="CASCADE"), nullable=True,
+                                                    index=True)
+    # the conversation it followed: the lead's newest phone call with the customer speaking, on or before its day
+    # (that call's stamp, roadmap H-C, names the versions that made it)
+    call_id: Mapped[int | None] = mapped_column(ForeignKey("calls.id", ondelete="SET NULL"), nullable=True, index=True)
+    import_key: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)  # a sheet row's fingerprint
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

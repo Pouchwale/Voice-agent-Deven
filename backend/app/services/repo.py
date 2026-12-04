@@ -12,6 +12,7 @@ from ..db import SessionLocal, utcnow
 from ..models import AiUsage, Call, Lead, ReviewCallReport, ReviewRun, TranscriptTurn
 from ..schemas import call_detail_out, call_list_out, iso, lead_out
 from .events import bus
+from . import outcomes
 from .metering import summary as usage_summary
 
 T = TypeVar("T")
@@ -37,6 +38,7 @@ def get_call_detail_dict(call_uuid: str) -> dict | None:
         out = call_detail_out(call)
         out["review"] = _latest_review(db, call.id)
         out["usage"] = _call_usage(db, call)
+        out["outcomes"] = outcomes.for_call(db, call.id)  # the sales results that followed it (roadmap H-B)
         return out
 
 

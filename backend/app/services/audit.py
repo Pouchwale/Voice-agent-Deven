@@ -41,7 +41,7 @@ MUTATING = ("POST", "PUT", "PATCH", "DELETE")
 # Requests that change nothing (or must never be recorded: the sign-in form carries the password).
 SKIP_PREFIXES = ("/api/auth/",)
 SKIP_PATHS = frozenset({"/api/settings/preview-voice", "/api/settings/test-providers", "/api/campaigns/csv/preview",
-                        "/api/alerts/test"})
+                        "/api/alerts/test", "/api/outcomes/import/preview"})
 IST = timezone(timedelta(hours=5, minutes=30))
 _ACTIVE_CALL = ("queued", "initiated", "ringing", "in_progress")
 
@@ -534,6 +534,9 @@ SPECS: tuple[Spec, ...] = (
          before=_lead_before, body=True),
     Spec("DELETE", "/api/leads/{lead_id}", "leads", "lead.delete", "Deleted a lead", _lead_deleted,
          before=_lead_before),
+    # sales results (roadmap H-B): recorded by routers/outcomes.py with the change (a re-import adding nothing: none)
+    Spec("POST", "/api/leads/{lead_id}/outcomes", "leads", "lead.outcome", "Recorded a sales result"),
+    Spec("POST", "/api/outcomes/import", "leads", "lead.outcome_import", "Imported sales results from a sheet"),
     Spec("POST", "/api/campaigns", "campaigns", "campaign.create", "Created a campaign", _campaign_created("")),
     Spec("POST", "/api/campaigns/csv", "campaigns", "campaign.create", "Created a campaign from a CSV file",
          _campaign_created(" from a CSV file")),

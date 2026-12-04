@@ -15,6 +15,7 @@ import {
   Pencil,
   Phone,
   Trash2,
+  Trophy,
   Upload,
   UserCheck,
   UserPlus,
@@ -61,6 +62,7 @@ import {
 } from "@/lib/format";
 import type { Interest, Lead, LeadSort, LeadStatus, Page } from "@/lib/types";
 import { ImportCsvModal } from "./ImportCsvModal";
+import { OutcomeImportModal } from "./OutcomeImportModal";
 import { LeadFormModal } from "./LeadFormModal";
 
 const SORTS: LeadSort[] = ["created_at", "-created_at", "rating", "-rating", "last_called_at", "-last_called_at", "name", "-name"];
@@ -150,6 +152,7 @@ export function LeadsView() {
   // Modals
   const [showAdd, setShowAdd] = useState(false);
   const [showImport, setShowImport] = useState(params.get("import") === "1");
+  const [showResults, setShowResults] = useState(false);
   const [editing, setEditing] = useState<Lead | null>(null);
   const [deleting, setDeleting] = useState<Lead | null>(null);
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -257,6 +260,9 @@ export function LeadsView() {
             </ButtonLink>
             <Button variant="secondary" icon={<Upload />} onClick={() => setShowImport(true)}>
               Import CSV
+            </Button>
+            <Button variant="secondary" icon={<Trophy />} onClick={() => setShowResults(true)}>
+              Import sales results
             </Button>
             <Button variant="primary" icon={<UserPlus />} onClick={() => setShowAdd(true)}>
               Add lead
@@ -475,6 +481,7 @@ export function LeadsView() {
 
       <LeadFormModal open={showAdd} onClose={() => setShowAdd(false)} />
       <LeadFormModal open={!!editing} lead={editing} onClose={() => setEditing(null)} />
+      <OutcomeImportModal open={showResults} onClose={() => setShowResults(false)} />
       <ImportCsvModal
         open={showImport}
         onClose={() => {

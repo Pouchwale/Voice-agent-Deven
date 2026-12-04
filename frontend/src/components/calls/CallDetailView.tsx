@@ -23,6 +23,7 @@ import {
   Radio,
   RefreshCw,
   Smile,
+  Trophy,
   Trash2,
   UserRound,
   Zap,
@@ -169,6 +170,26 @@ function StampFacts({ stamp }: { stamp: CallStamp }) {
         />
       ) : null}
     </>
+  );
+}
+
+/** The sales results that followed this call (roadmap H-B): the newest one that stands, the rest on hover. */
+function OutcomeFact({ outcomes }: { outcomes: NonNullable<CallDetail["outcomes"]> }) {
+  const standing = outcomes.filter((o) => !o.corrected && o.stage !== "withdrawn");
+  const last = standing[standing.length - 1];
+  const all = outcomes
+    .map((o) => `${o.label} ${o.happened_on}${o.value_inr !== null ? ` ₹${o.value_inr.toLocaleString("en-IN")}` : ""}${o.corrected ? " (corrected)" : ""}`)
+    .join("\n");
+  return (
+    <Fact
+      icon={<Trophy />}
+      label="Sales result after it"
+      value={
+        <span title={all}>
+          {last ? `${last.label}${last.value_inr !== null ? ` · ₹${last.value_inr.toLocaleString("en-IN")}` : ""}` : "—"}
+        </span>
+      }
+    />
   );
 }
 
@@ -520,6 +541,7 @@ export function CallDetailView({ uuid }: { uuid: string }) {
             <Fact icon={<CalendarClock />} label="Callback" value={formatCallback(call.callback_time)} />
             {call.usage ? <UsageFacts usage={call.usage} /> : null}
             {call.stamp ? <StampFacts stamp={call.stamp} /> : null}
+            {call.outcomes?.length ? <OutcomeFact outcomes={call.outcomes} /> : null}
           </div>
         </div>
       </div>
