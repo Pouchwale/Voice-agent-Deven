@@ -34,7 +34,7 @@ from sqlalchemy import exists, func, select, update
 from ...config import get_settings
 from ...db import SessionLocal, utcnow
 from ...defaults import DEFAULT_AGENT_SETTINGS, SETTING_LABELS
-from ...models import (AgentSettings, AiUsage, Call, Lead, ReviewCallReport, ReviewRejection, ReviewRun,
+from ...models import (AgentSettings, AiUsage, Call, CallStateRecord, Lead, ReviewCallReport, ReviewRejection, ReviewRun,
                        ReviewSuggestion, SettingsChange, TranscriptTurn)
 from ...schemas import iso
 from .. import agent_config, audit, spend_caps
@@ -238,6 +238,10 @@ def _load_packs(call_ids: list[int]) -> list[dict[str, Any]]:
                     "end_reason": c.end_reason, "interest": c.interest, "rating": c.rating,
                     "sentiment": c.sentiment, "qualified": c.qualified, "summary": c.summary,
                     "objections": c.objections, "metrics": c.metrics, "qualification": c.qualification}
+            state = db.scalars(select(CallStateRecord).where(CallStateRecord.call_id == c.id)
+                               .order_by(CallStateRecord.id.desc()).limit(1)).first()
+            if state is not None and isinstance(state.data, dict):  # roadmap E: the question ledger
+                call["ledger"] = state.data.get("ledger") or []
             recording = settings.recordings_dir.parent / c.recording_path if c.recording_path else None
             pack = build_evidence(call, turns, recording)
             out.append({"call_id": c.id, "uuid": c.uuid, "created_at": iso(c.created_at),

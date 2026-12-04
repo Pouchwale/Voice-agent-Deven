@@ -186,7 +186,9 @@ def test_a_run_stops_before_a_request_that_could_pass_its_limit(fresh, money, mo
     # could pass $1.00 and is never sent. The run's error is the limit's, though two calls failed first for another
     # reason: automatic reviews read it.
     assert out["status"] == "failed" and out["error"].startswith(spend_caps.RUN_STOP), out["error"]
-    assert "$0.50 was spent, and the next request could cost up to $0.57" in out["error"]
+    # (read from the message, not pinned: every rule the judge gets moves it by a cent)
+    most = re.search(r"\$0\.50 was spent, and the next request could cost up to \$(\d+\.\d\d)", out["error"])
+    assert most and 0.50 < float(most.group(1)) < 0.65, out["error"]
     assert len(model.sent) == 5
     assert model.sent[0]["reasoning_effort"] == "low" and model.sent[0]["max_completion_tokens"] == 16_000
     with SessionLocal() as db:

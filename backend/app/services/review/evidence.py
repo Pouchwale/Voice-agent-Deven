@@ -36,6 +36,7 @@ FILLER_PAUSE_S = 1.2      # silence after a "हम्म" or "जी": longer t
 LONG_REPLY_WORDS = 35     # a reply this long is a speech, not a phone answer
 MAX_TURNS = 140
 MAX_TURN_CHARS = 500
+MAX_OPEN_QUESTIONS = 8    # roadmap E: questions still open at the end, per call (the ledger keeps up to 100)
 MAX_NOT_ANSWERED = 12     # "heard but not answered" facts per call (a long call can collect many listening sounds)
 
 GUARD_CLAIMS = {"money": "an amount of money", "discount": "a discount", "order": "a confirmed order",
@@ -348,6 +349,23 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
         near = agent_turn_near(at)
         fact("not_answered", f"Heard but not answered ({why}): \"{str(d.get('text') or '')[:120]}\" "
              f"(loudness {int(d.get('level') or 0)}{voice}).", near["id"] if near else None, at)
+    # roadmap E (lane 1's question ledger, call_states.data["ledger"]): their questions still open when the call ended.
+    # The ledger says no reply to the question played out (or it was asked again since); it doesn't judge what she said,
+    # so this is a lead to read, not a finding. The fact sits on her first reply after the question.
+    for q in [q for q in (call.get("ledger") or []) if isinstance(q, dict) and q.get("status") == "pending"]:
+        if len([f for f in facts if f["type"] == "question_open"]) >= MAX_OPEN_QUESTIONS:
+            break
+        asked = next((i for i, it in enumerate(items) if it["role"] == "customer" and q.get("id") is not None
+                      and it.get("line") == q.get("id")), None)
+        reply = next((it for it in items[asked + 1:] if it["role"] == "agent"), None) if asked is not None else None
+        lost = str(q.get("lost") or "")
+        why = ("; her reply to it was cut off" if lost == "cut" else
+               f"; the line was lost ({lost})" if lost else "")
+        times = int(q.get("asks") or 1)
+        fact("question_open", f"Still open when the call ended (the call's question ledger): "
+             f"\"{str(q.get('text') or '')[:120]}\"" + (f", asked {times} times" if times > 1 else "") + why +
+             (", a question for our expert" if q.get("kind") == "expert" else "") + ".",
+             reply["id"] if reply else (items[asked]["id"] if asked is not None else None))
     # her small sounds (session._note_sound): the pause after one comes as its own entry, right before her answer
     sounds = [s for s in (m.get("sounds") or []) if isinstance(s, dict)]
     last_word = ""
@@ -397,6 +415,9 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
             "unanswered", (m.get("line_counts") or {}).get("unanswered", 0) + (m.get("line_counts") or {}).get("no_final", 0)),
         "guard": guard,
     }
+    if m.get("questions"):  # roadmap E: their questions by what became of them, and how many were still open
+        data["questions"] = m["questions"]
+        data["questions_open"] = m.get("questions_open", 0)
     pack = {"call": data, "turns": items, "facts": facts, "timing": timing}
     if sounds:
         pack["sounds"] = [{"at": _mmss(float(s.get("at_ms") or 0) / 1000), "when": str(s.get("kind") or ""),
