@@ -88,6 +88,10 @@ class Settings(BaseSettings):
     # reply first answers the oldest question of theirs still open, and none of her own questions comes while one is
     # (off until role-play calls have checked it: the rollback switch).
     ledger_policy: bool = False
+    # Roadmap C: one AI reading per customer message (services/message_reading.py), in shadow: read beside the word
+    # rules and compared, changing nothing she says. Every reading is a paid request (about $0.001 a message), so it
+    # stays off until the user approves the evaluation and that cost on live calls.
+    message_reading: bool = False
 
     # --- Sarvam (STT + TTS) ---
     sarvam_api_key: str = ""

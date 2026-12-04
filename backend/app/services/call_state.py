@@ -93,6 +93,9 @@ class Owner:
         self.ask_reads: dict = {}          # lines that ask for the rate, a date or a number (_check_asks)
         self.end_reads: dict = {}          # lines that may turn us down, as the AI read them (_check_refusal)
         self.order_reads: dict = {}        # lines whose number was read twice (_check_order)
+        # roadmap C (switch MESSAGE_READING): each message's checked AI reading and where it differs from the word rules,
+        # by message id: {"reading": MessageReading dict or None (no usable answer), "differs": {...}}
+        self.readings: dict[int, dict] = {}
 
     def put(self, field_name: str, value: Any, *, line: int | None = None, turn: int = 0, source: str = "set") -> None:
         """Set one field; a flag that changes remembers why."""
@@ -201,9 +204,12 @@ def _history_lines(session: Any) -> dict[int, int]:
     return out
 
 
-def _reading(session: Any, text: str) -> dict[str, Any]:
-    """What the readers made of one line (only what exists)."""
+def _reading(session: Any, text: str, n: int | None = None) -> dict[str, Any]:
+    """What the readers made of one line (only what exists); with roadmap C, its whole message reading too."""
     reading: dict[str, Any] = {}
+    whole = (getattr(getattr(session, "owned", None), "readings", None) or {}).get(n)
+    if whole:
+        reading["message"] = whole
     meant = (getattr(session, "meant", None) or {}).get(text)
     if meant:
         reading["wants"] = str(meant)[:80]
@@ -222,7 +228,7 @@ def project(session: Any) -> CallState:
     messages = tuple(
         Message(id=int(line.get("n") or 0), text=str(line.get("text") or ""), at_ms=line.get("at_ms"),
                 status=str(line.get("what") or "open"), into=line.get("into"),
-                reading=_reading(session, str(line.get("text") or "")))
+                reading=_reading(session, str(line.get("text") or ""), line.get("n")))
         for line in lines)
     notes = getattr(session, "notes", None)
     topics = dict(getattr(notes, "topics", {}) or {})

@@ -65,6 +65,7 @@ class Question:
     lost: str = ""               # why it is still open: the line's outcome (noise, no transcript...) or "cut" (reply cut off)
     corrects: int | None = None  # the question this one corrects (superseded by it)
     asked_again: tuple[int, ...] = field(default_factory=tuple)  # the later lines that asked it again
+    read_by: str = "rules"       # what found it: "rules" (the word patterns) or "reading" (roadmap C's AI reading)
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,22 @@ def kind_of(text: str) -> tuple[str, str] | None:
     return "", "own"
 
 
+EXPERT_TOPICS = ("rate", "date", "send")  # the expert topics the word rules know (pressing); the reading may name others
+
+
+def from_reading(reading: dict[str, Any]) -> tuple[str, str] | None:
+    """(topic, kind) from a message's checked AI reading (roadmap C), else None: it asks nothing."""
+    questions = [q for q in reading.get("questions") or [] if isinstance(q, dict)]
+    for q in questions:
+        if q.get("topic") in EXPERT_TOPICS:
+            return q["topic"], "expert"
+    if questions:
+        q = questions[0]
+        kind = q.get("kind") if q.get("kind") in KINDS else "own"
+        return ("about_us" if kind == "about_us" else str(q.get("topic") or "") if kind == "expert" else ""), kind
+    return ("", "own") if "ask" in (reading.get("intents") or ()) else None
+
+
 def _same(a: str, b: str) -> bool:
     words = lambda s: re.sub(r"[^\w\s]", " ", unicodedata.normalize("NFC", s).lower()).split()  # noqa: E731
     return words(a) == words(b) and bool(words(a))
@@ -108,8 +125,11 @@ def _settled_by(q: Question, reply: Reply) -> Question:
                    her_question=bool(topics_asked(reply.said)))
 
 
-def build(lines: Iterable[dict[str, Any]], replies: Iterable[Reply]) -> tuple[Question, ...]:
-    """The ledger after these lines (B1's: n, text, what, into) and replies, in the order they happened."""
+def build(lines: Iterable[dict[str, Any]], replies: Iterable[Reply],
+          readings: dict[int, dict[str, Any]] | None = None) -> tuple[Question, ...]:
+    """The ledger after these lines (B1's: n, text, what, into) and replies, in the order they happened. `readings`:
+    message id -> its checked AI reading (roadmap C); where a message has one, it decides whether the message asks,
+    what, and which question a correction corrects, instead of the word patterns."""
     lines = sorted((dict(line) for line in lines if isinstance(line.get("n"), int)), key=lambda line: line["n"])
     by_line: dict[int, Reply] = {}
     for reply in replies:
@@ -119,20 +139,27 @@ def build(lines: Iterable[dict[str, Any]], replies: Iterable[Reply]) -> tuple[Qu
     book: dict[int, Question] = {}
     for line in lines:
         n, text, what = line["n"], str(line.get("text") or ""), line.get("what")
+        reading = ((readings or {}).get(n) or {}).get("reading")
+        by = "reading" if reading else "rules"
         open_ones = [q for q in book.values() if q.status != "superseded"]
         newest = max(open_ones, key=_last_asked) if open_ones else None  # (the one they asked most recently)
-        if newest is not None and text and _CORRECTS.search(text):
-            book[newest.id] = replace(newest, status="superseded")
-            found = kind_of(text)
-            topic, kind = found if found is not None else (newest.topic, newest.kind)
-            book[n] = Question(n, text, topic, kind, "pending", corrects=newest.id)
+        corrected = newest
+        if reading:  # the reading names the message it corrects: the question asked in (or again in) that message
+            named = reading.get("corrects")
+            corrected = next((q for q in open_ones if named in (q.id, *q.asked_again)), newest)
+        if corrected is not None and text and (
+                ("correction" in (reading.get("intents") or ())) if reading else bool(_CORRECTS.search(text))):
+            book[corrected.id] = replace(corrected, status="superseded")
+            found = (from_reading(reading) if reading else kind_of(text))
+            topic, kind = found if found is not None else (corrected.topic, corrected.kind)
+            book[n] = Question(n, text, topic, kind, "pending", corrects=corrected.id, read_by=by)
         elif text and _STILL_WAITING.search(text) and any(q.status == "answered" for q in open_ones):
             last = max((q for q in open_ones if q.status == "answered"), key=_last_asked)
             book[last.id] = replace(last, status="pending", asks=last.asks + 1, answered_by=None, judged="",
                                     asked_again=(*last.asked_again, n))
             continue  # (this line is their complaint about it, not a question of its own)
         else:
-            found = kind_of(text) if text else None
+            found = (from_reading(reading) if reading else kind_of(text)) if text else None
             if found is None:
                 continue
             topic, kind = found
@@ -143,7 +170,7 @@ def build(lines: Iterable[dict[str, Any]], replies: Iterable[Reply]) -> tuple[Qu
                                    asked_again=(*again.asked_again, n))
                 book[again.id] = _apply(reopened, n, what, into, by_line)
                 continue
-            book[n] = Question(n, text, topic, kind, "pending")
+            book[n] = Question(n, text, topic, kind, "pending", read_by=by)
         if n in book:
             book[n] = _apply(book[n], n, what, into, by_line)
     return tuple(sorted(book.values(), key=lambda q: q.id))
@@ -180,7 +207,8 @@ def replies_of(session: Any) -> list[Reply]:
 
 
 def of_session(session: Any) -> tuple[Question, ...]:
-    return build(getattr(session, "lines", []) or [], replies_of(session))
+    readings = getattr(getattr(session, "owned", None), "readings", None) or {}
+    return build(getattr(session, "lines", []) or [], replies_of(session), readings)
 
 
 def counts(ledger: Iterable[Question]) -> dict[str, int]:

@@ -45,7 +45,7 @@ from ..config import get_settings
 from . import agent_config, call_memory, end_reader, pressing, repo, steady_voice
 from . import stamp as version_stamp
 from . import call_state as call_state_mod
-from . import question_ledger
+from . import message_reading, question_ledger
 from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
                     voiced_share)
 from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
@@ -298,6 +298,7 @@ LINE_DISPOSITIONS = ("answered", "joined", "reaction", "over_greeting", "quick_r
                      "no_voice", "false_start", "empty", "no_final", "unanswered", "after_end")
 MAX_LINES_KEPT = 400   # lines kept in the metrics (the counts cover every line)
 MAX_TRACE_KEPT = 200   # replies kept in the speech trace
+READING_WAIT_SEC = 2.0  # roadmap C: at the end of a call, how long the last message's reading may still take
 MAX_SAID_KEPT = 300    # characters of each reply kept in the trace (roadmap E: what answered which question)
 NO_FINAL_SEC = 8.0     # speech began and nothing more came from speech recognition for this long: no transcript is coming
 # Their sound stopped a reply she hadn't begun to say, and then turned out to be noise: within this time their words are
@@ -1857,6 +1858,7 @@ class CallSession:
         self.cut_answer: str | None = None      # her last answer the customer cut off (until one plays out)
         self.call_state: call_state_mod.CallState | None = None
         self.state_differences: list[dict[str, Any]] = []
+        self._reading_tasks: set[asyncio.Task] = set()  # roadmap C: message readings still on their way (shadow)
         self.speech_trace: list[dict[str, Any]] = []
         # roadmap F1: what this call uses (AI requests, voice characters), kept in memory and written at the end;
         # a phone call's greeting, made before the call connected, is already on it
@@ -2684,6 +2686,32 @@ class CallSession:
     def _line_n(self, n: int) -> dict[str, Any] | None:
         return self.lines[n - 1] if 0 < n <= len(self.lines) else None
 
+    def _shadow_read(self, text: str, upto: int) -> None:
+        """Roadmap C (switch MESSAGE_READING): one AI reading of this message, in the background, beside the word rules.
+        The checked reading and where it differs from the rules are kept with the message (call_state.Owner.readings);
+        the question ledger takes its questions from it. Never waited for, so nothing she says changes."""
+        if not settings.message_reading:
+            return
+        line = answering_line(self)
+        if line is None:
+            return
+        before = list(self.history[:upto])
+        to_line = call_state_mod._history_lines(self)  # the customer's earlier messages, by their message id
+        numbers = [to_line.get(k, k) for k in range(1, sum(m.get("role") == "user" for m in before) + 1)]
+        cfg = self.cfg
+
+        async def run() -> None:
+            got = await message_reading.read(before, text, cfg, earlier=numbers)
+            entry: dict[str, Any] = {"reading": got.to_dict() if got is not None else None}
+            if got is not None:
+                with contextlib.suppress(Exception):
+                    entry["differs"] = message_reading.compare(got, message_reading.rules_view(before, text))
+            self.owned.readings[line] = entry
+
+        task = asyncio.create_task(run())
+        self._reading_tasks.add(task)
+        task.add_done_callback(self._reading_tasks.discard)
+
     def _shadow_state(self) -> None:
         """Roadmap D1: the call's typed state, rebuilt and compared with the plan the call used. Shadow only: nothing
         reads it to decide anything, and a failure here never touches the call."""
@@ -3290,6 +3318,7 @@ class CallSession:
         if not self.deletion_request and asks_to_delete(user_text):
             self._flag("deletion", True, "words")
             log.info("session %s: customer asked us to delete their recording / number", self.uuid)
+        self._shadow_read(user_text, history_len)  # roadmap C (switch MESSAGE_READING; off: nothing)
         no_calls_note = NO_CALLS_NOTE if self.no_calls else None
         prefetch: _Prefetch | None = None
         if not self._slow_voice and asks_to_slow_down(user_text):
@@ -4490,6 +4519,8 @@ class CallSession:
         metrics.update({"lines": self.lines[:MAX_LINES_KEPT],
                         "line_counts": dict(Counter(line["what"] for line in self.lines)),
                         "speech_trace": self.speech_trace})
+        if self._reading_tasks:  # roadmap C: the last message's reading, if it comes soon (else the state goes without it)
+            await asyncio.wait(list(self._reading_tasks), timeout=READING_WAIT_SEC)
         self._shadow_state()  # roadmap D1: the final state, every line's outcome now known
         if self.call_state is not None:
             metrics["call_state"] = {"version": self.call_state.version, "messages": len(self.call_state.messages),
@@ -4499,6 +4530,11 @@ class CallSession:
             # (for the review and the dashboard)
             metrics["questions"] = self.call_state.ledger_counts
             metrics["questions_open"] = self.call_state.ledger_counts.get("pending", 0)
+        if self.owned.readings:  # roadmap C: how many messages were read, and on which decisions reading and rules differ
+            differs = Counter(k for e in self.owned.readings.values() for k in (e.get("differs") or {}))
+            metrics["message_readings"] = {
+                "read": sum(e.get("reading") is not None for e in self.owned.readings.values()),
+                "unusable": sum(e.get("reading") is None for e in self.owned.readings.values()), "differs": dict(differs)}
         if self.phone_line is not None:  # the phone line itself: how often it went down, the longest gap in their sound
             metrics.update({"line_drops": self.phone_line.drops, "line_packets": self.phone_line.packets,
                             "line_gap_ms": int(self.phone_line.longest_gap * 1000)})
