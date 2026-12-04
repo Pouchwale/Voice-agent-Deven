@@ -56,9 +56,66 @@ _STOP = frozenset({
 _TERM = re.compile(r"[a-z0-9]+|[ऀ-ॣ०-९ॱ-ॿ]+")  # (not the danda "।": tests/test_full_stop.py)
 
 
+# Number words, read as whole numbers ("पाँच सौ" is 500, not "पाँच" and "सौ": the words alone are in almost any text)
+_UNITS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+    "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+    "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5, "पांच": 5, "छह": 6, "छः": 6, "सात": 7, "आठ": 8, "नौ": 9,
+    "दस": 10, "पंद्रह": 15, "बीस": 20, "पच्चीस": 25, "तीस": 30, "चालीस": 40, "पचास": 50, "साठ": 60, "सत्तर": 70,
+    "अस्सी": 80, "नब्बे": 90, "डेढ़": 1.5, "ढाई": 2.5,
+}
+_HUNDRED = {"hundred", "सौ"}
+_BIG = {"thousand": 1000, "हज़ार": 1000, "हजार": 1000, "lakh": 100000, "lakhs": 100000, "लाख": 100000,
+        "crore": 10**7, "करोड़": 10**7, "million": 10**6}
+_NUM_TOKEN = re.compile(r"\d+(?:[.,]\d+)*|[a-z]+|[ऀ-ॣॱ-ॿ]+")
+
+
 def numbers(text: str) -> set[str]:
-    """The numbers in a text, as fact_change reads them ("1,000" -> "1000", "दो" -> "दो")."""
-    return {k[1:] for k in _facts(text) if k.startswith("#")}
+    """The numbers in a text, as values: "1,000", "एक हज़ार" and "one thousand" are all "1000"; "one ninety nine" (how
+    she says ₹199) is "199"; consecutive number words make one number."""
+    out: set[str] = set()
+    total = current = 0.0
+    run = False
+    last_unit = False
+
+    def close() -> None:
+        nonlocal total, current, run, last_unit
+        if run:
+            value = total + current
+            out.add(str(int(value)) if value == int(value) else str(value))
+        total = current = 0.0
+        run = last_unit = False
+
+    for tok in _NUM_TOKEN.findall(str(text or "").lower()):
+        if tok[0].isdigit():
+            close()
+            try:
+                value = float(tok.replace(",", "").rstrip("."))
+                out.add(str(int(value)) if value == int(value) else str(value))
+            except ValueError:
+                out.add(tok)
+        elif tok in _UNITS:
+            if last_unit and _UNITS[tok] >= 10 and current < 10:  # "one ninety nine": 1 then 99 -> 199
+                current = current * 100 + _UNITS[tok]
+            elif last_unit and _UNITS[tok] < 10 and current >= 20 and current % 10 == 0:  # "ninety nine"
+                current += _UNITS[tok]
+            elif last_unit:
+                current = current * 100 + _UNITS[tok]
+            else:
+                current += _UNITS[tok]
+            run, last_unit = True, True
+        elif tok in _HUNDRED:
+            current = (current or 1) * 100
+            run, last_unit = True, False
+        elif tok in _BIG:
+            total += (current or 1) * _BIG[tok]
+            current = 0.0
+            run, last_unit = True, False
+        else:
+            close()
+    close()
+    return out
 
 
 def terms(text: str) -> set[str]:
@@ -83,10 +140,34 @@ def told_line(words: str, told: str) -> str | None:
     return None
 
 
+# The parts of what she was told that hold facts she may tell customers (agent.agent_brief's section titles). Her
+# built-in rules are left out here: their example lines ("आपने पाँच सौ pouches की बात की थी") and list numbers would
+# excuse almost any number.
+FACT_SECTIONS = ("Business knowledge", "Objection answers")
+BRIEF_SECTIONS = ("Business knowledge", "Objection answers", "Call flow", "Qualification questions", "Learned rules",
+                  "Lead-scoring rules", "Built-in rules of the agent")
+
+
+def facts_part(told: str) -> str:
+    """The fact sections of what she was told (all of it when it has no "## " sections)."""
+    lines = (told or "").splitlines()
+    if not any(line.startswith(tuple(f"## {t}" for t in BRIEF_SECTIONS)) for line in lines):
+        return told or ""
+    keep, out = False, []
+    for line in lines:
+        if line.startswith(tuple(f"## {t}" for t in BRIEF_SECTIONS)):  # (the knowledge's own "## Company" isn't one)
+            keep = line.startswith(tuple(f"## {t}" for t in FACT_SECTIONS))
+        elif keep:
+            out.append(line)
+    return "\n".join(out)
+
+
 def claim_in_told(quote: str, told: str | None) -> str | None:
-    """Why an "invented" claim is NOT invented: its words, or every number in it, are in what she was told."""
+    """Why an "invented" claim is NOT invented: its words, or every number in it (as a value: "एक हज़ार" = "1,000"), or
+    its terms, are in the facts she was told."""
     if not told or not quote:
         return None
+    told = facts_part(told)
     if quote_in_turn(quote, told):
         return "her words are in what she was told"
     said = numbers(quote)

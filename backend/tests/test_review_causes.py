@@ -297,3 +297,17 @@ def test_a_run_stores_causes_and_fills_the_data_requests(fresh, monkeypatch):
         assert judged and all("code_rule = " in s and last in s for s in judged)
     finally:
         _clean_requests()
+
+
+def test_numbers_are_read_as_values_and_only_against_the_facts():
+    """Found by F4's planted transcripts: "पाँच सौ" (500) was excused because "पाँच" and "सौ" are each somewhere in her
+    rules, and the rules' example lines ("आपने पाँच सौ pouches की बात की थी") hold many numbers."""
+    assert causes.numbers("MOQ पाँच सौ pieces") == {"500"}
+    assert causes.numbers("एक हज़ार") == causes.numbers("1,000 pieces") == {"1000"}
+    assert causes.numbers("one ninety nine rupees") == causes.numbers("₹199") == {"199"}
+    assert causes.numbers("दो हज़ार पाँच सौ") == {"2500"} and causes.numbers("डेढ़ हज़ार") == {"1500"}
+    told = (TOLD + "\nNumbers: write them as words (\"आपने पाँच सौ pouches की बात की थी\").\n"
+            "## Lead-scoring rules\nHot: 500 pieces or more.")
+    assert causes.claim_in_told("हमारा MOQ पाँच सौ pieces है", told) is None  # 500 is only in rules and examples
+    assert "1000" in causes.claim_in_told("हमारा MOQ एक हज़ार है", told)
+    assert "Built-in" not in causes.facts_part(told) and "MOQ 1000" in causes.facts_part(told)
