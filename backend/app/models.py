@@ -144,6 +144,10 @@ class Call(Base):
     key_points: Mapped[Any] = mapped_column(JSONText, nullable=True)
     objections: Mapped[Any] = mapped_column(JSONText, nullable=True)
     metrics: Mapped[Any] = mapped_column(JSONText, nullable=True)
+    # Which versions made this call (roadmap H-C, services/stamp.py): the settings revision read with the settings when
+    # it was dialled, the release and its content hash, the AI, speech and voice models, the caller-memory switch and
+    # the prompt's hash; then the scoring's rules version, with every earlier score kept.
+    stamp: Mapped[Any] = mapped_column(JSONText, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     # a team test call (roadmap H-A), marked on its own: a call whose lead is a test lead counts as one without it

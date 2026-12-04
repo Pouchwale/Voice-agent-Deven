@@ -35,15 +35,16 @@ def info() -> dict[str, Any]:
     if RELEASE:
         return {"kind": "release", "id": str(RELEASE.get("id") or BASE_DIR.parent.name),
                 "sha": str(RELEASE.get("sha") or "") or None, "dirty": bool(RELEASE.get("dirty")),
-                "built_at": RELEASE.get("built_at"), "source": RELEASE.get("source")}
+                "built_at": RELEASE.get("built_at"), "source": RELEASE.get("source"),
+                "content": str(RELEASE.get("content_sha256") or "") or None}  # (ops/deploy.ps1: all its files)
     sha = _git("rev-parse", "HEAD")
     if not sha:
         return {"kind": "unknown", "id": "unknown", "sha": None, "dirty": None, "built_at": None,
-                "source": str(BASE_DIR.parent)}
+                "source": str(BASE_DIR.parent), "content": None}
     status = _git("status", "--porcelain", "--untracked-files=no")
     dirty = None if status is None else bool(status)
     return {"kind": "checkout", "id": sha[:12] + ("-dirty" if dirty else ""), "sha": sha, "dirty": dirty,
-            "built_at": None, "source": str(BASE_DIR.parent)}
+            "built_at": None, "source": str(BASE_DIR.parent), "content": None}
 
 
 def strict() -> bool:

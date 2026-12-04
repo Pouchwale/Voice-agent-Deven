@@ -235,6 +235,40 @@ export interface CallDetail extends CallListItem {
   /** What the call used: its AI requests (the after-call analysis too), speech seconds and voice characters (null:
    *  a call from before this was recorded). */
   usage?: Usage | null;
+  /** Which versions made the call (roadmap H-C; null: a call from before stamps). */
+  stamp?: CallStamp | null;
+}
+
+/** Which versions made a call (roadmap H-C), read with its settings when it was dialled, answered or started. Every
+ *  field may be missing: an older call that was only re-analysed has just the scoring part. */
+export interface CallStamp {
+  settings_rev?: number;
+  release?: string;
+  /** "release" (made by the deploy script), "checkout" (a development copy) or "unknown". */
+  release_kind?: string;
+  git_sha?: string | null;
+  code_sha256?: string | null;
+  ai_model?: string;
+  reasoning_effort?: string | null;
+  stt_model?: string;
+  voice?: string;
+  voice_model?: string;
+  caller_memory?: boolean;
+  direction?: string;
+  purpose?: string;
+  /** The hash of the prompt the call was given (absent: it never connected). */
+  prompt_sha256?: string;
+  /** The after-call scoring: the settings revision its rules came from. */
+  scoring?: { settings_rev: number; release: string; ai_model: string; at: string };
+  /** Scores earlier analyses gave, oldest first (a re-analysis keeps them). */
+  earlier_scores?: {
+    interest: string | null;
+    rating: number | null;
+    summary: string | null;
+    settings_rev: number | null;
+    release: string | null;
+    at: string | null;
+  }[];
 }
 
 export interface CallReview {

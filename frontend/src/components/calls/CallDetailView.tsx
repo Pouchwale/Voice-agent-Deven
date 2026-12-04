@@ -14,6 +14,8 @@ import {
   Cpu,
   FlaskConical,
   Gauge,
+  GitCommitHorizontal,
+  History,
   LoaderCircle,
   MessageSquareWarning,
   PhoneCall,
@@ -56,9 +58,10 @@ import {
   formatPhone,
   isCallActive,
   leadName,
+  pluralize,
   usageDetail,
 } from "@/lib/format";
-import type { CallDetail, Usage } from "@/lib/types";
+import type { CallDetail, CallStamp, Usage } from "@/lib/types";
 import { AudioPlayer, type AudioPlayerHandle } from "./AudioPlayer";
 import { ChannelIcon } from "./CallsTable";
 import { ChatBubble } from "./ChatBubble";
@@ -115,6 +118,56 @@ function UsageFacts({ usage }: { usage: Usage }) {
           voiceChars === null ? "—" : `${formatNumber(voiceChars)} chars`
         }`}
       />
+    </>
+  );
+}
+
+/** Which versions made the call (roadmap H-C), and which made its score; the details on hover. */
+function StampFacts({ stamp }: { stamp: CallStamp }) {
+  const made = [
+    stamp.release
+      ? `Release ${stamp.release}${stamp.release_kind && stamp.release_kind !== "release" ? ` (${stamp.release_kind})` : ""}`
+      : null,
+    stamp.settings_rev !== undefined ? `Settings version #${stamp.settings_rev}, read when the call was dialled` : null,
+    stamp.ai_model ? `AI ${stamp.ai_model}${stamp.reasoning_effort ? `, reasoning ${stamp.reasoning_effort}` : ""}` : null,
+    stamp.stt_model ? `Speech recognition ${stamp.stt_model}` : null,
+    stamp.voice_model ? `Voice ${stamp.voice ?? ""} (${stamp.voice_model})` : null,
+    stamp.caller_memory !== undefined ? `Remember earlier calls: ${stamp.caller_memory ? "on" : "off"}` : null,
+    stamp.prompt_sha256 ? `Prompt ${stamp.prompt_sha256}` : null,
+    stamp.code_sha256 ? `Code ${stamp.code_sha256.slice(0, 12)}` : null,
+  ].filter(Boolean).join("\n");
+  const scoring = stamp.scoring;
+  const earlier = stamp.earlier_scores ?? [];
+  const scores = [
+    scoring ? `Scored with settings #${scoring.settings_rev} (release ${scoring.release})` : null,
+    ...earlier.map(
+      (e) =>
+        `Earlier: ${e.interest ?? "?"}${e.rating !== null ? ` ${e.rating}/10` : ""} (${
+          e.settings_rev !== null ? `settings #${e.settings_rev}` : "before stamps"
+        })`,
+    ),
+  ].filter(Boolean).join("\n");
+  return (
+    <>
+      {stamp.release ? (
+        <Fact
+          icon={<GitCommitHorizontal />}
+          label="Made with"
+          value={<span title={made}>{`${stamp.release} · #${stamp.settings_rev ?? "?"}`}</span>}
+        />
+      ) : null}
+      {scoring || earlier.length ? (
+        <Fact
+          icon={<History />}
+          label="Scored with"
+          value={
+            <span title={scores}>
+              {scoring ? `settings #${scoring.settings_rev}` : "—"}
+              {earlier.length ? ` · ${pluralize(earlier.length, "earlier score")}` : ""}
+            </span>
+          }
+        />
+      ) : null}
     </>
   );
 }
@@ -466,6 +519,7 @@ export function CallDetailView({ uuid }: { uuid: string }) {
             />
             <Fact icon={<CalendarClock />} label="Callback" value={formatCallback(call.callback_time)} />
             {call.usage ? <UsageFacts usage={call.usage} /> : null}
+            {call.stamp ? <StampFacts stamp={call.stamp} /> : null}
           </div>
         </div>
       </div>

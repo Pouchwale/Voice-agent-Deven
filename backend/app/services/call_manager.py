@@ -30,7 +30,8 @@ from ..defaults import DEFAULT_AGENT_SETTINGS
 from ..models import ACTIVE_CALL_STATUSES, Call, CampaignLead, Lead, TranscriptTurn
 from ..schemas import call_list_out, iso as _iso, lead_out
 from . import alerts, compliance, inbound_audio, metering, preflight, spend_caps, steady_voice, telephony
-from .agent_config import load_agent_settings
+from . import stamp as version_stamp
+from .agent_config import load_agent_settings, settings_and_revision
 from .analysis import RETRY_AFTER_SEC, analyze_call
 from .events import bus, spawn
 from .memory import caller_memory
@@ -393,7 +394,7 @@ class CallManager:
                                call_uuid: str | None = None, *, callback_reason: str | None = None) -> dict:
         """callback_reason: a call-back the customer asked for, in a few words (may go outside the calling window and
         days, never outside the outer bounds: services/compliance.py)."""
-        cfg = load_agent_settings()
+        cfg, revision = settings_and_revision()  # read together: the call's stamp names the settings it used (H-C)
         if not cfg.get("outbound_enabled", True):
             raise CallError("Outbound calling is turned off in Settings.", 400, reason="outbound_off")
         if self.draining is not None:
@@ -421,7 +422,7 @@ class CallManager:
             raise CallError(" ".join([preflight.REFUSED, *blockers]))
         call_uuid = call_uuid or uuidlib.uuid4().hex
 
-        def create() -> tuple[dict, dict, bool]:
+        def create() -> tuple[dict, dict, bool, dict]:
             with SessionLocal() as db:
                 lead = db.get(Lead, lead_id)
                 if not lead:
@@ -437,7 +438,9 @@ class CallManager:
                 callback = bool(cfg.get("caller_memory", True)) and callback_due(db, lead)
                 call = Call(uuid=call_uuid, lead_id=lead.id, campaign_id=campaign_id, channel="phone",
                             direction="outbound", status="queued", from_number=caller_e164(settings.caller_number) or settings.caller_number,
-                            to_number=lead.phone, started_at=utcnow())
+                            to_number=lead.phone, started_at=utcnow(),
+                            stamp=version_stamp.dial(cfg, revision, direction="outbound",
+                                                     purpose="callback" if callback else "outbound"))
                 lead.status = "calling"
                 lead.attempts = (lead.attempts or 0) + 1
                 lead.last_called_at = utcnow()
@@ -449,9 +452,9 @@ class CallManager:
                     db.rollback()
                     raise CallError("This lead already has a call in progress", 409, reason="lead_busy") from None
                 db.refresh(call)
-                return call_list_out(call), lead_out(lead), callback
+                return call_list_out(call), lead_out(lead), callback, call.stamp
 
-        out, lead, callback = await run_db(create)
+        out, lead, callback, dial_stamp = await run_db(create)
         bus.publish({"type": "call.update", "call": out})
         # A call back to someone whose inbound call we missed opens with an apology, not a cold pitch.
         line = cfg.get("callback_greeting") if callback else cfg.get("opening_line")
@@ -460,7 +463,7 @@ class CallManager:
             greeting_text = fill_template(cfg.get("opening_line", ""), cfg, lead).strip()
         self.prepared[call_uuid] = {
             "cfg": cfg, "lead": lead, "direction": "outbound", "purpose": "callback" if callback else "outbound",
-            "greeting_text": greeting_text,
+            "greeting_text": greeting_text, "stamp": dial_stamp,
             "greeting": self._tts_task(greeting_text, cfg, calm=True, call_uuid=call_uuid),
             "memory": self._memory_task(lead["id"], call_uuid, None, "outbound"),
         }
@@ -555,10 +558,10 @@ class CallManager:
                 pcm = await settled(task, OUTBOUND_GREETING_WAIT - wait)
         return {"cfg": cfg, "lead": prep.get("lead"), "greeting_pcm": pcm, "greeting_text": text or None,
                 "direction": prep.get("direction") or "outbound", "purpose": prep.get("purpose"),
-                "memory": memory or ""}
+                "memory": memory or "", "stamp": prep.get("stamp")}
 
     async def _rebuild_prepared(self, call_uuid: str) -> dict:
-        cfg = load_agent_settings()
+        cfg, revision = settings_and_revision()  # (the call runs on today's settings: its stamp says so)
 
         def load() -> dict | None:
             with SessionLocal() as db:
@@ -577,7 +580,8 @@ class CallManager:
         info = await run_db(load)
         if info is None:
             return {"cfg": cfg, "lead": None, "greeting_pcm": None, "greeting_text": None, "direction": "outbound",
-                    "purpose": "outbound", "memory": ""}
+                    "purpose": "outbound", "memory": "",
+                    "stamp": version_stamp.dial(cfg, revision, direction="outbound", purpose="outbound")}
         lead = info["lead"]
         pcm = None
         if info["direction"] == "inbound":
@@ -596,7 +600,8 @@ class CallManager:
         if lead is None and number:
             lead = {"phone": number}
         return {"cfg": cfg, "lead": lead, "greeting_pcm": pcm, "greeting_text": text or None,
-                "direction": info["direction"], "purpose": purpose, "memory": memory or ""}
+                "direction": info["direction"], "purpose": purpose, "memory": memory or "",
+                "stamp": version_stamp.dial(cfg, revision, direction=info["direction"], purpose=purpose)}
 
     def call_id_for(self, call_uuid: str) -> int | None:
         with SessionLocal() as db:
@@ -687,9 +692,10 @@ class CallManager:
                 return await self._inbound_failed(pid, data)
 
     async def _answer_inbound(self, pid: str, data: dict) -> str:
-        cfg = load_agent_settings()
+        cfg, revision = settings_and_revision()  # read together: the call's stamp names the settings it used (H-C)
+        dial_stamp = version_stamp.dial(cfg, revision, direction="inbound", purpose="inbound")
         caller = inbound_caller(data.get("From"), data.get("To"), data.get("CallerName"), cfg)
-        res = await run_db(self._inbound_db, pid, caller, cfg)
+        res = await run_db(self._inbound_db, pid, caller, cfg, dial_stamp)
         if res["kind"] == "replay":
             log.info("inbound %s: repeated answer request, replaying the first decision", pid)
             return self._replay_xml(res, cfg)
@@ -707,10 +713,10 @@ class CallManager:
             self.mark_hangup_received(call_uuid, early)
             await self.finish_unanswered(call_uuid, status, end_reason, summary=summary)
             return telephony.hangup_xml()
-        self._prepare_inbound(call_uuid, cfg, res, caller)
+        self._prepare_inbound(call_uuid, cfg, res, caller, dial_stamp)
         return telephony.answer_xml(call_uuid, int(cfg.get("inbound_max_call_sec") or 600))
 
-    def _inbound_db(self, pid: str, caller: dict, cfg: dict) -> dict:
+    def _inbound_db(self, pid: str, caller: dict, cfg: dict, stamp: dict | None = None) -> dict:
         """Everything the answer needs from the database in ONE worker-thread hop: idempotency, the caller's
         lead, the availability gate and the call row."""
         now = utcnow()
@@ -721,7 +727,7 @@ class CallManager:
             lead, caller_type = resolve_inbound_lead(db, caller, now)
             gate = self._inbound_gate(db, caller, cfg, lead, now)
             lead_id = lead.id if lead is not None else None
-        return self._insert_inbound(pid, caller, lead_id, caller_type, gate, now)
+        return self._insert_inbound(pid, caller, lead_id, caller_type, gate, now, stamp)
 
     def _inbound_gate(self, db, caller: dict, cfg: dict, lead: Lead | None, now) -> tuple[str, str, str] | None:
         """Why the AI won't take this call: (end_reason, summary, reply), or None to answer it."""
@@ -757,10 +763,10 @@ class CallManager:
         return None
 
     def _insert_inbound(self, pid: str, caller: dict, lead_id: int | None, caller_type: str,
-                        gate: tuple[str, str, str] | None, now) -> dict:
+                        gate: tuple[str, str, str] | None, now, stamp: dict | None = None) -> dict:
         base = {"uuid": uuidlib.uuid4().hex, "provider_call_id": pid, "channel": "phone", "direction": "inbound",
                 "caller_type": caller_type, "from_number": caller["from_number"], "to_number": caller["to_number"],
-                "started_at": now}
+                "started_at": now, "stamp": stamp}
         for attempt in range(3):
             with SessionLocal() as db:
                 prior = self._inbound_row(db, pid)  # (another process stored it: uq_calls_inbound_provider)
@@ -825,7 +831,7 @@ class CallManager:
         # finish_unanswered ignores rows that are no longer active: settle the campaign item directly
         spawn(self._run_hooks(sup["uuid"], "superseded"))
 
-    def _prepare_inbound(self, call_uuid: str, cfg: dict, res: dict, caller: dict) -> None:
+    def _prepare_inbound(self, call_uuid: str, cfg: dict, res: dict, caller: dict, stamp: dict | None = None) -> None:
         lead = res["lead"]
         text = inbound_greeting(cfg, lead, res["caller_type"])
         generic_text = inbound_audio.greeting_text(cfg)
@@ -835,7 +841,7 @@ class CallManager:
         number = None if caller["kind"] == "anonymous" else (caller["from_number"] or None)
         self.prepared[call_uuid] = {
             "cfg": cfg, "lead": lead or ({"phone": number} if number else {}), "direction": "inbound",
-            "purpose": "inbound", "greeting_text": text, "greeting_pcm": pcm,
+            "purpose": "inbound", "greeting_text": text, "greeting_pcm": pcm, "stamp": stamp,
             "greeting": None if pcm is not None else self._tts_task(text, cfg, call_uuid=call_uuid),
             "memory": self._memory_task(res["lead_id"], call_uuid, number, "inbound"),
         }

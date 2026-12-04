@@ -42,6 +42,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, NamedTuple
 
 from ..config import get_settings
 from . import agent_config, call_memory, end_reader, pressing, repo, steady_voice
+from . import stamp as version_stamp
 from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
                     voiced_share)
 from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
@@ -1662,6 +1663,7 @@ class CallSession:
         memory: str = "",
         greeting_text: str | None = None,
         purpose: str | None = None,
+        stamp: dict | None = None,
     ):
         self.call_id = call_id
         self.uuid = call_uuid
@@ -1835,7 +1837,12 @@ class CallSession:
         self._reply_user_text = ""            # what the reply being prepared answers (taken back if they go on)
         self.prefetch_used = 0
         # facts for the call-review agent (saved in the call's metrics)
-        self.settings_rev = agent_config.current_revision()  # which version of the settings this call used
+        # which versions made this call (roadmap H-C): the settings revision was read with these settings when the
+        # call was dialled (answered, started), so a save while the phone rang changes nothing; the prompt's hash added
+        if stamp is None:  # (nobody stamped it: today's revision is the closest there is)
+            stamp = version_stamp.dial(cfg, agent_config.current_revision(), direction=direction, purpose=self.purpose)
+        self.stamp = version_stamp.with_prompt(stamp, self.system_prompt)
+        self.settings_rev = self.stamp.get("settings_rev")  # (also in the metrics: the review agent reads it there)
         self.barge_ins = 0        # the customer cut the agent off
         self.replies_held = 0     # a reply taken back because the customer went on talking
         self.quick_replies = 0    # "Hello?" answered without the LLM
@@ -4404,6 +4411,7 @@ class CallSession:
                 duration_sec=round(duration, 1),
                 recording_path=rec_path,
                 metrics=metrics,
+                stamp=self.stamp,
             )
         )
         try:

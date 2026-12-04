@@ -204,6 +204,7 @@ def call_detail_out(call: Call) -> dict[str, Any]:
             "key_points": call.key_points,
             "objections": call.objections,
             "metrics": call.metrics,
+            "stamp": call.stamp,
             "error": call.error,
             "recording_url": f"/api/calls/{call.uuid}/recording" if (call.recording_path or call.recording_url) else None,
             "transcript": [turn_out(t) for t in call.turns],

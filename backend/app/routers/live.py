@@ -13,7 +13,8 @@ from sqlalchemy.orm import selectinload
 from ..db import SessionLocal
 from ..models import ACTIVE_CALL_STATUSES, Call
 from ..schemas import call_list_out
-from ..services.agent_config import load_agent_settings
+from ..services import stamp as version_stamp
+from ..services.agent_config import settings_and_revision
 from ..services.call_manager import CallError, manager
 from ..services.events import bus
 from ..services.repo import run_db
@@ -151,12 +152,14 @@ async def browser_call(ws: WebSocket):
         return
 
     transport = BrowserTransport(ws)
-    cfg = load_agent_settings()
+    cfg, revision = settings_and_revision()  # read together: the call's stamp names the settings it used (H-C)
     call_id = await run_db(manager.call_id_for, call["uuid"])
     extras = await manager.browser_session_extras(call, lead, cfg)
     session = CallSession(call_id=call_id, call_uuid=call["uuid"], lead=lead, cfg=cfg, transport=transport,
                           on_finished=manager.session_finished, direction=extras["direction"],
-                          memory=extras["memory"], greeting_text=extras["greeting_text"], purpose=extras["purpose"])
+                          memory=extras["memory"], greeting_text=extras["greeting_text"], purpose=extras["purpose"],
+                          stamp=version_stamp.dial(cfg, revision, direction=extras["direction"],
+                                                   purpose=extras["purpose"]))
     manager.register(session)
     await transport.send_event({"type": "ready", "uuid": call["uuid"], "input_sample_rate": transport.in_rate,
                                 "output_sample_rate": transport.out_rate})

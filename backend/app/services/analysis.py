@@ -14,7 +14,8 @@ from sqlalchemy.orm import selectinload
 from ..config import get_settings
 from ..db import SessionLocal
 from ..models import INTERESTS, Call
-from .agent_config import load_agent_settings
+from . import stamp as version_stamp
+from .agent_config import current_revision, settings_and_revision
 from .events import bus, spawn
 from .llm import complete_json
 from .metering import scope
@@ -154,9 +155,11 @@ def _customer_phone(value: Any, call_number: str | None) -> str | None:
 
 
 def _save(call_uuid: str, result: dict[str, Any], status: str, error: str | None = None,
-          cfg: dict | None = None) -> dict | None:
+          cfg: dict | None = None, revision: int | None = None) -> dict | None:
     if status == "done" and cfg is None:
-        cfg = load_agent_settings()  # (outside the DB session below: it may read the settings row)
+        cfg, revision = settings_and_revision()  # (outside the DB session below: it may read the settings row)
+    if status == "done" and revision is None:
+        revision = current_revision()
     with SessionLocal() as db:
         call = db.scalar(select(Call).options(selectinload(Call.lead)).where(Call.uuid == call_uuid))
         if not call:
@@ -171,6 +174,12 @@ def _save(call_uuid: str, result: dict[str, Any], status: str, error: str | None
         except (TypeError, ValueError):
             words = 0
         found: dict[str, str | None] = {}
+        if status in ("done", "skipped"):
+            # a re-analysis keeps the earlier score, and a score names the version of the rules it used (roadmap H-C)
+            call.stamp = version_stamp.keep_earlier(call.stamp, interest=call.interest, rating=call.rating,
+                                                    summary=call.summary)
+            if status == "done":
+                call.stamp = version_stamp.scored(call.stamp, revision)
         if status == "done":
             interest = str(result.get("interest") or "unknown").lower().strip()
             call.interest = interest if interest in INTERESTS else "unknown"
@@ -312,7 +321,7 @@ async def analyze_call(call_uuid: str, waits: tuple[float, ...] = ()) -> None:
     if not settings.openai_ready:
         await run_db(_save, call_uuid, {}, "failed", "OPENAI_API_KEY not set — analysis skipped")
         return
-    cfg = load_agent_settings()
+    cfg, revision = settings_and_revision()  # the scoring rules and their version, read together (roadmap H-C)
     transcript = "\n".join(f"{'AGENT' if r == 'agent' else 'CUSTOMER'}: {t}" for r, t in turns)
     if meta["end_reason"] == "connection_lost":
         transcript += BROKE_OFF
@@ -321,7 +330,7 @@ async def analyze_call(call_uuid: str, waits: tuple[float, ...] = ()) -> None:
             result = await complete_json(build_analysis_prompt(cfg, lead, transcript[-12000:], meta["direction"]))
         if not result:
             raise ValueError("empty analysis")
-        await run_db(_save, call_uuid, result, "done", None, cfg)
+        await run_db(_save, call_uuid, result, "done", None, cfg, revision)
     except Exception as e:  # noqa: BLE001
         if waits and isinstance(e, APIConnectionError):
             log.warning("analysis of %s: OpenAI can't be reached, next try in %.0f s", call_uuid, waits[0])

@@ -80,34 +80,47 @@ def _rule_key(rule: Any) -> tuple[str, bool]:
 
 
 def load_agent_settings() -> dict[str, Any]:
-    global _cache
     with _lock:
-        if _cache is not None:
-            return copy.deepcopy(_cache)
-        with SessionLocal() as db:
-            row = db.get(AgentSettings, 1)
-            data = copy.deepcopy(DEFAULT_AGENT_SETTINGS)
-            change_id = None
-            if row and isinstance(row.data, dict):
-                saved = copy.deepcopy(row.data)
-                was = copy.deepcopy(row.data)
-                if upgrade_saved(saved):
-                    row.data = saved
-                    # A version update that replaced texts the team never changed is recorded like any change (with Undo),
-                    # so the settings history shows it and settings_at() can tell what a call made before it was told.
-                    # Only settings the row already held count: sections the upgrade first creates were never "changed".
-                    changes = {k: {"old": copy.deepcopy(was[k]), "new": copy.deepcopy(saved[k])}
-                               for k in DEFAULT_AGENT_SETTINGS if k in was and k in saved and was[k] != saved[k]}
-                    if changes:
-                        change_id = _record(db, changes, "upgrade",
-                                            f"Version update {SETTINGS_VERSION}: shipped texts the team had not changed",
-                                            None)
-                    db.commit()
-                data.update({k: v for k, v in saved.items() if k in DEFAULT_AGENT_SETTINGS})
-        _cache = data
-        if change_id is not None:
-            _set_revision(change_id)
-        return copy.deepcopy(data)
+        return _load_locked()
+
+
+def settings_and_revision() -> tuple[dict[str, Any], int]:
+    """The settings and the revision they are at, read together (roadmap H-C): a call's stamp names the version it
+    really used. A save changes both under the same lock, so none can fall between the two reads."""
+    with _lock:
+        cfg = _load_locked()
+        return cfg, current_revision()
+
+
+def _load_locked() -> dict[str, Any]:
+    """load_agent_settings() with _lock held."""
+    global _cache
+    if _cache is not None:
+        return copy.deepcopy(_cache)
+    with SessionLocal() as db:
+        row = db.get(AgentSettings, 1)
+        data = copy.deepcopy(DEFAULT_AGENT_SETTINGS)
+        change_id = None
+        if row and isinstance(row.data, dict):
+            saved = copy.deepcopy(row.data)
+            was = copy.deepcopy(row.data)
+            if upgrade_saved(saved):
+                row.data = saved
+                # A version update that replaced texts the team never changed is recorded like any change (with Undo),
+                # so the settings history shows it and settings_at() can tell what a call made before it was told.
+                # Only settings the row already held count: sections the upgrade first creates were never "changed".
+                changes = {k: {"old": copy.deepcopy(was[k]), "new": copy.deepcopy(saved[k])}
+                           for k in DEFAULT_AGENT_SETTINGS if k in was and k in saved and was[k] != saved[k]}
+                if changes:
+                    change_id = _record(db, changes, "upgrade",
+                                        f"Version update {SETTINGS_VERSION}: shipped texts the team had not changed",
+                                        None)
+                db.commit()
+            data.update({k: v for k, v in saved.items() if k in DEFAULT_AGENT_SETTINGS})
+    _cache = data
+    if change_id is not None:
+        _set_revision(change_id)
+    return copy.deepcopy(data)
 
 
 def save_agent_settings(patch: dict[str, Any]) -> dict[str, Any]:

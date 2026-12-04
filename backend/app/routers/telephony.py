@@ -340,7 +340,7 @@ async def media_stream(ws: WebSocket, call_uuid: str, token: str):
     session = CallSession(call_id=call_id, call_uuid=call_uuid, lead=prep["lead"], cfg=prep["cfg"],
                           transport=transport, greeting_pcm=prep["greeting_pcm"], on_finished=manager.session_finished,
                           direction=prep["direction"], memory=prep["memory"], greeting_text=prep["greeting_text"],
-                          purpose=prep["purpose"])
+                          purpose=prep["purpose"], stamp=prep.get("stamp"))
     if not manager.register(session):
         await ws.close(code=1008)
         return
