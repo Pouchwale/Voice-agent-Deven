@@ -177,6 +177,8 @@ async def lifespan(app: FastAPI):
     inbound_audio.schedule_prewarm(load_agent_settings())  # first-caller greeting + unavailable message
     steady_voice.schedule(load_agent_settings(), steady_voice.STARTUP_DELAY_SEC)  # her questions, each in a calm take
     inbound_sync.start()  # calls that rang while we were offline -> missed calls to call back
+    from .services import retention  # SUPER S3-5, appended: only with RETENTION_RECORDINGS_DAYS > 0
+    retention.start()
     missing = manager.provider_problems(phone=True)
     if missing:
         log.warning("Not ready for phone calls: %s", "; ".join(missing))

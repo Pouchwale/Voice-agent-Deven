@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from ..config import get_settings
-from ..security import (COOKIE, SESSION_TTL, authorized, is_direct_local, login_allowed, make_session,
+from ..security import (COOKIE, LOCAL_HOSTS, SESSION_TTL, authorized, is_direct_local, login_allowed, make_session,
                         password_ok)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -32,9 +32,18 @@ def status(request: Request):
     }
 
 
+def client_ip(request: Request) -> str:
+    """Who is trying to log in, for the attempt limit (SUPER S3-5). The peer's own address, unless the peer is this PC
+    (the tunnel's agent): then the LAST X-Forwarded-For entry, the one the proxy appended. The first entry is written by
+    the client itself, so keying on it let a new forged value per attempt guess without limit."""
+    peer = request.client.host if request.client else "?"
+    forwarded = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+    return forwarded[-1] if peer in LOCAL_HOSTS and forwarded else peer
+
+
 @router.post("/login")
 def login(body: Login, request: Request, response: Response):
-    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0]
+    ip = client_ip(request)
     if not login_allowed(ip):
         raise HTTPException(429, "Too many attempts, wait a minute")
     if not settings.dashboard_password:

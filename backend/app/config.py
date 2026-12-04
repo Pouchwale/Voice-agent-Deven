@@ -201,6 +201,9 @@ class Settings(BaseSettings):
     # used to last until the AI client's 20 s read timeout: dead air on the call). 0 = off, as before. Changes when
     # she speaks, so it waits for test calls; 5 is the suggested value.
     llm_stall_sec: float = 0.0
+    # SUPER S3-5: call recordings older than this many days are removed once a day (services/retention.py). 0 = keep
+    # everything, as before (a decision for the team: DPDP).
+    retention_recordings_days: int = 0
 
     @property
     def cors_origin_list(self) -> list[str]:
