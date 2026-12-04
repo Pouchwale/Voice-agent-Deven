@@ -45,6 +45,7 @@ from ..config import get_settings
 from . import agent_config, call_memory, end_reader, pressing, repo, steady_voice
 from . import stamp as version_stamp
 from . import call_state as call_state_mod
+from . import question_ledger
 from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
                     voiced_share)
 from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
@@ -64,7 +65,7 @@ from .order_size import (OrderRead, OrderSoFar, combine, numbers_said, order_so_
                          says_regular_volume, suggested_types, types_mentioned, types_named, types_refused, worth_checking)
 from .prompts import (ANSWER_THEN_WAIT_NOTE, CHECK_IN_LINES, COMPANY_INTRO_NOTE, DESIGN_NOTE, ENGLISH_AUTO_NOTE, CUT_OFF_NOTE, SAY_AGAIN_NOTE, ACK_WORDS, DETAIL_NOTE, THEIR_LINE_NOTE, where_next_note, ENGLISH_FILLERS, HAND_OVER_NOTE, HANG_UP_NOTE, OWN_ANSWER_NOTE, OUR_NAME_NOTE, EXPERT_CALL_NOTE, TIME_AGREED_NOTE, WHAT_WE_MAKE_NOTE, ENGLISH_LINES, ENGLISH_PREFERRED_NOTE, ENGLISH_TURN_NOTE,
                       DELETE_REQUEST_NOTE, GOODBYE_NOTE, HEAR_YOU_REPLY, JUST_OK_NOTE, HELLO_REPLY, LINE_BACK, LET_THEM_TALK_NOTE, SMELL_NOTE, SMELL_SAID_NOTE, LISTENING_SOUNDS, LOCATION_NOTE, MOOD_NOTES,
-                      NO_CALLS_NOTE, NO_DESIGN_NOTE, OPENING_REPLY, ORDER_STATUS_NOTE, TEAM_WHEN_NOTE, AI_QUESTION_NOTE, NUMBER_SOURCE_NOTE,
+                      NO_CALLS_NOTE, NO_DESIGN_NOTE, PENDING_QUESTION_NOTE, OPENING_REPLY, ORDER_STATUS_NOTE, TEAM_WHEN_NOTE, AI_QUESTION_NOTE, NUMBER_SOURCE_NOTE,
                       address_note, kit_place_note, quantity_note, visit_note,
                       COLOUR_NOTE, DEADLINE_NOTE, ENGLISH_ANSWER_WAIT, ENGLISH_LAST_NOTE, ENGLISH_NO_QUESTION, GST_EXPERT_NOTE, GST_NOTE, KIT_ALREADY_OFFERED, KIT_HELP_ANSWER_NOTE, KIT_HELP_NOTE, TOLD_YOU_NOTE, designs_unclear_note,
                       asks_for_less_note, known_quantity_note, minimum_note, regular_volume_note, says_already_told, unclear_quantity_note, special_type_note, special_type_reminder,
@@ -297,6 +298,7 @@ LINE_DISPOSITIONS = ("answered", "joined", "reaction", "over_greeting", "quick_r
                      "no_voice", "false_start", "empty", "no_final", "unanswered", "after_end")
 MAX_LINES_KEPT = 400   # lines kept in the metrics (the counts cover every line)
 MAX_TRACE_KEPT = 200   # replies kept in the speech trace
+MAX_SAID_KEPT = 300    # characters of each reply kept in the trace (roadmap E: what answered which question)
 NO_FINAL_SEC = 8.0     # speech began and nothing more came from speech recognition for this long: no transcript is coming
 # Their sound stopped a reply she hadn't begun to say, and then turned out to be noise: within this time their words are
 # answered after all. On call 104 a question got no answer for 10 s, until "मेरी आवाज़ आ रही है आपको?".
@@ -1657,6 +1659,26 @@ def answering_line(session: Any) -> int | None:
     return lines[-1] if lines else getattr(session, "_answered_line", None)
 
 
+LEDGER_WINDOW = 6  # roadmap E: a question older than this many of their lines is not brought back (no nagging)
+
+
+def open_question(session: Any) -> question_ledger.Question | None:
+    """Roadmap E: the oldest question of theirs from an earlier line that is still open (its line was lost to noise, her
+    reply to it was cut off, or they asked it again), within the last LEDGER_WINDOW lines; None when there is none. The
+    lines being answered now are left out: this reply answers them anyway."""
+    lines = [line for line in getattr(session, "lines", None) or [] if isinstance(line.get("n"), int)]
+    if not lines:
+        return None
+    try:
+        ledger = question_ledger.of_session(session)
+    except Exception:  # noqa: BLE001  (a reading, never a reason for the call to fail)
+        log.exception("question ledger failed")
+        return None
+    newest = max(line["n"] for line in lines)
+    now = {line["n"] for line in lines if line.get("what") is None}
+    return question_ledger.oldest_pending(q for q in ledger if q.id not in now and q.id > newest - LEDGER_WINDOW)
+
+
 def _owned(field_name: str) -> property:
     """Roadmap D2: an old attribute name of the session, kept for every reader and writer (and the tests); the value lives
     in the call's owner (call_state.Owner), where a flag also remembers the line that set it."""
@@ -2161,6 +2183,7 @@ class CallSession:
         misheard are asked about first. What they ask for the third time is left out (pressing)."""
         misheard = misheard_note(text)
         last = self._last_agent_text(upto)
+        open_q = open_question(self) if settings.ledger_policy else None  # roadmap E (off: None)
         drug = drug_refused(self.history[:upto], text, getattr(self, "cfg", None) or agent_config.DEFAULT_AGENT_SETTINGS,
                             getattr(self, "notes", call_memory.EMPTY))
         meant = getattr(self, "meant", None)
@@ -2275,7 +2298,7 @@ class CallSession:
                        and not not_now(before, text, later_lines(meant))
                        and wants_now(before, text, meant) not in ("no", "no_calls")
                        and mood not in (MOOD_NOTES["busy"], MOOD_NOTES["irritated"])
-                       and not press.again and not pressing.tired_of_questions(text))
+                       and not press.again and not pressing.tired_of_questions(text) and open_q is None)
                 if ask and told is None and say_again is None and answer_kind(text) == "full":
                     needs = THEIR_LINE_NOTE  # nothing in its words says so, but it may need an answer first
                 known = call_memory.memory_note(settled, cfg, english, may_ask=ask, asked_anything_else=any(
@@ -2303,8 +2326,9 @@ class CallSession:
         again = pressed_note(press.again, press.rest) if press.answer else None
         if again:
             told = None  # ("मैंने सब बता दिया, rate बताओ, और zip लगेगी?": no sorry and no question, only the zip)
-        return [n for n in (mood, no_calls, misheard, known, company, qty, where, smell, language, cut, told, say_again,
-                            needs, near, wait, explain, again, last_words) if n]
+        pending = PENDING_QUESTION_NOTE.format(question=open_q.text) if open_q is not None else None
+        return [n for n in (mood, no_calls, misheard, known, pending, company, qty, where, smell, language, cut, told,
+                            say_again, needs, near, wait, explain, again, last_words) if n]
 
     # ------------------------------------------------------------------ the whole message, before she answers it
     def _worth_reading(self, text: str, upto: int) -> bool:
@@ -3488,7 +3512,8 @@ class CallSession:
                         "first_word_ms": self._ms(self._turn_first_word[0]),
                         "first_word_from": self._turn_first_word[1] or None, "filler_ms": self._ms(self._turn_filler_at),
                         "sent_ms": self._ms(self._turn_sent_at), "first_audio_ms": self._ms(self._turn_first_audio),
-                        "heard_from_ms": self._ms(self._turn_heard_from), "heard_ms": heard, "latency_ms": latency})
+                        "heard_from_ms": self._ms(self._turn_heard_from), "heard_ms": heard, "latency_ms": latency,
+                        "said": (said or "")[:MAX_SAID_KEPT]})  # (roadmap E: what she said, for the question ledger)
                 db_id = await repo.run_db(
                     lambda: repo.add_turn(self.call_id, "agent", text, self.offset_ms(), interrupted=cut,
                                           latency_ms=latency, heard_ms=heard, line_n=lines[-1] if lines else None)
@@ -4155,6 +4180,10 @@ class CallSession:
                     self.history.pop()
                 if self._last_reply is not None and self._last_reply["turn"] == playing["turn"]:
                     self._last_reply["text"] = said
+            for entry in reversed(self.speech_trace[-3:]):  # roadmap E: cut while playing (B1's "cut": while being made)
+                if entry.get("turn") == playing["turn"]:
+                    entry.update(cut_playing=True, said=(said or "")[:MAX_SAID_KEPT])
+                    break
         if why in ("speech", "speech_overlap", "new_input"):
             self.barge_ins += 1
         self._drop_prefetch("barge-in")
@@ -4466,6 +4495,10 @@ class CallSession:
             metrics["call_state"] = {"version": self.call_state.version, "messages": len(self.call_state.messages),
                                      "facts": len(self.call_state.facts), "unanswered": self.call_state.unanswered,
                                      "differences": self.state_differences[:20]}
+            # roadmap E: their questions by what became of them; "questions_open" = still pending when the call ended
+            # (for the review and the dashboard)
+            metrics["questions"] = self.call_state.ledger_counts
+            metrics["questions_open"] = self.call_state.ledger_counts.get("pending", 0)
         if self.phone_line is not None:  # the phone line itself: how often it went down, the longest gap in their sound
             metrics.update({"line_drops": self.phone_line.drops, "line_packets": self.phone_line.packets,
                             "line_gap_ms": int(self.phone_line.longest_gap * 1000)})

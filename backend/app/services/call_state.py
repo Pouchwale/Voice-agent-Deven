@@ -173,6 +173,9 @@ class CallState:
     line_counts: dict[str, int]     # messages by status
     unanswered: int                 # messages nobody answered (status unanswered or no_final)
     why: dict[str, dict[str, Any]] = field(default_factory=dict)  # flag -> the line, source and turn that set it (D2)
+    # roadmap E: every question of theirs and what became of it (question_ledger), and how many are in each status
+    ledger: tuple[dict[str, Any], ...] = ()
+    ledger_counts: dict[str, int] = field(default_factory=dict)
 
     @property
     def settled(self) -> frozenset[str]:
@@ -244,6 +247,13 @@ def project(session: Any) -> CallState:
     counts = Counter(m.status for m in messages)
     from .call_memory import topics_asked  # (her questions, by topic: the same reading the plan counts them with)
 
+    from . import question_ledger
+
+    try:
+        ledger = question_ledger.of_session(session)
+    except Exception:  # noqa: BLE001  (a reading: the rest of the state still stands)
+        log.exception("question ledger failed")
+        ledger = ()
     asked: Counter[str] = Counter()
     for m in getattr(session, "history", []) or []:
         if m.get("role") == "assistant":
@@ -258,7 +268,8 @@ def project(session: Any) -> CallState:
                     busy=getattr(session, "mood", None) == "busy"),
         questions=dict(sorted(asked.items())), cut_answer=getattr(session, "cut_answer", None),
         line_counts=dict(counts), unanswered=counts.get("unanswered", 0) + counts.get("no_final", 0),
-        why={name: asdict(w) for name, w in sorted((getattr(getattr(session, "owned", None), "why", None) or {}).items())})
+        why={name: asdict(w) for name, w in sorted((getattr(getattr(session, "owned", None), "why", None) or {}).items())},
+        ledger=tuple(question_ledger.to_dicts(ledger)), ledger_counts=question_ledger.counts(ledger))
 
 
 def difference(state: CallState) -> dict[str, list[str]] | None:

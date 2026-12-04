@@ -84,6 +84,10 @@ class Settings(BaseSettings):
     # Roadmap D1: the call's typed state (services/call_state.py), built in shadow after every reply and saved when the
     # call ends (table call_states). It changes nothing a call does; off: not built, not saved (the rollback switch).
     call_state_v1: bool = True
+    # Roadmap E: the question ledger (services/question_ledger.py) is always recorded with the call's state. On: her
+    # reply first answers the oldest question of theirs still open, and none of her own questions comes while one is
+    # (off until role-play calls have checked it: the rollback switch).
+    ledger_policy: bool = False
 
     # --- Sarvam (STT + TTS) ---
     sarvam_api_key: str = ""

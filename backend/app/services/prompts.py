@@ -672,6 +672,12 @@ THEIR_LINE_NOTE = (
     "date they need it). What you don't know, say honestly in one short sentence: our expert will explain exactly that. "
     "Never make up a reason or a fact.\n"
     "B) IT ANSWERS YOU OR TELLS YOU SOMETHING: react to what they said in a few words, as a person would, and go on.")
+# Roadmap E (switch LEDGER_POLICY): a question of theirs from an earlier line is still open (its line was lost to noise,
+# her reply to it was cut off, or they asked it again): code decides that it comes first, the AI words it.
+PENDING_QUESTION_NOTE = ("They asked something earlier that has not been answered yet: \"{question}\". In this reply, "
+                         "answer that first, in a few words (if only our expert can give it, say our expert will go "
+                         "through it with them), then answer their newest line. Ask none of your own questions in "
+                         "this reply.")
 # The few things only a person can commit to. Without this note the "expert" invented them on the real model ("70 से 120
 # micron", "हमारे पास advanced machines हैं", "GST bill जरूर मिलेगा"); which questions get it is decided in session.needs_expert.
 HAND_OVER_NOTE = ("They asked about something only our packaging expert can give exactly: a price, an exact size or spec, "
