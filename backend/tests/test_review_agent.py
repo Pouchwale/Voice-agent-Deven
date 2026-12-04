@@ -628,7 +628,7 @@ def test_review_api(fresh, monkeypatch):
         assert st["enabled"] and st["every"] == 5 and st["model"] == "gpt-4o-mini" and st["pending_suggestions"] == 0
         assert st["auto_paused_until"] is None and st["running"] is None
         method = c.get("/api/review/method").json()
-        assert len(method["steps"]) == 6 and "too_long" in method["categories"]
+        assert len(method["steps"]) == 7 and "too_long" in method["categories"]
         assert any(f["key"] == "learned_rules" for f in method["fields"]) and "Proof rules" in method["rubric"]
         listed = c.get("/api/review/models").json()["models"]
         models = {m["id"]: m["available"] for m in listed}

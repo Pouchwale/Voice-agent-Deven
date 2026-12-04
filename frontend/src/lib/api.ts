@@ -47,6 +47,8 @@ import type {
   SystemInfo,
   TestProvidersResult,
   Voice,
+  DataRequest,
+  DataRequestStatus,
 } from "./types";
 
 /** Error thrown for non-2xx responses and network failures. `status` 0 = network/offline. */
@@ -287,6 +289,7 @@ export const keys = {
   reviewRuns: "/api/review/runs",
   reviewRun: (id: number) => `/api/review/runs/${id}`,
   reviewSuggestions: (status?: ReviewSuggestionStatus) => `/api/review/suggestions${qs({ status })}`,
+  reviewDataRequests: (status?: DataRequestStatus) => `/api/review/data-requests${qs({ status })}`,
   board: (search: string, limit = 50) => `/api/leads/board${qs({ search, limit })}`,
   analytics: (p: AnalyticsParams) =>
     `/api/analytics${qs({ from: p.from, to: p.to, campaign_id: p.campaign_id, include_tests: p.include_tests ? "true" : undefined })}`,
@@ -480,5 +483,8 @@ export const api = {
       request<ReviewSuggestion>(`/api/review/suggestions/${id}/approve`, { method: "POST", body }),
     reject: (id: number, note?: string) =>
       request<ReviewSuggestion>(`/api/review/suggestions/${id}/reject`, { method: "POST", body: { note } }),
+    /** Roadmap F3: mark a data request answered / dismissed / open again; `by` is required (activity log). */
+    decideDataRequest: (id: number, status: DataRequestStatus, by: string, note?: string) =>
+      request<DataRequest>(`/api/review/data-requests/${id}`, { method: "POST", body: { status, by, note } }),
   },
 };

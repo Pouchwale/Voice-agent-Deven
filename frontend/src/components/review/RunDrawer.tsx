@@ -11,7 +11,7 @@ import { ErrorState } from "@/components/ui/States";
 import { keys } from "@/lib/api";
 import { formatAiCost, formatDuration, formatNumber, formatShortDateTime, pluralize } from "@/lib/format";
 import type { ReviewCall, ReviewRunDetail, ReviewStats } from "@/lib/types";
-import { CAUSE_LABEL, categoryLabel, OUTCOME_LABEL, SEVERITY_LABEL, SUGGESTION_STATUS_LABEL } from "./labels";
+import { CAUSE_LABEL, categoryLabel, FINDING_CAUSE_LABEL, OUTCOME_LABEL, SEVERITY_LABEL, SUGGESTION_STATUS_LABEL } from "./labels";
 import { BetterLine, DealChips, earlierLabel, KbQuote, KnowledgeGaps, ScoreCheck } from "./ReviewExtras";
 import { EvidenceList } from "./SuggestionCard";
 import { ValueChange } from "./ValueChange";
@@ -342,7 +342,15 @@ function CallVerdict({ call }: { call: ReviewCall }) {
                 <span className="text-[12px] text-muted">
                   {i.turn} · {i.at} · {SEVERITY_LABEL[i.severity] ?? ""}
                 </span>
+                {i.cause ? (
+                  <Chip size="xs" color={i.cause === "unclear" ? "white" : "neutral"} title={i.cause_proof ?? undefined}>
+                    {FINDING_CAUSE_LABEL[i.cause] ?? i.cause}
+                  </Chip>
+                ) : null}
               </p>
+              {i.cause === "missing_fact" && i.missing ? (
+                <p className="text-mixed mt-1 text-[12px] text-subtle-fg">Missing: {i.missing} (added to the data requests)</p>
+              ) : null}
               {i.quote ? (
                 <p className="text-mixed mt-1 flex gap-1.5">
                   <Quote className="mt-1 size-3 shrink-0 text-muted" aria-hidden />“{i.quote}”

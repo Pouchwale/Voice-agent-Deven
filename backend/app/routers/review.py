@@ -15,6 +15,7 @@ from ..services.ai_prices import price
 from ..services.llm import review_client
 from ..services.repo import run_db
 from ..services.review import agent as review
+from ..services.review import data_requests
 from ..services.review.prompts import FIELD_HELP, FIELD_RULES, ISSUE_CATEGORIES
 
 router = APIRouter(prefix="/api/review", tags=["review"])
@@ -30,6 +31,10 @@ STEPS = [
     "Checks the proof: every quote must really be in the cited agent turn and every timing fact must exist. "
     "Findings without proof are removed; \"lost because of the agent\" without a proven mistake becomes "
     "\"unclear\". Normal reasons to end a call (not interested, wrong number, busy) never count against the agent.",
+    "Checks why each finding happened: a missing fact, a rule that blocks the answer, the AI ignoring a fact or rule "
+    "it had, the AI inventing one, our code (a hand-over our code asks for), speech recognition, or speed. A cause "
+    "without its proof becomes \"unclear\". Facts customers asked for that the Knowledge base lacks go to the data "
+    "requests for management.",
     "Looks across the calls: a problem must be proven in at least the required number of calls to become a "
     "suggestion. Each suggestion is one small, validated change to one setting.",
     "Waits for you: nothing changes until you approve a suggestion (you can edit it first). Approved changes "
@@ -134,3 +139,19 @@ async def reject(suggestion_id: int, body: dict[str, Any] = Body(default={})):
         _raise(e)
     await review.publish()
     return out
+
+
+# ---------------------------------------------------------------------- data requests (roadmap F3)
+@router.get("/data-requests")
+async def list_data_requests(status: str | None = None):
+    return await run_db(data_requests.list_requests, status)
+
+
+@router.post("/data-requests/{request_id}")
+async def decide_data_request(request_id: int, body: dict[str, Any] = Body(default={})):
+    """Mark a data request answered, dismissed or open again (a named person; recorded in the activity log)."""
+    try:
+        return await run_db(data_requests.set_status, request_id, str(body.get("status") or ""),
+                            str(body.get("by") or ""), body.get("note"))
+    except data_requests.DataRequestError as e:
+        raise HTTPException(e.status, str(e)) from None

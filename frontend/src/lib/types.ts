@@ -1151,6 +1151,10 @@ export interface ReviewIssue {
   kb_quote?: string | null;
   /** wrong_info: the agent stated a fact the Knowledge base doesn't have at all (invented). */
   not_in_kb?: boolean;
+  /** Roadmap F3: why it happened, checked by code (reviews since 4 Dec 2026), what proves it, and the missing fact. */
+  cause?: ReviewFindingCause;
+  cause_proof?: string | null;
+  missing?: string;
 }
 
 export type ReviewDealStage = "no_conversation" | "pitched" | "qualifying" | "qualified" | "next_step_agreed";
@@ -1315,4 +1319,34 @@ export interface ReviewModelChoice {
   available: boolean | null;
   /** US$ per million tokens, and the day the price was read. */
   price: { input: number; cached: number; output: number; since: string } | null;
+}
+
+/** Roadmap F3: why a review finding happened (backend services/review/causes.py), "unclear" when not proven. */
+export type ReviewFindingCause =
+  | "missing_fact"
+  | "policy_blocks"
+  | "ignored"
+  | "invented"
+  | "code_rule"
+  | "speech_audio"
+  | "technical"
+  | "unclear";
+
+export type DataRequestStatus = "open" | "answered" | "dismissed";
+
+/** Roadmap F3: a fact customers asked for that the Knowledge base lacks (one per fact, however worded). */
+export interface DataRequest {
+  id: number;
+  topic: string;
+  status: DataRequestStatus;
+  /** Calls that asked for it (each call once). */
+  asks: number;
+  calls: string[];
+  examples: { call_uuid: string; lead: string; quote: string; at: string | null; run_id: number }[];
+  last_run_id: number | null;
+  note: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
 }

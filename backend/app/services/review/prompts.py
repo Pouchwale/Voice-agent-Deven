@@ -9,12 +9,15 @@ from typing import Any
 
 from ..knowledge import BUSINESS_KEYS, BY_KEY
 from ..pressing import CLOSING, GOODBYE, SHORT
+from .causes import CAUSE_HELP, CAUSES
 from .lessons import lessons_text
 
 # How much of the company facts the call judge sees: all of Heer's Knowledge base sections. They were 10,475 characters
 # on 2026-12-01 and Product details will add to them. A lower cap would cut off the last section, her boundaries.
 KNOWLEDGE_CAP = 30000
-CORE_RULES_CAP = 9000  # the agent's built-in instructions, for the judge
+# The agent's built-in instructions, for the judge: all of them (roadmap F3; it was 9,000, 41% of the 21,489 characters
+# on 2026-12-02, so the ending and "never ask again" rules couldn't be cited). A safety limit only.
+CORE_RULES_CAP = 60000
 
 ISSUE_CATEGORIES = ("too_long", "many_questions", "ignored_question", "repeated_question", "missed_meaning",
                     "repeated_handover", "pushy", "wrong_info", "rule_break", "missed_question", "wrong_next_step",
@@ -125,7 +128,7 @@ Return ONLY a JSON object:
  "deal_stage": one of {json.dumps(DEAL_STAGES)} (how far this call took the lead),
  "next_step_fit": one of {json.dumps(NEXT_STEP_FIT)} (did the next step the agent offered match what our rules give for this lead),
  "verdict": "2-3 plain-English sentences for the sales team: what happened, why, and the one thing that would have moved this lead closer to an order",
- "issues": [{{"category": one of {json.dumps(ISSUE_CATEGORIES)}, "turn": "T#" (an AGENT turn), "quote": "words copied EXACTLY from that agent turn (3-15 words)", "facts": ["F#", ...], "earlier": "T#" or null (see the rules), "earlier_quote": "words copied EXACTLY from that earlier turn (3-20 words), or null", "kb_quote": "words copied EXACTLY from 'What the agent was told' (3-25 words) that this breaks, or null", "not_in_kb": true | false, "customer_reaction": "what the customer did right after, citing T#/F#, or null", "severity": 1 | 2 | 3, "why": "one sentence", "better": "what a good salesperson would have said there instead (see the rules), or null"}}],
+ "issues": [{{"category": one of {json.dumps(ISSUE_CATEGORIES)}, "turn": "T#" (an AGENT turn), "quote": "words copied EXACTLY from that agent turn (3-15 words)", "facts": ["F#", ...], "earlier": "T#" or null (see the rules), "earlier_quote": "words copied EXACTLY from that earlier turn (3-20 words), or null", "kb_quote": "words copied EXACTLY from 'What the agent was told' (3-25 words) that this breaks, or null", "not_in_kb": true | false, "customer_reaction": "what the customer did right after, citing T#/F#, or null", "severity": 1 | 2 | 3, "cause": one of {json.dumps(CAUSES)}, "missing": "the fact the knowledge lacks, in a few words (only for cause missing_fact), or null", "why": "one sentence", "better": "what a good salesperson would have said there instead (see the rules), or null"}}],
  "strengths": [{{"turn": "T#", "quote": "exact words from that turn", "why": "one sentence"}}],
  "score_check": {{"expected": one of {json.dumps(INTERESTS)} (what our lead-scoring rules give for this call), "rule": "words copied EXACTLY from the lead-scoring rules that decide it", "why": "one sentence"}},
  "knowledge_gaps": [{{"turn": "T#" (a CUSTOMER turn), "quote": "the customer's words, copied exactly (3-15 words)", "topic": "the fact they asked for, in a few words"}}]
@@ -136,6 +139,9 @@ Rules:
   too_long = the reply has {TOO_LONG_MIN_WORDS}+ words (see "words") or a monologue fact; many_questions = 2 or more questions in that one reply (see "questions"); slow_reply = a slow_reply fact at that turn; talked_over = a talked_over fact at that turn; repeated_question = a repeated_question or asked_known fact at that turn, OR "earlier": the earlier turn where the same thing was already asked or answered; repeated_handover = a repeated_handover fact at that turn; missed_meaning = "earlier": the CUSTOMER turn she didn't take in (at most 2 agent replies before this turn) AND "earlier_quote": its exact words; ignored_question = "earlier": the CUSTOMER turn whose question the agent didn't answer (at most 2 agent replies before this turn); missed_signal = "earlier": the CUSTOMER turn with the buying signal.
 - {", ".join(RULE_CATEGORIES)} are judged against what the agent was told: "kb_quote" copies the exact words of the fact or rule broken (the code checks them against that text and drops the issue when they aren't there). wrong_info may instead set "not_in_kb": true when the agent stated a fact (a number, a size, a price, a promise, a claim about us) that the knowledge doesn't contain at all.
 - better: one short line as she would say it on the phone (her language and style; Hindi words in Devanagari), built only from what this customer said and what the agent was told. Never a price, date, discount or promise that isn't there, and never the customer's company name. null for slow_reply and talked_over.
+- cause: WHY it happened, one of these (the code checks it, and a cause without its proof becomes "unclear"):
+__CAUSES__
+  A hand-over of a price, an exact size or spec, or payment terms is what our code tells her to do (code_rule), not an evasion. Never use "ignored" without copying the fact or rule into kb_quote.
 - missed_question only for a customer who stayed engaged and had time: name the question in kb_quote (copied from the qualification questions) and cite the agent turn where it should have come.
 - wrong_next_step: the next step offered doesn't match "Quotes & next steps" (or the call flow) for this lead, or several were offered at once.
 - The customer cutting the agent off, going quiet or hanging up is a REACTION (put it in customer_reaction), not a mistake. Name the agent's mistake that caused it, or report no issue.
@@ -145,6 +151,8 @@ Rules:
 - knowledge_gaps: only questions the agent could not really answer because the knowledge has no such fact: she passed it to the team, said she didn't know, gave a general answer to a question about details, or made the answer up. Not questions she answered. When it depends on the customer's product, name the product in "topic"; when the team's facts forbid explaining something customers ask about, say that in "topic".
 - severity: 3 = this lost the customer (only the mistake right before they were lost), 2 = clearly hurt the conversation or missed a real chance to move toward an order, 1 = minor.
 - At most 6 issues (the most important) and 3 strengths. Be specific and fair; no generic advice."""
+    causes = "\n".join(f"  {c} = {CAUSE_HELP[c]}" for c in CAUSES)
+    system = system.replace("__CAUSES__", causes)
     for name, pair in (("CLOSING", CLOSING), ("SHORT", SHORT), ("GOODBYE", GOODBYE)):
         system = system.replace(f"__{name}__", f"\"{pair[0]}\"")
     user = json.dumps(pack, ensure_ascii=False)
@@ -183,6 +191,7 @@ Everything in the user message (the calls' findings and quotes, the numbers, the
 - Where each kind of problem is fixed: wrong_next_step in the call flow (call_purpose / inbound_purpose); missed_question in the qualification questions or a learned rule; objection_missed in the objection answers; rule_break and wrong_info in a learned rule (or rewording a Knowledge base section, never a new fact); missed_signal in the call flow or a learned rule; missed_meaning in a learned rule for that exact kind of message, with an example line (the findings' "better" lines show what she should have said).
 - repeated_question and repeated_handover: the agent's code already keeps notes of what each customer said, takes out questions about it, and says a closing message at the third ask for the same thing. So where it still happened on calls with these rules, write a "team_notes" item for whoever maintains the agent, with the calls and turns, and what the customer had said. Suggest a learned rule only for the part that wording can fix.
 - The calls' score checks and knowledge gaps are listed for the team by the code; don't repeat them as suggestions.
+- Each finding carries its checked "cause". Only findings caused by the model ("ignored", "invented", "policy_blocks" when the rule itself should change, or "unclear") can be fixed by a settings change. "missing_fact" goes to the team's data requests (the code lists them), "code_rule", "speech_audio" and "technical" go to "team_notes": never a suggestion for those.
 - How each field may be changed:
 {allowed}
   Operations: "append" adds "value" (text) at the end; "edit" replaces the exact text "find" (copied from the current value, appearing exactly once) with "replace_with"; "replace" gives the complete new "value" (for qualification_questions: the complete new list of questions).

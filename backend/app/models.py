@@ -377,3 +377,24 @@ class CallStateRecord(Base):
     version: Mapped[str] = mapped_column(String(10), default="v1")
     data: Mapped[Any] = mapped_column(JSONText)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class DataRequest(Base):
+    """A fact customers asked for that Heer's knowledge doesn't have, for management to supply (roadmap F3,
+    services/review/data_requests.py). One row per fact, however many calls and reviews asked for it."""
+
+    __tablename__ = "data_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(200), unique=True)  # the topic's meaning words, sorted (the dedupe key)
+    topic: Mapped[str] = mapped_column(String(200))             # as the reviewer first named it
+    status: Mapped[str] = mapped_column(String(12), default="open", index=True)  # open | answered | dismissed
+    asks: Mapped[int] = mapped_column(Integer, default=0)       # calls that asked for it (each call counted once)
+    calls: Mapped[Any] = mapped_column(JSONText, default=list)  # those calls' uuids (the newest 50)
+    examples: Mapped[Any] = mapped_column(JSONText, default=list)  # up to 5: {call_uuid, lead, quote, at, run_id}
+    last_run_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
