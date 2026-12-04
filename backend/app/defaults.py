@@ -375,7 +375,9 @@ DEFAULT_AGENT_SETTINGS: dict = {
     # new outbound or test call starts and reviews stop; calls in progress finish and inbound calls are still answered.
     "ai_month_cap_usd": 50.0,
     "review_month_cap_usd": 20.0,    # reviews alone, within the limit above: they stop first, the calls go on
-    "review_run_cap_usd": 5.0,       # one review run (an average run used about $0.6 on gpt-5.5)
+    # one review run: the 12 runs to 4 Dec averaged about 50,000 tokens, $0.25 to $1.50 on gpt-5.5 depending on how many
+    # were answer tokens (their split wasn't recorded before F1)
+    "review_run_cap_usd": 5.0,
 }
 
 # Allowed values of the choice settings (validated on save, used by the prompt).
