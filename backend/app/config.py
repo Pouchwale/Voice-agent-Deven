@@ -160,6 +160,10 @@ class Settings(BaseSettings):
     # dropped line of more than one word gets a short "say that again" (services/final_gate.py). Off: as before. Its
     # numbers wait for the D7 listening labels (tools/replay_bench.py --voice-gate).
     voice_gate_v1: bool = False
+    # Roadmap B5: her answer starts sooner when the line sounds complete (no final 0.3 s after they stopped: the
+    # partial is used) and later when it trails off (a hesitation 1.5 s, a connector 1.2 s): services/end_of_turn.py.
+    # Off: as before.
+    end_of_turn_v1: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:

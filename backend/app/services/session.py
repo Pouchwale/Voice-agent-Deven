@@ -46,6 +46,7 @@ from . import stamp as version_stamp
 from . import call_state as call_state_mod
 from . import final_gate
 from . import early_reply
+from . import end_of_turn
 from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
                     voiced_share)
 from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
@@ -2889,6 +2890,7 @@ class CallSession:
             self.user_speaking = True
             self._stt_speech_start_at = now
             self._segment_from = self._segment_from or now
+            end_of_turn.disarm(self)  # (roadmap B5: they went on, nothing is released)
             self.last_user_activity = now
             self.silence_stage = 0
             self._listening_in_segment = 0
@@ -2901,6 +2903,8 @@ class CallSession:
             self.last_user_activity = now
             self._last_speech_end = now  # reply latency is measured from here
             self._maybe_prefetch()  # start the reply now; the final transcript confirms it ~0.4 s later
+            if end_of_turn.on():
+                end_of_turn.arm(self, now)  # roadmap B5: no final soon after this, a complete partial is used
         elif kind == "partial":
             text = self._heard(data.get("text", ""))
             if not text:
@@ -2928,6 +2932,11 @@ class CallSession:
                 if not self.greeting_playing or (len(_norm_words(text)) >= 3 and wants_to_stop(text)):
                     await self.interrupt("speech")
         elif kind == "final":
+            if end_of_turn.on() and not data.get("released"):
+                end_of_turn.disarm(self)
+                if end_of_turn.late_final_is_known(self, str(data.get("text") or ""), now):
+                    self.user_speaking = False
+                    return  # roadmap B5: the words its release already answered
             heard = data.get("text", "")
             text = self._heard(heard)
             self.user_speaking = False
@@ -3131,7 +3140,8 @@ class CallSession:
             if sounds_unfinished(" ".join(self.pending_user)):
                 # trailed off mid-thought ("...और"): give them a moment before jumping in. If they go on,
                 # speech_start holds the reply below and their next final restarts this debounce.
-                grace = time.monotonic() + UNFINISHED_GRACE_SEC
+                grace = time.monotonic() + (end_of_turn.grace(" ".join(self.pending_user)) if end_of_turn.on()
+                                            else UNFINISHED_GRACE_SEC)  # (roadmap B5: by how it trails off)
                 while not self.user_speaking and time.monotonic() < grace:
                     await asyncio.sleep(0.05)
             # customer continued talking: wait (bounded) — a new final restarts this debounce

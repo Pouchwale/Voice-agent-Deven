@@ -209,6 +209,9 @@ def test_the_bench_replays_every_line_and_writes_the_listening_sheet(tmp_path, m
     # the end of turn: the customer stopped at 4.0 s, the transcript came at 4.5 s, Heer spoke at 5.0 s
     first = lines[0]
     assert abs(first["final_after_ms"] - 500) <= 40 and abs(first["heard_after_ms"] - 1000) <= 40
+    # B5's estimate: the line sounds complete; the energy detector's end of speech + 0.3 s would release it
+    assert first["complete"] is True and first["release_after_ms"] == 1000  # (detector end at 4.7 s, + 0.3 s)
+    assert bench["totals"]["as_ran"]["complete_lines"] >= 1
     sheet = (out / "listening.html").read_text(encoding="utf-8")
     assert sheet.count("<audio") == 4 and sheet.count("data-key=") == 4  # the two drops of each call, with a clip
 

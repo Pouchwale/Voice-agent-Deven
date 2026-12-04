@@ -256,10 +256,18 @@ def replay_call(s: Any, call: dict, turns: list[dict], customer: Any, agent: Any
         out_lines.append({**e, "decided": decided, "level": gate.level2, "voice": round(gate.share, 2), "own": gate.own, "call": call["uuid"][:8],
                           "voice_end": voice_end, "her_next": her_next,
                           "final_after_ms": int((t - voice_end) * 1000) if voice_end is not None else None,
+                          "complete": s.end_of_turn.complete(e["text"]),
                           "heard_after_ms": (int((her_next - voice_end) * 1000)
                                              if voice_end is not None and her_next is not None and her_next - t < 8
                                              else None)})
     run_until(len(rms) * FRAME / RATE)
+    # B5: the energy detector's end of speech after their voice (a stand-in for speech recognition's, which a recording
+    # doesn't hold; all of them, also those after the final): with end_of_turn_v1 a complete line is answered
+    # RELEASE_AFTER_SEC after it
+    for x in out_lines:
+        v0 = x["voice_end"]
+        stop = min([v for v in r.vad_ends if v0 is not None and v0 <= v <= v0 + 3.0], default=None)
+        x["release_after_ms"] = int((stop - v0 + s.end_of_turn.RELEASE_AFTER_SEC) * 1000) if stop is not None else None
     # the backup barge-in: the customer's voice starts while hers plays and lasts a second, loud enough
     barges = 0
     for start in r.vad_starts:
@@ -289,7 +297,13 @@ def summary_of(lines: list[dict]) -> dict:
     final = [x["final_after_ms"] for x in lines if x["logged"] == "answered" and x["final_after_ms"] is not None]
     heard = [x["heard_after_ms"] for x in lines if x["logged"] == "answered" and x["heard_after_ms"] is not None]
     n = len(lines)
+    whole = [x for x in lines if x["logged"] == "answered" and x.get("complete") and x["final_after_ms"] is not None
+             and x.get("release_after_ms") is not None]
+    sooner = [max(0, x["final_after_ms"] - x["release_after_ms"]) for x in whole]
     return {"lines": n, "logged": dict(logged), "replayed": dict(decided), "agree": agree,
+            "complete_lines": len(whole), "eot_sooner_ms_p50": int(statistics.median(sooner)) if sooner else None,
+            "eot_released_share": round(sum(1 for v in sooner if v > 0) / len(sooner), 2) if sooner else None,
+            "eot_gain_ms_p50": int(statistics.median([v for v in sooner if v > 0])) if any(sooner) else None,
             "logged_drop_share": round(1 - logged.get("answered", 0) / n, 3) if n else None,
             "replayed_drop_share": round(1 - decided.get("answered", 0) / n, 3) if n else None,
             "final_after_ms_p50": int(statistics.median(final)) if final else None,
@@ -425,6 +439,11 @@ def main() -> int:
               f"{totals['barge_logged']}")
         print(f"  end of turn: voice end -> transcript P50 {totals['as_ran']['final_after_ms_p50']} ms, voice end -> her "
               f"voice P50 {totals['as_ran']['heard_after_ms_p50']} ms")
+        a = totals["as_ran"]
+        print(f"  end of turn v1 (B5, an estimate): {a['complete_lines']} answered lines sound complete; the final came "
+              f"later than the release would on {a['eot_released_share'] or 0:.0%} of them; answered sooner by P50 "
+              f"{a['eot_sooner_ms_p50']} ms, on those {a['eot_gain_ms_p50']} ms (the energy detector's end of speech stands in "
+              "for speech recognition's)")
         for c in report["calls"]:
             if c["id"] in (104, 105):
                 a = c["as_ran"]
