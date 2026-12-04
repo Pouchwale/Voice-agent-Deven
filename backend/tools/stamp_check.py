@@ -75,8 +75,9 @@ def main() -> int:
         with contextlib.closing(sqlite3.connect(f"file:{args.db.as_posix()}?mode=ro", uri=True)) as src, \
                 contextlib.closing(sqlite3.connect(work / "voice_agent.db")) as dst:
             src.backup(dst)
-        # the copy, and no keys: the app's code reads only the copy and can send nothing
-        os.environ.update(HEER_DATA_DIR=str(work), HEER_ENV_FILE=os.devnull)
+        # the copy, and no keys: the app's code reads only the copy and can send nothing; its log (next to the
+        # recordings folder) goes into the copy too, never into a live log
+        os.environ.update(HEER_DATA_DIR=str(work), HEER_ENV_FILE=os.devnull, RECORDINGS_DIR=str(work / "recordings"))
         sys.path.insert(0, str(BACKEND))
         try:
             return check(args.since)
