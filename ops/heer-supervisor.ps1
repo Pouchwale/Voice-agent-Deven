@@ -25,6 +25,10 @@ Forever:
     reported by the backend itself once it is up again: it reads <DataDir>\supervisor_note.txt.
   * starts the backend again at once, with no note and no failure counted, when it stopped for an update
     (POST /api/admin/restart writes <DataDir>\planned_restart.txt first; ops\deploy.ps1 uses it).
+  * (backend, W3-3.3) keeps Windows awake while the backend says it must (GET /api/ops/awake: a call in progress, or
+    inside the calling days and window), asked at every health check; outside the window the PC's own sleep settings
+    apply again. While the backend is down the last answer stands (asleep, nobody could start it again).
+    -NoKeepAwake turns this off.
 
 Run by the Task Scheduler tasks that ops\install-tasks.ps1 creates. By hand, for a test on a spare port:
   powershell -NoProfile -ExecutionPolicy Bypass -File ops\heer-supervisor.ps1 -Part backend -Port 8101
@@ -49,7 +53,9 @@ param(
     [int]$HealthTimeoutSec = 10,
     [int]$StartGraceSec = 120,
     [int]$BusyRecheckSec = 30,
-    [int]$AlertRepeatMin = 30
+    [int]$AlertRepeatMin = 30,
+    [string]$AwakeUrl = "",
+    [switch]$NoKeepAwake
 )
 
 $ErrorActionPreference = "Stop"
@@ -147,6 +153,15 @@ public static class HeerSupervisorJob {
 }
 "@
 $JobReady = $false
+$AwakeCode = @"
+using System;
+using System.Runtime.InteropServices;
+public static class HeerKeepAwake {
+    [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+    // ES_CONTINUOUS | ES_SYSTEM_REQUIRED while held; ES_CONTINUOUS alone lets the PC sleep again
+    public static bool Hold(bool on) { return SetThreadExecutionState(on ? 0x80000001u : 0x80000000u) != 0; }
+}
+"@
 try { Add-Type -TypeDefinition $JobCode; $JobReady = $true }
 catch { Write-Log "warning: no job object ($($_.Exception.Message)): the $Part may outlive the supervisor" }
 
@@ -165,6 +180,25 @@ if ($Part -eq "tunnel") {
 
 $script:Child = $null
 $script:LastAlert = @{}
+$script:Awake = $null      # the last keep-awake answer: $null = never asked
+$script:DownSince = $null  # when the part stopped working, for "down since HH:MM"
+$KeepAwake = ($Part -eq "backend") -and -not $NoKeepAwake
+if ($KeepAwake) {
+    try { Add-Type -TypeDefinition $AwakeCode } catch { $KeepAwake = $false; Write-Host "warning: no keep-awake ($($_.Exception.Message))" }
+    if (-not $AwakeUrl) { $AwakeUrl = "http://127.0.0.1:$Port/api/ops/awake" }
+}
+
+function Update-Awake {
+    # Asks the backend whether the PC must stay awake now and holds Windows awake (or lets it sleep) accordingly.
+    if (-not $KeepAwake) { return }
+    try { $answer = Invoke-RestMethod -Uri $AwakeUrl -TimeoutSec 5 } catch { return }  # (an older backend: no answer)
+    $want = [bool]$answer.keep_awake
+    if ($want -ne $script:Awake) {
+        $null = [HeerKeepAwake]::Hold($want)
+        if ($want) { Write-Log "keeping the PC awake: $($answer.why)" } else { Write-Log "the PC may sleep again: $($answer.why)" }
+        $script:Awake = $want
+    }
+}
 
 function Get-Busy {
     # Something that is not ours already does the job: never start a second copy.
@@ -304,6 +338,8 @@ try {
                 if (Test-Health) {
                     if (-not $healthy) { Write-Log ("healthy after {0}" -f (Format-Span ((Get-Date) - $started))) }
                     $healthy = $true
+                    $script:DownSince = $null
+                    Update-Awake
                     $fails = 0
                     $failedStarts = 0
                 } elseif ($healthy) {
@@ -327,6 +363,7 @@ try {
             $ran = (Get-Date) - $started
             $code = $child.ExitCode
             Write-Log ("PID {0} ended (exit code {1}) after {2}" -f $child.Id, $code, (Format-Span $ran))
+            if (-not $script:DownSince) { $script:DownSince = Get-Date }
             if ($Part -eq "backend" -and -not $killedFor -and (Test-Path -LiteralPath $PlannedFile)) {
                 # it stopped for an update (POST /api/admin/restart): start the new code at once, nothing to report
                 $plannedAt = (Get-Item -LiteralPath $PlannedFile).LastWriteTime
@@ -358,9 +395,9 @@ try {
                 if ($Part -eq "backend") { $impact = "Phone calls can't be made or answered until it starts." }
                 elseif ($Part -eq "dashboard") { $impact = "The dashboard can't be opened; calls are not affected." }
                 else { $impact = "Phone calls can't connect and inbound callers can't reach Heer until it starts." }
-                $text = ("{0} has failed to start {1} times in a row (last time {2}). The supervisor keeps trying " +
-                         "every 30 s. {3} The logs folder in the data folder has the details.") -f `
-                         $what, $failedStarts, $why, $impact
+                $text = ("{0} is down since {4} and has failed to start {1} times in a row (last time {2}). The " +
+                         "supervisor keeps trying every 30 s. {3} The logs folder in the data folder has the details.") -f `
+                         $what, $failedStarts, $why, $impact, $script:DownSince.ToString("HH:mm")
                 Send-Alert "$($Part)_down" $text "error"
             }
             if ($healthy -and $ran.TotalMinutes -ge 5) { $delayIndex = 0 }
@@ -374,6 +411,7 @@ try {
         }
     }
 } finally {
+    if ($KeepAwake -and $script:Awake) { $null = [HeerKeepAwake]::Hold($false) }
     Stop-Child
     Write-Log "supervisor stopped"
 }
