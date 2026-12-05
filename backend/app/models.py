@@ -505,3 +505,21 @@ class ChangeProposal(Base):
     created_by: Mapped[str] = mapped_column(String(60), default="")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+class TeamLabel(Base):
+    """One person's label for one item (SUPER wave 3, W3-2.1, services/labels.py): a customer line's real words or what
+    it asks / tells / pushes back on, a call's right lead priority and real outcome, or an STT bench line's real words.
+    Append-only: a save is a new row; a person's newest row for an item is their label; another person's rows are never
+    changed. The frozen evaluation sets are built from these (tools/eval_labels.py freeze)."""
+
+    __tablename__ = "team_labels"
+    __table_args__ = (Index("ix_team_labels_item", "kind", "item", "labeller"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(12))        # transcript | reading | lead | stt
+    item: Mapped[str] = mapped_column(String(40))        # turn:<id> | call:<id> | stt:<n>
+    call_id: Mapped[int | None] = mapped_column(ForeignKey("calls.id", ondelete="CASCADE"), nullable=True, index=True)
+    turn_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    labeller: Mapped[str] = mapped_column(String(60))
+    data: Mapped[Any] = mapped_column(JSONText)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

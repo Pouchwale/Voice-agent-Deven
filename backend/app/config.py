@@ -226,6 +226,9 @@ class Settings(BaseSettings):
     stt_silence_check: bool = False
     # G3: a sentence the REST voice says live (the streaming socket failed) gets 5 s and one retry; off: 20 s, no retry.
     voice_rest_retry: bool = False
+    # W3-2.1 (SUPER CHAT_2, wave 3): the private STT bench folder (lines.json + clips/) the labelling page shows; empty:
+    # the folder of the registered set stt-bench-lines-2026-12-05 (backend/datasets/manifest.json).
+    labels_stt_bench_dir: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -1485,3 +1485,116 @@ export interface ChangeProposal {
   blocked_by: string | null;
   effect?: { category: string; after_calls: number; ready: boolean; rate_before: number | null; rate_after: number | null } | null;
 }
+
+/** SUPER W3-2.1: the team's labelling page (GET /api/labels/...). */
+export interface LabelChoice {
+  value: string;
+  label: string;
+}
+export interface LabelChoices {
+  ticks: LabelChoice[];
+  objections: LabelChoice[];
+  roles: LabelChoice[];
+  priorities: LabelChoice[];
+  outcomes: LabelChoice[];
+}
+export interface ReadingLabel {
+  skip?: boolean;
+  asks?: boolean;
+  tells?: boolean;
+  told?: boolean;
+  cant_hear?: boolean;
+  line_check?: boolean;
+  no_calls?: boolean;
+  budget?: boolean;
+  objections?: string[];
+  role?: string;
+}
+export interface TranscriptLabel {
+  skip?: boolean;
+  text?: string;
+}
+export interface LeadLabel {
+  priority: string;
+  outcome: string;
+}
+export interface LabelCallItem {
+  id: number;
+  uuid: string;
+  at: string | null;
+  lead: string | null;
+  channel: string;
+  is_test: boolean;
+  lines: number;
+  mine: number;
+  lead_labelled: boolean;
+  labellers: number;
+  split: "seen" | "held_out";
+  has_recording: boolean;
+}
+export interface LabelKindSummary {
+  items: number;
+  labellers: number;
+  two_or_more: number;
+  agree: number;
+  held_out: number;
+}
+export interface LabelCalls {
+  calls: LabelCallItem[];
+  summary: Record<"transcript" | "reading" | "lead" | "stt", LabelKindSummary>;
+}
+export interface LabelLine {
+  turn_id: number;
+  n: number;
+  text: string;
+  offset_ms: number;
+  before: string;
+  transcript: TranscriptLabel | null;
+  reading: ReadingLabel | null;
+  others: number;
+}
+export interface LabelCallTask {
+  call: { id: number; uuid: string; at: string | null; lead: string | null; is_test: boolean; split: "seen" | "held_out"; has_recording: boolean };
+  lines: LabelLine[];
+  lead: LeadLabel | null;
+  lead_others: number;
+  recorded_outcome: string | null;
+  choices: LabelChoices;
+}
+export interface SttLabelLine {
+  n: string;
+  heard: string;
+  sec: string | null;
+  label: TranscriptLabel | null;
+}
+export interface SttLabelTask {
+  available: boolean;
+  lines: SttLabelLine[];
+}
+
+/** SUPER W3-2.4: what each paid run unlocks (GET /api/labels/paid-runs). */
+export interface PaidRunRow {
+  name: string;
+  row: string;
+  title: string;
+  requests: string;
+  tokens: string;
+  usd: [number, number];
+  mode: "tool" | "app" | "calls" | "rides" | "free" | "done";
+  labels: string | null;
+  unlocks: string[];
+  measured: string;
+  note: string;
+  command: string | null;
+  ready: boolean;
+  ready_why: string;
+  judged: boolean;
+  judged_why: string;
+  done: boolean;
+}
+export interface PaidRunsStatus {
+  hold: string;
+  dry_run_on: string;
+  runs: PaidRunRow[];
+  rules: string[];
+}

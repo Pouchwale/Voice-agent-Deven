@@ -220,6 +220,8 @@ app.include_router(scorecard_router.router)
 app.include_router(sales_router.router)  # SUPER S1-3
 from .routers import ops as ops_router  # noqa: E402  (W3-3.3, appended: the supervisor's keep-awake question)
 app.include_router(ops_router.router)
+from .routers import labels as labels_router  # noqa: E402  (SUPER W3-2.1, appended: shared file)
+app.include_router(labels_router.router)
 # Plivo and Vobiz share one webhook / media-stream router (same protocol); URLs use the active provider's prefix.
 for prefix in ("/plivo", "/vobiz"):
     app.include_router(telephony.router, prefix=prefix)

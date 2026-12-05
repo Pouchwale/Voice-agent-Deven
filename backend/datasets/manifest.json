@@ -90,6 +90,7 @@
     "backend/tools/ai_budget.py",
     "backend/tools/heer_fact_check.py",
     "backend/tools/make_kb_fill_2026_11_30.py",
+    "backend/tools/paid_run.py",
     "backend/tools/proposal_gate.py"
    ]
   },
@@ -160,7 +161,8 @@
    "note": "40 real customer lines (copies) for the speech-recognition benchmark (SUPER S2-3, tools/stt_bench.py). Its unlabelled run already decided STT_KEYTERMS stays off, so once labelled it is seen, not held out.",
    "readers": [
     "backend/tests/test_stt_bench.py",
-    "backend/tools/stt_bench.py"
+    "backend/tools/stt_bench.py",
+    "backend/app/services/labels.py"
    ],
    "match": [
     "super/s2/stt-bench"

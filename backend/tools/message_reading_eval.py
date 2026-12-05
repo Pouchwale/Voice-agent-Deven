@@ -95,7 +95,7 @@ def main() -> None:
             continue
         rules = mr.rules_view(item["before"], item["text"])
         diff = mr.compare(reading, rules)
-        disagree.update(diff)
+        disagree.update(diff.keys())  # (the decisions that differ; diff's values are dicts, not counts)
         if diff:
             print(f"call {item['call']}: {sorted(diff)} | {item['text'][:120]}")
         for key, want in (item.get("labels") or {}).items():
