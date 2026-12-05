@@ -59,7 +59,7 @@ WANTS_OBJECTION = {"no": "not_interested", "later": "call_later"}
 MAX_QUOTE = 120
 
 _SAID = re.compile(r'they said "(.+)"')
-_KIT = re.compile(r"sample|सैंपल|सैम्पल|सेम्पल|kit|किट", re.IGNORECASE)
+_PLAN_PIECES = re.compile(r"(\d[\d,]*)(?:to(\d[\d,]*))?")
 
 
 @dataclass(frozen=True)
@@ -156,6 +156,8 @@ def _fact_slots(state: dict[str, Any], messages: list[dict[str, Any]]) -> dict[s
             value = said.group(1)
             if line is None:
                 line = next((m.get("id") for m in reversed(messages) if _clean(str(m.get("text") or "")) == value), None)
+            if line is not None and status == "settled":
+                status = "told"
         if name in NEVER_SHOWN:  # a name is never kept: only whether they named one
             value = "named one (name not kept)" if value or status == "told" else "none named"
         out[name] = Slot(name, value, "earlier" if status == "earlier" else status, line,
@@ -178,6 +180,7 @@ def _corrected(messages: list[dict[str, Any]]) -> set[int]:
 def build(state: dict[str, Any]) -> SalesProfile:
     """The sales profile of a call, from its state (call_state.CallState.to_dict(), live or saved). Never raises on odd
     data: a part it can't read is left out."""
+    from .call_memory import _KIT  # (the plan's own words for the sample kit: one list, not two)
     from .order_size import pieces_said, says_regular_volume
 
     messages = _messages(state)
@@ -192,6 +195,14 @@ def build(state: dict[str, Any]) -> SalesProfile:
             slots["quantity"] = Slot("quantity", value, "told", m.get("id"), _quote(m["text"]), "order_size",
                                      got.low, got.high)
             break
+    qty = slots.get("quantity")
+    if qty is not None and qty.source != "order_size":
+        got = _PLAN_PIECES.fullmatch(qty.value.replace(" ", ""))
+        if got:  # the plan's own reading ("2,000" / "2,000 to 3,000"): order_so_far read it with her question before it
+            low, high = (int(g.replace(",", "")) for g in (got.group(1), got.group(2) or got.group(1)))
+            slots["quantity"] = Slot("quantity", qty.value, qty.status, qty.line, qty.quote, qty.source, low, high)
+        elif not re.search(r"\d", qty.value):  # her question was answered without a number ("डाल के आऊंगा..."):
+            slots["quantity"] = Slot("quantity", "", "unsure", qty.line, qty.quote, qty.source)  # not a quantity
     for m in reversed(messages):
         if says_regular_volume(str(m.get("text") or "")):
             slots["regular_volume"] = Slot("regular_volume", "they buy regularly", "told", m.get("id"),

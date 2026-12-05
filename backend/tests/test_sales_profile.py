@@ -56,7 +56,8 @@ def test_every_value_names_the_customer_line_it_came_from():
     assert (quantity.value, quantity.low, quantity.high, quantity.line, quantity.source) == (
         "2,000", 2000, 2000, 4, "order_size")
     # the plan shows their answer word for word: that is their line
-    assert (need_by.value, need_by.line, need_by.status) == ("दस दिन में चाहिए", 7, "settled")
+    assert (need_by.value, need_by.line, need_by.status) == ("दस दिन में चाहिए", 7, "told")
+    assert ("has a date", 7) in [(x.kind, x.line) for x in p.signals]
     assert (p.get("regular_volume").line, p.get("regular_volume").status) == (5, "told")
 
 

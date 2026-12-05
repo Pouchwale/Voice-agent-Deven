@@ -46,7 +46,7 @@ from . import agent_config, call_memory, end_reader, pressing, repo, steady_voic
 from . import stamp as version_stamp
 from . import call_state as call_state_mod
 from . import message_reading, question_ledger
-from . import sales_profile
+from . import lead_engine, sales_profile
 from . import final_gate
 from . import early_reply
 from . import end_of_turn
@@ -4602,6 +4602,11 @@ class CallSession:
             metrics["questions_open"] = self.call_state.ledger_counts.get("pending", 0)
             if self.call_state.sales:  # SUPER S1-1: the sales profile's counts (the profile itself is in call_states)
                 metrics["sales"] = sales_profile.summary_of(self.call_state.sales)
+                try:  # SUPER S1-2: the lead engine's priority and next action (measurement; the AI's stays beside it)
+                    metrics["lead_engine"] = lead_engine.decide(
+                        sales_profile.build(self.call_state.to_dict()), self.cfg).to_dict()
+                except Exception:  # noqa: BLE001
+                    log.exception("session %s: the lead engine failed", self.uuid)
         if self.owned.readings:  # roadmap C: how many messages were read, and on which decisions reading and rules differ
             differs = Counter(k for e in self.owned.readings.values() for k in (e.get("differs") or {}))
             metrics["message_readings"] = {
