@@ -26,10 +26,11 @@ Keep this file ASCII (Windows PowerShell 5.1).
 param(
     [switch]$WhatIf,
     [switch]$NoPower,
-    [string]$Root = (Split-Path -Parent $PSScriptRoot)
+    [string]$Root = ""  # (set below: Windows PowerShell 5.1 leaves $PSScriptRoot empty in param() defaults under -File)
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
 . (Join-Path $PSScriptRoot "heer-ops-common.ps1")
 
 Write-Host "Heer supervision for $Root$(if ($WhatIf) { ' (dry run: nothing is changed)' })"

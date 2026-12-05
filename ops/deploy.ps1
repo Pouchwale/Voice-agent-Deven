@@ -29,7 +29,7 @@ Keep this file ASCII (Windows PowerShell 5.1).
 #>
 [CmdletBinding()]
 param(
-    [string]$Source = (Split-Path -Parent $PSScriptRoot),
+    [string]$Source = "",  # (set below: Windows PowerShell 5.1 leaves $PSScriptRoot empty in param() defaults under -File)
     [string]$Release = "",
     [string]$ReleasesRoot = "D:\Heer-releases",
     [string]$Live = "D:\Heer-live",
@@ -45,6 +45,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
+if (-not $Source) { $Source = Split-Path -Parent $PSScriptRoot }
 . (Join-Path $PSScriptRoot "heer-release-common.ps1")
 New-Item -ItemType Directory -Force -Path $ReleasesRoot | Out-Null
 $liveTarget = Get-LiveTarget $Live

@@ -36,7 +36,7 @@ runs them.
 3. See what it would do, without changing anything:
 
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File ops\install-tasks.ps1 -WhatIf
+   powershell -NoProfile -ExecutionPolicy Bypass -File ops\install-tasks.ps1 -Root D:\Heer-live -WhatIf
    ```
 
    Read the list. It must name the release from step 2 and show no line starting `PROBLEM:`. If one does, stop and
@@ -44,7 +44,7 @@ runs them.
 4. Do it:
 
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File ops\install-tasks.ps1
+   powershell -NoProfile -ExecutionPolicy Bypass -File ops\install-tasks.ps1 -Root D:\Heer-live
    ```
 
    It says that parts already run in start-all windows. That is expected.
@@ -59,6 +59,10 @@ runs them.
 From now on don't use the "Start Heer" shortcut while the tasks are installed: the supervisors already run Heer (the
 shortcut would only start windows that wait). After a PC restart nobody needs to do anything.
 
+Keep `-Root D:\Heer-live` in these lines: the scripts of the release running on 5 Dec (22ca3a8c6496) stop at once
+without it ("Cannot bind argument to parameter 'Path'": Windows PowerShell 5.1 leaves the script's own folder empty
+at that point). Releases from 5 Dec evening on work either way.
+
 ## If something is wrong
 
 - The logs are in `D:\GP3 Voice Agent\backend\data\logs\supervisor-backend.log` (and `-tunnel`, `-dashboard`). Each
@@ -67,7 +71,7 @@ shortcut would only start windows that wait). After a PC restart nobody needs to
 
   ```powershell
   cd D:\Heer-live
-  powershell -NoProfile -ExecutionPolicy Bypass -File ops\uninstall-tasks.ps1
+  powershell -NoProfile -ExecutionPolicy Bypass -File ops\uninstall-tasks.ps1 -Root D:\Heer-live
   ```
 
   Then start Heer with the "Start Heer" shortcut as before.
