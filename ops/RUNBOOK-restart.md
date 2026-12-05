@@ -62,3 +62,64 @@ stopped backend and a broken tunnel all show up within about 2 minutes.
 - `ALERTS_ENABLED=false`: nothing is sent (alerts are only logged). The rollback.
 - Leaving `ALERT_HEARTBEAT_URL` empty: the outside check still runs and alerts through the channels above, but nothing
   outside the PC is told when the PC itself is down.
+
+## 7. Deploy day (one page)
+
+For whoever puts a new release live, with the user's OK (W3-3.5). Nothing here costs money; the test calls afterwards
+do (the A2 sheet). The new release's code is in `D:\Heer-dev-super-int` (Claude names the release id to expect).
+
+**Before**
+
+1. Pick a quiet time, best outside calling hours. Note what runs now: http://127.0.0.1:8100/api/health, `release`.
+2. In a normal PowerShell, the dry run (builds and checks the release, the dashboard and the replay gate; changes
+   nothing live; about 3 minutes):
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File D:\Heer-dev-super-int\ops\deploy.ps1 -Source D:\Heer-dev-super-int -DryRun
+   ```
+
+   It must end with `REPLAY GATE PASSED` and `Dry run: release <id> is built and checked`. Any `throw` or `FAILED`
+   line: stop, send the output to the team.
+
+**The switch: with the supervisor installed** (`RUNBOOK-always-on.md`; `"supervised": true` in health)
+
+3. Run the same line without `-DryRun`. It pauses new calls, waits until no call is in progress (at most 15
+   minutes, then it gives up and changes nothing), switches `D:\Heer-live` to the new release, restarts the backend
+   and the dashboard, and checks that health names the new release. If the new release does not come up, it goes
+   back to the old one by itself.
+
+**The switch: without the supervisor** (Heer started with the "Start Heer" shortcut; the deploy refuses to restart
+a backend it can't start again)
+
+3. Wait until http://127.0.0.1:8100/api/calls/active says `[]`. Close the three Heer windows (backend, tunnel,
+   dashboard).
+4. Run the same line without `-DryRun`: with nothing running it only switches `D:\Heer-live` (seconds).
+5. Double-click **Start Heer**.
+
+**After**
+
+6. http://127.0.0.1:8100/api/health names the new release; the dashboard opens; `D:\Heer-releases\history.log` has a
+   "deployed" or "switched" line.
+7. One test call from the dashboard to a team phone (or the A2 sheet's 8 calls, with the user's OK for their cost).
+
+**Rollback** (any time; the database stays as it is: the older release reads the new columns' data without using it)
+
+- With the supervisor: `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Heer-live\ops\rollback.ps1` (pauses
+  new calls, waits, switches back, restarts, checks health). The replay gate does not stop a rollback.
+- Without it: close the three windows, run the same line, double-click **Start Heer**.
+- The release it goes back to is in `D:\Heer-releases\previous.txt`; `deploy.ps1 -List` lists all.
+
+**Rehearsed on copies, 5 Dec 2026** (`ops/rehearse-deploy-day.py`: the live release 22ca3a8c6496, then the new one,
+then the rollback, on a copy of the live database, its own ports, no keys, outbound internet blocked):
+
+| Step | Took | What it showed |
+|---|---|---|
+| The old release (22ca3a8c6496) up under its supervisor on the copy | 24 s | as on the PC today |
+| Dry run of the new release (fd52b9aaa4fe): build, the backend loads, the dashboard builds, the replay gate | 99 s | gate: 335 turns, 25 differences, all approved; nothing live changed |
+| Deploy with a call in progress | 67 s | new calls paused after 35 s (checks first); it waited for the call; switched 19 s after the call ended; Heer did not answer for 13 s; the database got its new columns after a backup copy; every row still there |
+| Rollback | 25 s | Heer did not answer for 13 s; the old release read calls, leads, campaigns and the dashboard figures (all 200) and saved a new lead on the migrated database; integrity check ok |
+
+So on deploy day: about 2 minutes for the dry run, and Heer is silent for about 13 seconds at each switch (no call
+is ever cut: the switch waits for calls to end). The first rehearsal run failed at the dry run's dashboard build
+while the PC had under 1 GB of memory free: nothing live changed, and a second run passed. **Close other programs and
+check no test run is going on before the dry run.**

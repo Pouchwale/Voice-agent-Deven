@@ -145,3 +145,12 @@ def test_the_deploy_runs_the_gate_before_anything_live_changes():
     assert "replay-approved.json" in ps and "throw \"Replay gate" in ps
     approved = json.loads((BACKEND.parent / "ops" / "replay-approved.json").read_text(encoding="utf-8"))
     assert all(r.get("reason") and r.get("by") for r in approved["approved"])
+
+
+def test_a_rollback_is_never_stopped_by_the_gate():
+    """W3-3.5: rollback.ps1 deploys an older release (-Release). The gate compares it with the live one; its differences
+    are the ones approved on the way up, seen backwards, so they are shown but must not stop the way back."""
+    ps = (BACKEND.parent / "ops" / "deploy.ps1").read_text(encoding="utf-8")
+    block = ps[ps.index("eval_replay_gate.py"):ps.index("if ($DryRun) {")]
+    assert "if (-not $Release) {" in block and block.index("if (-not $Release) {") < block.index("throw \"Replay gate")
+    assert "rollback" in block.lower()
