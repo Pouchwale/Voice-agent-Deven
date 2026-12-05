@@ -165,12 +165,32 @@ def _usage(request: dict) -> SimpleNamespace:
                            prompt_tokens_details=SimpleNamespace(cached_tokens=0))
 
 
+FAULT: dict[str, Any] = {}  # dry-run fault injection (--fake-fail): {"kind": "500" | "429" | "timeout", "every": N}
+
+
+class FakeAPIError(Exception):
+    """What the OpenAI client raises for an error the account answers (status_code), as ai_budget reads it."""
+
+    def __init__(self, status: int):
+        super().__init__(f"fake error {status}")
+        self.status_code = status
+
+
+def _maybe_fail() -> None:
+    every = int(FAULT.get("every") or 0)
+    if every and len(SENT) % every == 0:
+        if FAULT["kind"] == "timeout":
+            raise TimeoutError("fake timeout (the request may have been charged: counted at its highest likely cost)")
+        raise FakeAPIError(int(FAULT["kind"]))
+
+
 class _FakeCompletions:
     def __init__(self, sent: list[dict]):
         self.sent = sent
 
     def create(self, **request: Any) -> Any:
         self.sent.append(request)
+        _maybe_fail()
         text = fake_answer(request)
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text, refusal=None),
                                                         finish_reason="stop")], usage=_usage(request))
@@ -179,6 +199,7 @@ class _FakeCompletions:
 class _FakeAsyncCompletions(_FakeCompletions):
     async def create(self, **request: Any) -> Any:  # type: ignore[override]
         self.sent.append(request)
+        _maybe_fail()
         text, usage = fake_answer(request), _usage(request)
 
         async def chunks():
@@ -211,11 +232,18 @@ class NetworkRefused(OSError):
 SERVICE_PORTS = frozenset({8100, 3100, 8000, 3000, 4040})  # Heer live, the other project, ngrok
 
 
+def _port(port: Any) -> int | None:
+    try:
+        return int(port)
+    except (TypeError, ValueError):
+        return None
+
+
 def _allowed(address: Any) -> bool:
     """Only this process's own loopback plumbing (asyncio's socket pair on Windows), never a service on this PC."""
     if not (isinstance(address, tuple) and len(address) >= 2):
         return False
-    host, port = str(address[0]), int(address[1])
+    host, port = str(address[0]), _port(address[1])
     return host in ("127.0.0.1", "::1", "localhost") and port not in SERVICE_PORTS
 
 
@@ -240,23 +268,58 @@ def no_network():
             raise NetworkRefused(f"dry run: no network connection is allowed ({address!r})")
         return real_create(address, *args, **kwargs)
 
+    real_getaddrinfo = socket.getaddrinfo
+
+    def getaddrinfo(host: Any, port: Any, *args: Any, **kwargs: Any) -> Any:
+        if host not in (None, "127.0.0.1", "::1", "localhost") or (port is not None and _port(port) in SERVICE_PORTS):
+            raise NetworkRefused(f"dry run: no network connection is allowed ({host!r}, {port!r})")
+        return real_getaddrinfo(host, port, *args, **kwargs)
+
+    # asyncio on Windows connects through the proactor (ConnectEx), not socket.connect: guard it there too (elsewhere
+    # the selector loop uses socket.connect, guarded above; an address by name needs getaddrinfo, guarded above)
+    patched: list[tuple[Any, str, Any]] = []
+
+    def guard(owner: Any, name: str, position: int) -> None:
+        real = getattr(owner, name, None)
+        if real is None:
+            return
+
+        def checked(self: Any, *args: Any, **kwargs: Any) -> Any:
+            address = args[position] if len(args) > position else None
+            if isinstance(address, tuple) and not _allowed(address):
+                raise NetworkRefused(f"dry run: no network connection is allowed ({address!r})")
+            return real(self, *args, **kwargs)
+        patched.append((owner, name, real))
+        setattr(owner, name, checked)
+
+    if sys.platform == "win32":
+        import asyncio.windows_events as we
+        guard(we.IocpProactor, "connect", 1)
     socket.socket.connect = connect  # type: ignore[method-assign]
     socket.socket.connect_ex = connect_ex  # type: ignore[method-assign]
     socket.create_connection = create_connection  # type: ignore[assignment]
+    socket.getaddrinfo = getaddrinfo  # type: ignore[assignment]
     try:
         yield
     finally:
         socket.socket.connect, socket.socket.connect_ex, socket.create_connection = saved  # type: ignore[method-assign]
+        socket.getaddrinfo = real_getaddrinfo  # type: ignore[assignment]
+        for owner, name, real in patched:
+            setattr(owner, name, real)
 
 
 # ------------------------------------------------------------------------------------------------ one step (child)
-def _env_text(dry: bool, model: str | None) -> str:
+SETTING_LINE = re.compile(r"^\s*(OPENAI_MODEL|LLM_[A-Z_]+)\s*=\s*(.*?)\s*$")  # non-secret: how replies are asked
+
+
+def _env_text(dry: bool, model: str | None, env_file: str | None = None) -> str:
     """backend/.env as a tool reads it, in memory only: in a dry run no key at all; for a candidate model the
-    OPENAI_MODEL line replaced (nothing is ever written to disk)."""
+    OPENAI_MODEL line replaced (nothing is ever written to disk). `env_file`: the .env to read (a worktree has none:
+    the live one is read where it is, never copied)."""
     if dry:
         lines = [f"OPENAI_API_KEY={DRY_KEY}"]
     else:
-        real = BACKEND / ".env"
+        real = Path(env_file) if env_file else BACKEND / ".env"
         lines = real.read_text(encoding="utf-8").splitlines() if real.exists() else []
     if model:
         lines = [x for x in lines if not x.strip().startswith("OPENAI_MODEL=")] + [f"OPENAI_MODEL={model}"]
@@ -283,11 +346,88 @@ class _Log(io.StringIO):
         pass
 
 
+REQUEST_FIELDS = ["run_id", "attempt", "step", "n", "time_ist", "model", "result", "input_tokens", "cached_tokens",
+                  "output_tokens", "est_max_usd", "usd", "run_requests", "run_usd", "cap_requests", "cap_usd", "dry_run"]
+
+
+def _log_every_request(spec: dict, file: Path) -> None:
+    """One row per request of this run (beside ai_budget's own record): the run's id, the step, its number in the
+    step, the model, the time, the result, the tokens, the highest likely cost counted BEFORE it was sent
+    (est_max_usd) and the cost from its real token counts at list prices (usd; a failed request is counted at its
+    highest likely cost, an error the account answered at 0), and the running totals against the caps. OpenAI's own
+    bill is the actual cost: it is not readable per request."""
+    real_done = ai_budget.Budget._done
+
+    def done(self: Any, model: str, most: float, size: int, entry: list, usage: Any, error: Any) -> None:
+        before = self.usd
+        real_done(self, model, most, size, entry, usage, error)
+        inp = int(getattr(usage, "prompt_tokens", 0) or 0) if error is None and usage is not None else 0
+        out = int(getattr(usage, "completion_tokens", 0) or 0) if error is None and usage is not None else 0
+        cached = int(getattr(getattr(usage, "prompt_tokens_details", None), "cached_tokens", 0) or 0) \
+            if error is None and usage is not None else 0
+        status = getattr(error, "status_code", None)
+        result = "ok" if error is None and usage is not None else (
+            f"error {status}" if status else ("failed: " + type(error).__name__ if error else "stopped early"))
+        ai_budget.write_row({
+            "run_id": spec.get("run_id", ""), "attempt": spec.get("attempt", ""), "step": spec["step"],
+            "n": self.requests, "time_ist": datetime.now(ai_budget.IST).strftime("%Y-%m-%d %H:%M:%S"), "model": model,
+            "result": result, "input_tokens": inp, "cached_tokens": cached, "output_tokens": out,
+            "est_max_usd": f"{most:.6f}", "usd": f"{self.usd - before:.6f}", "run_requests": self.requests,
+            "run_usd": f"{self.usd:.6f}", "cap_requests": self.max_requests, "cap_usd": self.max_usd,
+            "dry_run": bool(spec["dry"])}, file, REQUEST_FIELDS)
+
+    ai_budget.Budget._done = done  # type: ignore[method-assign]
+
+
+def _record_predictions(file: Path) -> None:
+    """What the AI reading decided on each line (and what the word rules decided), so the report can show every
+    disagreement with the team's labels line by line (message_reading_eval itself prints only the totals)."""
+    try:
+        from app.services import message_reading as mr
+    except Exception:  # noqa: BLE001  (a step that doesn't read messages)
+        return
+    real_check, real_rules = mr.check, mr.rules_view
+    last: dict[str, Any] = {}
+
+    def check(data: Any, history: Any, text: str, cfg: Any, **kwargs: Any) -> Any:
+        reading = real_check(data, history, text, cfg, **kwargs)
+        last.update(text=text, reading=reading.to_dict() if reading is not None else None)
+        if reading is None:  # (an unusable reading: rules_view is not asked for it)
+            _write_prediction(file, text, None, None)
+        return reading
+
+    def rules_view(history: Any, text: str) -> Any:
+        rules = real_rules(history, text)
+        if last.get("text") == text:
+            _write_prediction(file, text, last.get("reading"), rules)
+        return rules
+
+    mr.check, mr.rules_view = check, rules_view  # type: ignore[assignment]
+
+
+def _write_prediction(file: Path, text: str, reading: Any, rules: Any) -> None:
+    from app.services import message_reading as mr
+    row = {"text": text, "usable": reading is not None,
+           "ai": {k: mr.decision(reading, k) for k in ("asks", "told", "no_calls", "line_check", "cant_hear")}
+           if reading is not None else None,
+           "rules": {k: (rules or {}).get(k) for k in ("asks", "told", "no_calls", "line_check", "cant_hear")}
+           if rules is not None else None,
+           "objections": [o.get("kind") for o in (reading or {}).get("objections") or []] if reading else None}
+    with open(file, "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
 def run_step(spec: dict) -> dict:
     """Runs one step in THIS process (paid_run starts a process per step): returns what it used."""
     dry, model, out = spec["dry"], spec.get("model"), Path(spec["dir"])
+    for line in _env_text(dry, None, spec.get("env_file")).splitlines():  # (the app's own settings: the reading's
+        m = SETTING_LINE.match(line)                                       # model, its limits and reasoning effort)
+        if m:
+            os.environ[m.group(1)] = m.group(2).strip('"')
     if model:
-        os.environ["OPENAI_MODEL"] = model  # the app's own settings (the message reading's model)
+        os.environ["OPENAI_MODEL"] = model
+    elif dry:
+        os.environ["OPENAI_MODEL"] = LIVE_MODEL  # (a dry run prices the live calls' model, as the real run will)
     if dry:
         os.environ["OPENAI_API_KEY"] = DRY_KEY
         os.environ.pop("OPENAI_TEST_API_KEY", None)
@@ -295,6 +435,7 @@ def run_step(spec: dict) -> dict:
         ai_budget.SARVAM_LOG = out / "dry-sarvam-usage.csv"
         import openai
         openai.OpenAI, openai.AsyncOpenAI = FakeOpenAI, FakeAsyncOpenAI  # type: ignore[misc]
+        FAULT.update(spec.get("fake_fail") or {})
     budgets: list[Any] = []
     real_approved = ai_budget.approved
 
@@ -304,6 +445,8 @@ def run_step(spec: dict) -> dict:
         return b
 
     ai_budget.approved = approved  # type: ignore[assignment]
+    _log_every_request(spec, out / "requests.csv")
+    _record_predictions(out / f"{spec['step']}.predictions.jsonl")
     log = _Log()
     code: int | str | None = 0
     stack = contextlib.ExitStack()
@@ -319,6 +462,10 @@ def run_step(spec: dict) -> dict:
             code, result = e.code, {}
         except ai_budget.BudgetStop as e:
             code, result = 2, {"stopped": str(e)}
+        except Exception as e:  # noqa: BLE001  (a request failed and the tool gave up: what it spent still counts)
+            import traceback
+            traceback.print_exc(file=log)
+            code, result = 1, {"stopped": f"the tool stopped on an error: {type(e).__name__}: {str(e)[:200]}"}
     b = budgets[0] if budgets else None
     used = {"requests": b.requests if b else 0, "tokens": b.tokens if b else 0, "usd": round(b.usd, 4) if b else 0.0,
             "stopped": (b.stopped if b else "") or result.get("stopped", ""), "exit": code, **result}
@@ -336,7 +483,7 @@ def _tool_step(spec: dict, approved: Callable) -> dict:
     mod = importlib.import_module(spec["module"])
     view = Path(spec["dir"]) / "backend"          # the tool's outputs go under the run's folder
     env_file_names = {(mod.BACKEND / ".env").resolve() if hasattr(mod, "BACKEND") else None}
-    text = _env_text(spec["dry"], spec.get("model"))
+    text = _env_text(spec["dry"], spec.get("model"), spec.get("env_file"))
     real_open = builtins.open
 
     def open_(file: Any, *args: Any, **kwargs: Any) -> Any:
@@ -402,11 +549,17 @@ def _validation_step(spec: dict) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ the run (parent)
+HEADROOM = 0.10  # of the budget left, never handed to a tool: a request's cost is known only after it, and the guard
+                 # counts it before at its highest LIKELY size (bytes / 3 + its answer limit), which may be a little low
+
+
 def _caps(run: Run, budget_usd: float, spent: dict) -> dict:
-    """What ai_budget will enforce for the rest of the run: requests (the row's estimate + 20%), dollars and tokens left."""
+    """What ai_budget will enforce for the rest of the run: requests (the tools' plans + 20%), tokens likewise, and
+    90% of the dollars left (HEADROOM): the approved budget is a ceiling the run cannot reach, not a target."""
     most_req = int(sum(s.requests for s in run.steps) * 1.2)
     most_tok = int(sum(s.tokens for s in run.steps) * 1.2)
-    return {"max_requests": max(0, most_req - spent["requests"]), "max_usd": round(budget_usd - spent["usd"], 4),
+    return {"max_requests": max(0, most_req - spent["requests"]),
+            "max_usd": round((budget_usd - spent["usd"]) * (1 - HEADROOM), 4),
             "max_tokens": max(0, most_tok - spent["tokens"])}
 
 
@@ -475,7 +628,8 @@ def append_spending(file: Path, line: str) -> None:
 
 def execute(run: Run, *, dry: bool, budget_usd: float | None, approved_by: str | None, db: Path | None,
             model: str | None, proposal: int | None, labels_file: str | None, resume: bool,
-            spending_file: Path | None, root: Path | None = None, python: str = sys.executable) -> dict:
+            spending_file: Path | None, root: Path | None = None, python: str = sys.executable,
+            env_file: Path | None = None, fake_fail: dict | None = None) -> dict:
     if run.mode in ("calls", "rides", "done", "free") or not run.steps:
         print(plan_text(run, budget_usd or run.usd[1], model))
         print(f"\n{run.name}: nothing to send ({run.mode}). {run.note}")
@@ -507,7 +661,8 @@ def execute(run: Run, *, dry: bool, budget_usd: float | None, approved_by: str |
             raise SystemExit(f"{run.name} stopped half way ({state_file}): continue with --resume")
     folder.mkdir(parents=True, exist_ok=True)
     state = json.loads(state_file.read_text(encoding="utf-8")) if resume and state_file.exists() else \
-        {"run": run.name, "budget_usd": budget, "approved_by": approved_by, "model": model, "steps": {}}
+        {"run": run.name, "run_id": f"{run.name}-{datetime.now():%Y%m%d-%H%M%S}{'-dry' if dry else ''}",
+         "budget_usd": budget, "approved_by": approved_by, "model": model, "steps": {}}
     if resume and state.get("budget_usd") is not None and budget_usd is not None and budget_usd != state["budget_usd"]:
         print(f"(the budget is now ${budget_usd:g}; it was ${state['budget_usd']:g})")
         state["budget_usd"] = budget_usd
@@ -519,7 +674,8 @@ def execute(run: Run, *, dry: bool, budget_usd: float | None, approved_by: str |
     print(("DRY RUN on fake providers: nothing is sent, no key is read.\n" if dry else "") + plan_text(run, budget, model))
     tmp = Path(tempfile.mkdtemp(prefix="paid-run-db-"))  # (the copy never lands in the repo; removed at the end)
     ctx = {"db": _copy_db(db, tmp), "model": model or CANDIDATE, "proposal": proposal, "labels_file": labels_file,
-           "dir": str(folder)}
+           "dir": str(folder), "env_file": str(env_file) if env_file and not dry else None,
+           "attempt": f"{datetime.now():%Y%m%d-%H%M%S}", "fake_fail": fake_fail if dry else None}
     prepared = _prepare(ctx["db"], proposal if dry and "proposal" in run.needs else None, python)
     if prepared.get("proposal"):
         print(f"(dry run: proposal #{proposal} is not in the copy; a sample proposal #{prepared['proposal']} is gated)")
@@ -554,7 +710,8 @@ def _steps(run: Run, state: dict, state_file: Path, ctx: dict, folder: Path, dry
         if dry:
             argv += ["--rpm", "100000", "--tpm", "1000000000"]
         spec = {"module": step.module, "argv": argv, "dry": dry, "model": ctx["model"] if "model" in run.needs else None,
-                "dir": str(folder), "step": step.name, "db": ctx["db"]}
+                "dir": str(folder), "step": step.name, "db": ctx["db"], "env_file": ctx.get("env_file"),
+                "run_id": state.get("run_id", run.name), "attempt": ctx["attempt"], "fake_fail": ctx["fake_fail"]}
         used = _child(spec, python)
         used["done"] = used.get("exit") in (0, None) and not used.get("stopped")
         if done:  # (an earlier, stopped attempt of this step: what it used still counts)
@@ -586,6 +743,15 @@ def _prepare(db: str, proposal: int | None, python: str) -> dict:
     return json.loads(p.stdout.strip().splitlines()[-1])
 
 
+def _logged(file: Path, spec: dict) -> dict:
+    """What a step's requests used, from the per-request log (for a step whose process died before reporting)."""
+    import csv
+    rows = [r for r in (csv.DictReader(open(file, encoding="utf-8")) if file.exists() else [])
+            if r["attempt"] == str(spec.get("attempt")) and r["step"] == spec["step"]]
+    return {"requests": len(rows), "tokens": sum(int(r["input_tokens"]) + int(r["output_tokens"]) for r in rows),
+            "usd": round(sum(float(r["usd"]) for r in rows), 6)}
+
+
 def _spent(state: dict) -> dict:
     """Everything the run used so far: its steps and the stopped attempts they replaced."""
     earlier = state.get("earlier") or {}
@@ -605,8 +771,12 @@ def _child(spec: dict, python: str) -> dict:
     out = Path(spec["dir"]) / f"{spec['step']}.result.json"
     if out.exists():
         return json.loads(out.read_text(encoding="utf-8"))
-    return {"requests": 0, "tokens": 0, "usd": 0.0, "exit": p.returncode,
-            "stopped": f"the step's process failed: {(p.stderr or p.stdout)[-600:]}"}
+    spent = _logged(Path(spec["dir"]) / "requests.csv", spec)  # (the process died: its own record of what it spent)
+    lines = [x for x in (p.stderr or p.stdout or "").splitlines() if x.strip()]
+    (Path(spec["dir"]) / f"{spec['step']}.error.txt").write_text(p.stderr or p.stdout or "", encoding="utf-8")
+    return {**spent, "exit": p.returncode,
+            "stopped": f"the step's process failed: {lines[-1] if lines else 'no output'} "
+                       f"(full error: {spec['step']}.error.txt)"}
 
 
 def _sample_labels() -> str:
@@ -625,8 +795,9 @@ READING_LINE = re.compile(r"^(reading|rules)\s+(\w+)\s+recall (\d+)% precision (
 FACT_LINE = re.compile(r"^(\d+)/(\d+) replies kept the rules", re.M)
 
 
-def parse_results(folder: Path, state: dict) -> dict:
-    """What each step's own output says (its log, its files)."""
+def parse_results(folder: Path, state: dict, labels: list[dict] | None = None) -> dict:
+    """What each step's own output says (its log, its files), and with `labels` each reading step line by line
+    against them."""
     out: dict[str, Any] = {}
     for name in state["steps"]:
         log = folder / f"{name}.log"
@@ -644,6 +815,15 @@ def parse_results(folder: Path, state: dict) -> dict:
         if name == "replies" and replies.exists():
             data = json.loads(replies.read_text(encoding="utf-8"))
             got["replies"] = {m: _median([r["sentence_ms"] for r in v["runs"]]) for m, v in data["results"].items()}
+        preds = folder / f"{name}.predictions.jsonl"
+        if preds.exists():
+            rows = [json.loads(x) for x in preds.read_text(encoding="utf-8").splitlines() if x.strip()]
+            got["readings"] = {"lines": len(rows), "unusable": sum(1 for r in rows if not r["usable"]),
+                               "ai_vs_rules": sum(1 for r in rows if r["usable"] and r["rules"] is not None and
+                                                  any(bool(r["ai"][k]) != bool(r["rules"].get(k)) for k in r["ai"]))}
+            if labels is not None:
+                from tools import eval_labels as ev
+                got["vs_labels"] = ev.compare_lines(rows, labels)
         if state["steps"][name].get("validation"):
             got["validation"] = state["steps"][name]["validation"]
         out[name] = got
@@ -663,8 +843,10 @@ def verdicts(run: Run, results: dict, state: dict, labels_file: str | None) -> d
         return ev.a4_verdict(results, LIVE_MODEL, state.get("model") or CANDIDATE)
     if run.name == "reading-held-out":
         labels = json.loads(Path(labels_file).read_text(encoding="utf-8")) if labels_file else []
-        return {**ev.reading_verdicts([results[s.name] for s in run.steps if s.name in results], labels),
-                **ev.objections_verdict()}
+        comparisons = [results[s.name]["vs_labels"] for s in run.steps if (results.get(s.name) or {}).get("vs_labels")]
+        repeats = [ev.as_repeat(c) for c in comparisons] if len(comparisons) == len(run.steps) else \
+            [results[s.name] for s in run.steps if s.name in results]
+        return {**ev.reading_verdicts(repeats, labels), **ev.objections_verdict(comparisons)}
     if run.name == "reading-calls":
         return {"(no switch)": {"verdict": "shadow numbers only", "why": "calls 95-105 have no team labels and are "
                                 "seen: they show where reading and rules disagree, not who is right"}}
@@ -680,7 +862,8 @@ def verdicts(run: Run, results: dict, state: dict, labels_file: str | None) -> d
 
 
 def write_report(run: Run, state: dict, folder: Path, dry: bool, labels_file: str | None = None) -> dict:
-    results = parse_results(folder, state)
+    labels = json.loads(Path(labels_file).read_text(encoding="utf-8")) if labels_file and run.labels == "reading" else None
+    results = parse_results(folder, state, labels)
     rules = verdicts(run, results, state, labels_file)
     total = _spent(state)
     report = {"run": run.name, "row": run.row, "title": run.title, "dry_run": dry, "when": f"{datetime.now():%Y-%m-%d %H:%M}",
@@ -698,6 +881,23 @@ def write_report(run: Run, state: dict, folder: Path, dry: bool, labels_file: st
                   f"{'yes' if s.get('done') else 'no'} |")
     md += ["", "## What the decision rules say" + (" (DRY RUN: fake answers, NOT a result)" if dry else ""), ""]
     md += [f"- **{name}**: {v['verdict']} ({v['why']})" for name, v in rules.items()] or ["- (this run unlocks no switch)"]
+    for name, got in results.items():
+        cmp_ = got.get("vs_labels")
+        if not cmp_:
+            continue
+        m = cmp_["missing"]
+        md += ["", f"## {name}: the AI vs the team's labels (PRIVATE: customer lines)", "",
+               "| Decision | Labelled yes | AI precision | AI recall | Word rules precision | Word rules recall |",
+               "|---|---|---|---|---|---|"]
+        for k, d in cmp_["decisions"].items():
+            f = (lambda v: "-" if v is None else f"{v:.0%}")
+            md.append(f"| {k} | {d['ai']['yes_labels']} | {f(d['ai']['precision'])} | {f(d['ai']['recall'])} | "
+                      f"{f(d['rules']['precision'])} | {f(d['rules']['recall'])} |")
+        md += ["", f"Missing: {m['no_prediction']} lines without a prediction, {m['unusable_reading']} unusable "
+                   f"readings, {m['text_mismatch']} out of order, labels left open (labellers disagreed): "
+                   f"{m['label_left_open']}.", "", f"Disagreements ({len(cmp_['disagreements'])}):", ""]
+        md += [f"- line {x['line']} [{x['decision']}] team {x['team']}, AI {x['ai']}, rules {x['rules']}: {x['text']}"
+               for x in cmp_["disagreements"][:200]]
     md += ["", "## Results", "", "```", json.dumps(results, ensure_ascii=False, indent=1), "```"]
     (folder / "report.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     return report
@@ -750,6 +950,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--proposal", type=int, help="the change proposal (g2-gate)")
     ap.add_argument("--labels", help="the frozen held-out labels file (reading-held-out)")
     ap.add_argument("--resume", action="store_true", help="continue a stopped run")
+    ap.add_argument("--fake-fail", help="dry run only: KIND:EVERY, e.g. 500:5 (every 5th request a server error), "
+                                         "429:20 (rate limit / no credit), timeout:7")
+    ap.add_argument("--env-file", type=Path, default=BACKEND / ".env",
+                    help="the .env with the OpenAI key (read in memory where it is, never copied; a real run only)")
     ap.add_argument("--out-root", type=Path, default=RUNS_DIR, help=f"where run folders go (default {RUNS_DIR})")
     ap.add_argument("--spending-file", type=Path, default=SUPER_MD if SUPER_MD.exists() else None,
                     help="where each finished step's spending line goes (default SUPER.md)")
@@ -762,13 +966,25 @@ def main(argv: list[str] | None = None) -> int:
     run = runs().get(args.run)
     if run is None:
         ap.error(f"unknown run {args.run!r}: {', '.join(runs())}")
+    fake_fail = None
+    if args.fake_fail:
+        if not args.dry_run:
+            ap.error("--fake-fail is for dry runs only")
+        kind, _, every = args.fake_fail.partition(":")
+        fake_fail = {"kind": kind, "every": int(every or 1)}
     if not args.dry_run and run.mode in ("tool", "app"):
         if not args.approved_by or not (args.approved_by or "").strip() or args.budget_usd is None or args.budget_usd <= 0:
             print(plan_text(run, run.usd[1], args.model))
             print("\nREFUSED: a real run needs --approved-by \"<name>\" and --budget-usd N (the user's OK on the figures "
                   "above). Try --dry-run first.")
             return 2
-    execute(run, dry=args.dry_run, budget_usd=args.budget_usd, approved_by=args.approved_by,
+    if not args.dry_run and run.mode == "tool":
+        names = {x.split("=", 1)[0].strip() for x in (args.env_file.read_text(encoding="utf-8").splitlines()
+                                                       if args.env_file.exists() else []) if "=" in x}
+        if not names & {"OPENAI_API_KEY", "OPENAI_TEST_API_KEY"}:
+            print(f"REFUSED: no OpenAI key in {args.env_file} (give --env-file; the key is read there, never copied)")
+            return 2
+    execute(run, env_file=args.env_file, fake_fail=fake_fail, dry=args.dry_run, budget_usd=args.budget_usd, approved_by=args.approved_by,
             db=args.db if args.db else (LIVE_DB if LIVE_DB.exists() else None), model=args.model, proposal=args.proposal,
             labels_file=args.labels, resume=args.resume, spending_file=None if args.dry_run else args.spending_file,
             root=args.out_root)

@@ -65,6 +65,21 @@ export function PaidRunsView() {
                         </div>
                         {r.command ? <code className="mt-1 block text-[11px] text-muted">{r.command}</code> : null}
                         {r.note ? <div className="mt-1 text-[12px] text-muted">{r.note}</div> : null}
+                        <details className="mt-1 text-[12px]">
+                          <summary className="cursor-pointer text-primary">What it checks, and what it doesn&apos;t</summary>
+                          <p className="mt-1 font-medium">Checks</p>
+                          <ul className="list-disc pl-4">
+                            {r.validates.map((v) => (
+                              <li key={v}>{v}</li>
+                            ))}
+                          </ul>
+                          <p className="mt-1 font-medium">Does NOT check</p>
+                          <ul className="list-disc pl-4 text-muted">
+                            {r.not_validated.map((v) => (
+                              <li key={v}>{v}</li>
+                            ))}
+                          </ul>
+                        </details>
                       </td>
                       <td className="py-2 pr-3">
                         <div>{cost(r)}</div>

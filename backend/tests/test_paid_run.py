@@ -65,7 +65,8 @@ def test_a4_dry_run_goes_end_to_end_on_fakes_and_writes_its_report(tmp_path):
     assert list(steps) == ["fact-check", "reading", "replies"]
     assert all(s["done"] and s["fake_requests"] > 0 and not s["stopped"] for s in steps.values()), steps
     assert report["results"]["fact-check"]["fact_check"]["total"] > 0
-    assert report["results"]["reading"] == {"messages": 3, "unusable": 0}
+    got = report["results"]["reading"]
+    assert got["messages"] == 3 and got["unusable"] == 0 and got["readings"]["lines"] == 3  # (every line recorded)
     assert set(report["results"]["replies"]["replies"]) == {paid_run.LIVE_MODEL, paid_run.CANDIDATE}
     folder = tmp_path / "runs" / f"a4-model-{paid_run.CANDIDATE}-dry"
     assert (folder / "report.md").exists() and (folder / "dry-openai-usage.csv").exists()
@@ -108,7 +109,7 @@ def test_a_stopped_run_resumes_with_the_budget_left_and_each_step_writes_spendin
               labels_file=None, spending_file=spending, root=tmp_path / "runs")
     first = paid_run.execute(paid_run.RUNS["a4-model"], budget_usd=5.0, resume=False, **kw)
     assert first["stopped"] and [s["step"] for s in seen] == ["fact-check", "reading"]
-    assert "--max-usd" in seen[1]["argv"] and seen[1]["argv"][seen[1]["argv"].index("--max-usd") + 1] == "3.0"
+    assert "--max-usd" in seen[1]["argv"] and seen[1]["argv"][seen[1]["argv"].index("--max-usd") + 1] == "2.7"  # 90% of 5 - 2
     with pytest.raises(SystemExit, match="--resume"):  # a half-done run is never silently started again
         paid_run.execute(paid_run.RUNS["a4-model"], budget_usd=5.0, resume=False, **kw)
     seen.clear()
@@ -117,7 +118,7 @@ def test_a_stopped_run_resumes_with_the_budget_left_and_each_step_writes_spendin
         {"requests": 34, "tokens": 200_000, "usd": 0.1, "exit": 0, "stopped": ""}], seen))
     done = paid_run.execute(paid_run.RUNS["a4-model"], budget_usd=None, resume=True, **kw)
     assert [s["step"] for s in seen] == ["reading", "replies"]  # the finished fact check is not repeated
-    assert seen[0]["argv"][seen[0]["argv"].index("--max-usd") + 1] == "2.5"  # 5 - 2.0 - 0.5 spent before
+    assert seen[0]["argv"][seen[0]["argv"].index("--max-usd") + 1] == "2.25"  # 90% of (5 - 2.0 - 0.5 spent before)
     assert not done["stopped"] and done["used"]["usd"] == 3.0
     text = spending.read_text(encoding="utf-8")
     section = text.split("## Spending")[1].split("## Next")[0]
