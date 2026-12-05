@@ -70,30 +70,38 @@ def compute(db: Any, calls: list[Any], today: date | None = None, since: datetim
         wait, which = {"n": 0, "p50": NM, "p95": NM}, "heard_ms"
     else:
         wait, which = _wait(pooled)
-    items.append(_item("latency_p50", "Their speech ends -> her first audio, P50", f"<= {P50_GOAL_MS} ms", wait["p50"],
-                       None if wait["p50"] == NM else wait["p50"] <= P50_GOAL_MS, f"scorecard {which}, {wait['n']} replies"))
-    items.append(_item("latency_p95", "Their speech ends -> her first audio, P95", f"<= {P95_GOAL_MS} ms", wait["p95"],
-                       None if wait["p95"] == NM else wait["p95"] <= P95_GOAL_MS, f"scorecard {which}, {wait['n']} replies"))
-    items.append(_item("stale_audio", "Stale audio after a barge-in", "0", NM, None,
-                       "not recorded by any release yet (CHAT_2, S2-4)"))
-    items.append(_item("duplicate_replies", "The same message answered twice", "0", NM, None,
-                       "not recorded by any release yet (B5 counts eot_same / eot_changed only)"))
+    measured = (f"{wait['n']} replies, from the moment their voice ended" if which == "heard_ms" else
+                f"{wait['n']} replies, from speech recognition's end of their speech (older calls)")
+    items.append(_item("latency_p50", "Their speech ends -> her first audio, half of the replies",
+                       f"{P50_GOAL_MS / 1000:.1f} s or less", wait["p50"],
+                       None if wait["p50"] == NM else wait["p50"] <= P50_GOAL_MS, measured))
+    items.append(_item("latency_p95", "Their speech ends -> her first audio, 95 of 100 replies",
+                       f"{P95_GOAL_MS / 1000:.1f} s or less", wait["p95"],
+                       None if wait["p95"] == NM else wait["p95"] <= P95_GOAL_MS, measured))
+    items.append(_item("stale_audio", "Old audio played after they cut her off", "never", NM, None,
+                       "no release records this yet; the test calls check it by ear"))
+    items.append(_item("duplicate_replies", "The same message answered twice", "never", NM, None,
+                       "no release records this yet"))
     connected = [c for c in cards["cards"] if c["connected"]]
-    with_lines = [c for c in connected if c["turn_taking"]["lines"] != NM]
-    share = round(len(with_lines) / len(connected), 4) if connected else NM
-    items.append(_item("dispositions", "Calls whose every line has a recorded outcome (B1)", "100%", share,
-                       None if share == NM else share >= 1.0, f"{len(with_lines)} of {len(connected)} connected calls"))
+    # W3-3.2: a call from before releases were stamped could not record its lines' outcomes (B1 came with the stamps)
+    recordable = [c for c in connected if c["release"] != scorecard.NO_RELEASE]
+    with_lines = [c for c in recordable if c["turn_taking"]["lines"] != NM]
+    share = round(len(with_lines) / len(recordable), 4) if recordable else NM
+    items.append(_item("dispositions", "Calls where every customer line has a recorded outcome", "all of them", share,
+                       None if share == NM else share >= 1.0,
+                       f"{len(with_lines)} of {len(recordable)} connected calls" if recordable else
+                       f"none of the {len(connected)} connected calls came from a release that records it"))
     q = pooled["conversation"] if pooled else {}
     asked, answered = (q.get("questions") or {}).get("value", NM), (q.get("answered") or {}).get("value", NM)
     rate = round(answered / asked, 4) if asked not in (NM, 0) and answered != NM else NM
-    items.append(_item("questions_answered", "Their questions answered or handed to the expert", "100% (goal)", rate,
-                       None if rate == NM else rate >= 1.0, "scorecard conversation (question ledger, E)"))
+    items.append(_item("questions_answered", "Their questions answered or handed to the expert", "all of them", rate,
+                       None if rate == NM else rate >= 1.0, "the question record kept during each call"))
     in_period = [Alert.created_at >= since] if since is not None else []
     delivered = db.scalar(select(Alert.created_at).where(Alert.delivered.is_(True), *in_period)
                           .order_by(Alert.id.desc()).limit(1))
     items.append(_item("alert_delivered", "An alert reached the team (a test alert counts)", "at least one",
                        delivered.isoformat() if delivered else NM, True if delivered else None,
-                       "alerts table in the period (A3); no channel is set yet: decision D4"))
+                       "alerts sent in the period; no alert channel is set yet (a decision waiting)"))
     newest = db.scalar(select(Call.stamp).where(Call.stamp.is_not(None)).order_by(Call.id.desc()).limit(1))
     stamped = (newest or {}).get("ai_model") if isinstance(newest, dict) else None
     model = stamped or settings.openai_model
@@ -105,11 +113,11 @@ def compute(db: Any, calls: list[Any], today: date | None = None, since: datetim
     held = _held_out()
     items.append(_item("held_out", "Held-out evaluation targets met", "every held-out set at its target",
                        NM if not held else f"{len(held)} held-out sets", None,
-                       "datasets registry (S3-2): no set is held out yet" if not held else "datasets registry"))
+                       "no evaluation set is kept aside yet" if not held else "the evaluation sets kept aside"))
     sign = _signoffs().get("compliance")
     items.append(_item("compliance", "Compliance sign-off (TRAI calling rules, DPDP consent and retention)",
                        "signed by a named person", f"signed by {sign['by']} on {sign['on']}" if sign else "NOT SIGNED",
-                       bool(sign), "ops/launch-gate.json"))
+                       bool(sign), "signed in ops/launch-gate.json"))
     counts = {"calls": len(calls), "connected": len(connected), "test": sum(c["test"] for c in cards["cards"])}
     return {"not_measured": NM, "items": items, "calls": counts,
             "ready": all(it["status"] == "met" for it in items)}
