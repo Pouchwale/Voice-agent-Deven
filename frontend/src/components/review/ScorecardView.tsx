@@ -131,17 +131,17 @@ export function ScorecardView() {
             subtitle={`${g.calls} calls, ${g.connected} connected (${data.range.from} to ${data.range.to})`}
           />
           <div className="grid gap-4 md:grid-cols-2">
-            <section>
+            <section className="md:col-span-2">
               <h3 className="mb-1 text-[13px] font-semibold">Reply wait</h3>
               <table className="w-full text-[13px]">
                 <tbody>
                   {Object.entries(g.latency).map(([k, q]) => (
                     <tr key={k} title={data.metrics.latency?.[k]?.means}>
                       <td className="py-0.5 pr-2 text-muted">{label(k)}</td>
-                      <td className="py-0.5 whitespace-nowrap">Usually {ms(q.p50, nm)}</td>
-                      <td className="py-0.5 whitespace-nowrap">1 in 20 over {ms(q.p95, nm)}</td>
-                      <td className="py-0.5 whitespace-nowrap">1 in 100 over {ms(q.p99, nm)}</td>
-                      <td className="py-0.5 text-subtle-fg">{q.n} replies</td>
+                      <td className="py-0.5 pr-6 whitespace-nowrap">Usually {ms(q.p50, nm)}</td>
+                      <td className="py-0.5 pr-6 whitespace-nowrap">1 in 20 over {ms(q.p95, nm)}</td>
+                      <td className="py-0.5 pr-6 whitespace-nowrap">1 in 100 over {ms(q.p99, nm)}</td>
+                      <td className="py-0.5 whitespace-nowrap text-subtle-fg">{q.n} replies</td>
                     </tr>
                   ))}
                 </tbody>
