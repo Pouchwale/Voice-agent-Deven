@@ -150,8 +150,9 @@ def as_repeat(comparison: dict) -> dict:
             "rules": {k: v for k, d in comparison["decisions"].items() if (v := pr(d["rules"])) is not None}}
 
 
-def objections_verdict(comparisons: list[dict] | None = None) -> dict:
-    """OBJECTION_POLICY on held-out lines: per pushback kind the lowest precision over the repeats, with enough lines."""
+def _objections_from_comparisons(comparisons: list[dict] | None = None) -> dict:
+    """(CHAT_2, 11e98bf) OBJECTION_POLICY from the kit's line-by-line comparisons (compare_lines): per pushback kind
+    the lowest precision over the repeats, with enough lines."""
     rule = RULES["objections"]
     if not comparisons:
         return {"OBJECTION_POLICY": {"verdict": NOT_MEASURED, "why": "no reading of the team's held-out lines yet"}}
@@ -165,6 +166,41 @@ def objections_verdict(comparisons: list[dict] | None = None) -> dict:
     return {"OBJECTION_POLICY": {"verdict": "may go on" if ok else "stays off",
                                  "why": "lowest precision per kind: " + ", ".join(f"{k} {v:.0%}" for k, v in worst.items())
                                         + f" (needs {rule['precision']:.0%}) on {lines} pushback lines"}}
+
+
+def _objections_from_scores(repeats: list[dict] | None = None, *, held_out: bool = True) -> dict:
+    """(CHAT_1, 620a422) OBJECTION_POLICY from message_reading_eval's objection scores (one objection_scoring.score()
+    per repeat)."""
+    from app.services import objection_scoring
+
+    return {"OBJECTION_POLICY": objection_scoring.verdict(list(repeats or []), RULES["objections"], held_out=held_out,
+                                                          repeats=RULES["reading"]["repeats"])}  # (same run, same 3)
+
+
+def _is_comparison(item: dict) -> bool:
+    return isinstance(item, dict) and "lines_with_pushback" in (item.get("objections") or {})
+
+
+def objections_verdict(repeats: list[dict] | None = None, *, held_out: bool = True) -> dict:
+    """OBJECTION_POLICY. Two scorers were built for it on 5 Dec and both are kept (the integration): given the kit's
+    line-by-line comparisons (compare_lines) it uses CHAT_2's rule, given objection_scoring.score() results CHAT_1's."""
+    items = list(repeats or [])
+    if items and all(_is_comparison(c) for c in items):
+        return _objections_from_comparisons(items)
+    return _objections_from_scores(items, held_out=held_out)
+
+
+def combine_objection_verdicts(*verdicts: dict) -> dict:
+    """Both scorers' verdicts on the same run, the safe way: "stays off" if either measured one says so, "may go on"
+    only if every measured one says so, NOT MEASURED when neither could judge."""
+    items = [v["OBJECTION_POLICY"] for v in verdicts if v and "OBJECTION_POLICY" in v]
+    measured = [i for i in items if i["verdict"] != NOT_MEASURED]
+    if not measured:
+        return {"OBJECTION_POLICY": {"verdict": NOT_MEASURED,
+                                     "why": "; ".join(dict.fromkeys(i["why"] for i in items)) or "no reading yet"}}
+    ok = all(i["verdict"] == "may go on" for i in measured)
+    return {"OBJECTION_POLICY": {"verdict": "may go on" if ok else "stays off",
+                                 "why": " | ".join(i["why"] for i in measured)}}
 
 
 def a4_verdict(results: dict, live_model: str, candidate: str) -> dict:

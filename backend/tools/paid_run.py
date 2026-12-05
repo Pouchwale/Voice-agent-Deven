@@ -83,7 +83,8 @@ def _reading_calls(ctx: dict) -> list[str]:
 
 
 def _reading_lines(ctx: dict) -> list[str]:
-    return ["--lines", ctx["labels_file"]]
+    # (the database copy only adds her next reply per line and the team's answer lines to the objection report)
+    return ["--lines", ctx["labels_file"], *(["--db", ctx["db"]] if ctx.get("db") else [])]
 
 
 def _compare(ctx: dict) -> list[str]:
@@ -805,6 +806,9 @@ def parse_results(folder: Path, state: dict, labels: list[dict] | None = None) -
         got: dict[str, Any] = {}
         for who, key, recall, precision in READING_LINE.findall(text):
             got.setdefault(who, {})[key] = {"recall": int(recall) / 100, "precision": int(precision) / 100}
+        m = re.search(r"^OBJECTION_SCORES (\{.*\})$", text, re.M)
+        if m:
+            got["objections"] = json.loads(m.group(1))
         m = re.search(r"^(\d+) messages, (\d+) unusable readings", text, re.M)
         if m:
             got["messages"], got["unusable"] = int(m.group(1)), int(m.group(2))
@@ -844,9 +848,11 @@ def verdicts(run: Run, results: dict, state: dict, labels_file: str | None) -> d
     if run.name == "reading-held-out":
         labels = json.loads(Path(labels_file).read_text(encoding="utf-8")) if labels_file else []
         comparisons = [results[s.name]["vs_labels"] for s in run.steps if (results.get(s.name) or {}).get("vs_labels")]
-        repeats = [ev.as_repeat(c) for c in comparisons] if len(comparisons) == len(run.steps) else \
-            [results[s.name] for s in run.steps if s.name in results]
-        return {**ev.reading_verdicts(repeats, labels), **ev.objections_verdict(comparisons)}
+        scored = [results[s.name] for s in run.steps if s.name in results]
+        repeats = [ev.as_repeat(c) for c in comparisons] if len(comparisons) == len(run.steps) else scored
+        by_lines = ev.objections_verdict(comparisons)  # CHAT_2: the kit's line-by-line comparison with the labels
+        by_scores = ev.objections_verdict([r["objections"] for r in scored if r.get("objections")])  # CHAT_1
+        return {**ev.reading_verdicts(repeats, labels), **ev.combine_objection_verdicts(by_lines, by_scores)}
     if run.name == "reading-calls":
         return {"(no switch)": {"verdict": "shadow numbers only", "why": "calls 95-105 have no team labels and are "
                                 "seen: they show where reading and rules disagree, not who is right"}}

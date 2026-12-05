@@ -112,7 +112,10 @@ CATALOGUE: tuple[dict[str, Any], ...] = (
      "unlocks": ("OBJECTION_POLICY",), "measured": "rides on reading-held-out",
      "validates": ("per pushback kind, the reading's precision on held-out lines (rides on reading-held-out)",),
      "not_validated": ("the team's answers to objections (OBJECTION_POLICY's words)",),
-     "note": "Scored by the kit from the reading's own answer on the held-out lines (no extra request)."},
+     "note": "No run of its own and no extra request: the same held-out readings are scored twice, by the kit's "
+             "line-by-line comparison with the labels and by message_reading_eval.py (services/objection_scoring.py; "
+             "per kind precision / recall / F1, missed and wrong lines with the customer's words); the policy may go "
+             "on only if both agree. Her replies stay NOT EVALUATED until the team labels them."},
     {"name": "lead-engine", "row": "9", "title": "S1-2 lead engine vs the team and real outcomes", "requests": "0",
      "tokens": "0", "usd": (0, 0), "mode": "free", "labels": "lead", "needs": (),
      "unlocks": ("trusting the engine's priority",), "measured": "free (tools/eval_labels.py report)",
@@ -188,9 +191,10 @@ def status(db: Session) -> dict[str, Any]:
         "g2-gate": (c["proposals"] > 0, f"{c['proposals']} proposals with a test case waiting for the gate",
                     c["proposals"] > 0, "the gate's own result"),
         "rehearsal-calls": (False, "needs the deploy, the team and the user's OK", False, "by ear, on the test-call sheet"),
-        "objections": (c["objection_lines"] >= RULES["objections"]["lines"], f"{c['objection_lines']} held-out "
-                       f"pushback lines labelled (needs {RULES['objections']['lines']})",
-                       c["objection_lines"] >= RULES["objections"]["lines"], "per pushback kind, with reading-held-out"),
+        "objections": (False, "rides on reading-held-out (no run of its own)",
+                       c["objection_lines"] >= RULES["objections"]["lines"],
+                       f"{c['objection_lines']} held-out pushback lines labelled (needs {RULES['objections']['lines']}); "
+                       "scored per kind by the kit and by message_reading_eval.py"),
         "lead-engine": (True, "free", c["lead_with_engine"] >= RULES["lead"]["calls"],
                         f"{c['lead_with_engine']} held-out labelled calls with the engine's priority stored (needs "
                         f"{RULES['lead']['calls']}); {c['lead_held_out']} held-out lead labels in all"),
