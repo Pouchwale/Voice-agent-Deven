@@ -79,9 +79,92 @@ def reading_verdicts(repeats: list[dict], labels: list[dict], *, held_out: bool 
     return out
 
 
-def objections_verdict() -> dict:
-    return {"OBJECTION_POLICY": {"verdict": NOT_MEASURED, "why": "tools/message_reading_eval.py does not score "
-                                 "objections yet (requested from CHAT_1); the labels are collected on the page"}}
+DECISIONS = ("asks", "told", "no_calls", "line_check", "cant_hear")
+
+
+def _norm(text: str) -> str:
+    return " ".join(str(text or "").split())
+
+
+def _score(pairs: list[tuple[bool, bool]]) -> dict:
+    tp = sum(1 for got, want in pairs if got and want)
+    fp = sum(1 for got, want in pairs if got and not want)
+    fn = sum(1 for got, want in pairs if not got and want)
+    return {"n": len(pairs), "yes_labels": tp + fn, "tp": tp, "fp": fp, "fn": fn,
+            "precision": round(tp / (tp + fp), 4) if tp + fp else None,
+            "recall": round(tp / (tp + fn), 4) if tp + fn else None}
+
+
+def compare_lines(predictions: list[dict], labels: list[dict]) -> dict:
+    """The AI reading (and the word rules) against the team's labels, line by line. `predictions` are in the order
+    the evaluator read `labels` (tools/paid_run.py records them): every disagreement is listed, and every gap:
+    a line whose reading was unusable, a decision the labellers left open (they disagreed), a line with no prediction."""
+    out: dict[str, Any] = {"lines": len(labels), "predicted": len(predictions), "decisions": {}, "disagreements": [],
+                           "missing": {"no_prediction": 0, "unusable_reading": 0, "text_mismatch": 0,
+                                       "label_left_open": {k: 0 for k in DECISIONS}}}
+    pairs: dict[str, dict[str, list]] = {k: {"ai": [], "rules": []} for k in DECISIONS}
+    obj_pairs: dict[str, list[tuple[bool, bool]]] = {}
+    objection_lines = 0
+    for i, lab in enumerate(labels):
+        want = lab.get("labels") or {}
+        pred = predictions[i] if i < len(predictions) else None
+        if pred is None:
+            out["missing"]["no_prediction"] += 1
+            continue
+        if _norm(pred.get("text")) != _norm(lab.get("text")):
+            out["missing"]["text_mismatch"] += 1  # (the order broke: never compared to the wrong line)
+            continue
+        if not pred.get("usable"):
+            out["missing"]["unusable_reading"] += 1
+        for k in DECISIONS:
+            if k not in want:
+                out["missing"]["label_left_open"][k] += 1
+                continue
+            ai = (pred.get("ai") or {}).get(k) if pred.get("usable") else None
+            rules = (pred.get("rules") or {}).get(k)
+            if ai is not None:
+                pairs[k]["ai"].append((bool(ai), bool(want[k])))
+            if rules is not None:
+                pairs[k]["rules"].append((bool(rules), bool(want[k])))
+            if (ai is not None and bool(ai) != bool(want[k])) or ai is None:
+                out["disagreements"].append({"line": i + 1, "text": lab.get("text"), "decision": k,
+                                             "team": bool(want[k]), "ai": ai if ai is not None else "unusable",
+                                             "rules": rules})
+        if "objections" in want and pred.get("usable"):
+            told = set(want.get("objections") or [])
+            objection_lines += bool(told)
+            for kind in set(pred.get("objections") or []) | told:
+                obj_pairs.setdefault(kind, []).append((kind in (pred.get("objections") or []), kind in told))
+    for k in DECISIONS:
+        out["decisions"][k] = {"ai": _score(pairs[k]["ai"]), "rules": _score(pairs[k]["rules"])}
+    out["objections"] = {"lines_with_pushback": objection_lines, "kinds": {k: _score(v) for k, v in obj_pairs.items()}}
+    return out
+
+
+def as_repeat(comparison: dict) -> dict:
+    """A comparison in the shape reading_verdicts takes (one repeat)."""
+    def pr(x: dict) -> dict | None:
+        return None if x["precision"] is None and x["recall"] is None else \
+            {"precision": x["precision"] or 0.0, "recall": x["recall"] or 0.0}
+    return {"reading": {k: v for k, d in comparison["decisions"].items() if (v := pr(d["ai"])) is not None},
+            "rules": {k: v for k, d in comparison["decisions"].items() if (v := pr(d["rules"])) is not None}}
+
+
+def objections_verdict(comparisons: list[dict] | None = None) -> dict:
+    """OBJECTION_POLICY on held-out lines: per pushback kind the lowest precision over the repeats, with enough lines."""
+    rule = RULES["objections"]
+    if not comparisons:
+        return {"OBJECTION_POLICY": {"verdict": NOT_MEASURED, "why": "no reading of the team's held-out lines yet"}}
+    lines = min(c["objections"]["lines_with_pushback"] for c in comparisons)
+    if lines < rule["lines"]:
+        return {"OBJECTION_POLICY": {"verdict": NOT_MEASURED,
+                                     "why": f"{lines} held-out lines with pushback labelled; the rule needs {rule['lines']}"}}
+    kinds = sorted({k for c in comparisons for k in c["objections"]["kinds"]})
+    worst = {k: min((c["objections"]["kinds"].get(k, {}).get("precision") or 0.0) for c in comparisons) for k in kinds}
+    ok = all(v >= rule["precision"] for v in worst.values())
+    return {"OBJECTION_POLICY": {"verdict": "may go on" if ok else "stays off",
+                                 "why": "lowest precision per kind: " + ", ".join(f"{k} {v:.0%}" for k, v in worst.items())
+                                        + f" (needs {rule['precision']:.0%}) on {lines} pushback lines"}}
 
 
 def a4_verdict(results: dict, live_model: str, candidate: str) -> dict:
@@ -128,7 +211,12 @@ def lead_report(rows: list[dict]) -> dict:
         why = (f"agrees with the team on {agree} of {len(both)} ({rate:.0%}, needs {rule['agreement']:.0%}); "
                + (f"BDE-call-now calls ended well {g_bde:.0%} vs others {g_rest:.0%}" if outcome_ok or
                   (g_bde is not None and g_rest is not None) else "real outcomes: NOT MEASURED (too few recorded)"))
+    disagree = [{"call": r["call"], "engine": r["engine"], "team": r["team"], "outcome": r.get("outcome")}
+                 for r in both if r["engine"] != r["team"]]
+    missing = {"no_engine_priority": [r["call"] for r in held if not r.get("engine")],
+               "no_outcome": sum(1 for r in both if not r.get("outcome"))}
     return {"calls_labelled": len(rows), "held_out": len(held), "with_engine": len(both), "agree": agree,
+            "disagreements": disagree, "missing": missing,
             "engine_vs_team": vs_team if both else NOT_MEASURED,
             "engine_vs_outcome": vs_outcome if both and outcomes else NOT_MEASURED,
             "verdict": {"lead engine priority": {"verdict": verdict, "why": why}}}

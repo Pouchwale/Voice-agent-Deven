@@ -1585,6 +1585,8 @@ export interface PaidRunRow {
   unlocks: string[];
   measured: string;
   note: string;
+  validates: string[];
+  not_validated: string[];
   command: string | null;
   ready: boolean;
   ready_why: string;
