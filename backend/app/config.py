@@ -205,6 +205,12 @@ class Settings(BaseSettings):
     # spoke English: sarvam.english_text_cfg). Off: as before, where its digits became Hindi words and then its English
     # words Devanagari ("गॉट इट! आई will शेड्यूल अ कॉल ... between नौ टू पाँच": calls 15, 21, 23). Logged either way.
     speakable_english_v1: bool = False
+    # CHAT_3's requests to CHAT_2 (S3-4 G2, G3), both OFF until test calls:
+    # G2: speech recognition that has answered nothing (not even its pong) for 20 s while we send it sound is replaced
+    # (sarvam.RealtimeSTT._pinger); off: a half-open socket loses the customer's words until the silence prompt.
+    stt_silence_check: bool = False
+    # G3: a sentence the REST voice says live (the streaming socket failed) gets 5 s and one retry; off: 20 s, no retry.
+    voice_rest_retry: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:

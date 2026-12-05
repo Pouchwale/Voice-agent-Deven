@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import contextvars
 import functools
 import json
 import logging
@@ -262,6 +263,30 @@ async def one_take(text: str, cfg: dict, sample_rate: int) -> bytes:
     return await _synthesize(text, cfg, sample_rate) if text else b""
 
 
+LIVE_REST_SEC = 5.0  # (CHAT_3's G3) a live sentence's REST request; a clip made ahead of time keeps the client's 20 s
+# Set while a sentence of a reply is said through the REST voice on a call (session._play_rest: its socket failed)
+LIVE_SENTENCE: contextvars.ContextVar[bool] = contextvars.ContextVar("live_sentence", default=False)
+
+
+async def _post_tts(body: dict) -> httpx.Response:
+    """The REST voice request. A live sentence with VOICE_REST_RETRY on: LIVE_REST_SEC, and once more after a timeout, a
+    network error or a 5xx (the caller would otherwise say nothing for up to 20 s, or not at all)."""
+    if not (LIVE_SENTENCE.get() and settings.voice_rest_retry):
+        return await http().post("/text-to-speech", json=body, headers=_headers())
+    for attempt in (1, 2):
+        try:
+            resp = await http().post("/text-to-speech", json=body, headers=_headers(), timeout=LIVE_REST_SEC)
+        except (httpx.TimeoutException, httpx.TransportError) as e:
+            if attempt == 2:
+                raise
+            log.warning("REST voice failed (%s): once more", type(e).__name__)
+            continue
+        if resp.status_code < 500 or attempt == 2:
+            return resp
+        log.warning("REST voice %s: once more", resp.status_code)
+    raise AssertionError("unreachable")
+
+
 async def _synthesize(text: str, cfg: dict, sample_rate: int) -> bytes:
     """One request to the voice for text that is already `speakable`."""
     if not settings.sarvam_ready:
@@ -278,7 +303,7 @@ async def _synthesize(text: str, cfg: dict, sample_rate: int) -> bytes:
         "temperature": expressiveness(cfg, model),
         "speech_sample_rate": sample_rate if sample_rate in (8000, 16000, 22050, 24000) else 24000,
     }
-    resp = await http().post("/text-to-speech", json=body, headers=_headers())
+    resp = await _post_tts(body)
     if resp.status_code >= 300:
         raise RuntimeError(f"Sarvam TTS {resp.status_code}: {resp.text[:200]}")
     metering.add_voice(len(body["text"]))  # what the voice charges for, on the call this is for (roadmap F1)
@@ -546,6 +571,8 @@ def stt_hints(model: str, keyterms: str | list[str], prompt: str) -> dict[str, s
 
 
 ALIVE_SEC = 1.5  # a live connection answers a ping in a fraction of this
+PING_SEC = 8.0   # how often we ping speech recognition (it answers "pong")
+QUIET_SEC = 20.0  # (CHAT_3's G2, STT_SILENCE_CHECK) nothing from it this long while we send sound: the socket is dead
 
 
 class RealtimeSTT:
@@ -572,6 +599,8 @@ class RealtimeSTT:
         self._last_partial = ""
         self._heard_at = 0.0  # when the server last sent anything
         self.sent_bytes = 0  # the sound sent to Sarvam (roadmap F1: audio_sec)
+        self._sent_at = 0.0  # when sound last went to it
+        self.replaced = 0    # connections given up because they answered nothing (STT_SILENCE_CHECK)
         # True while nothing comes from the phone either: our own network is the problem, and giving up ends the call
         self.keep_trying: Callable[[], bool] = lambda: False
 
@@ -686,12 +715,23 @@ class RealtimeSTT:
             if len(buf) >= target or self._queue.empty():
                 await ws.send(json.dumps({"event": "audio_input", "audio": base64.b64encode(bytes(buf)).decode()}))
                 self.sent_bytes += len(buf)
+                self._sent_at = time.monotonic()
                 buf.clear()
 
     async def _pinger(self, ws: ClientConnection) -> None:
+        opened = time.monotonic()
         while True:
-            await asyncio.sleep(8)
+            await asyncio.sleep(PING_SEC)
             await ws.send(json.dumps({"event": "ping"}))
+            now = time.monotonic()
+            # (CHAT_3's G2) a half-open socket takes our sound and answers nothing, not even the pong: replace it
+            if (settings.stt_silence_check and now - max(self._heard_at, opened) > QUIET_SEC
+                    and now - self._sent_at < PING_SEC):
+                log.warning("speech recognition answered nothing for %.0f s while we sent sound: connecting again",
+                            now - max(self._heard_at, opened))
+                self.replaced += 1
+                ws.transport.abort()
+                return
 
     async def _emit(self, kind: str, data: dict) -> None:
         """Deliver an event to the session; a bug or DB error there must never kill the STT socket."""
