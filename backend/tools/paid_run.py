@@ -94,52 +94,44 @@ def _gate(ctx: dict) -> list[str]:
     return ["--proposal", str(ctx["proposal"]), "--db", ctx["db"]]
 
 
-RUNS: dict[str, Run] = {r.name: r for r in (
-    Run("a4-model", "1", "A4 replacement model check, per candidate (Hindi, rules, speed)", "~3,600", "~11M", (5, 7),
-        ("OPENAI_MODEL -> the candidate before 14 Jan (target 7 Jan)",), None, "tool",
-        (Step("fact-check", "tools.heer_fact_check", _fact, 2_100, 6_500_000),
-         Step("reading", "tools.message_reading_eval", _reading_calls, 300, 600_000),
-         Step("replies", "tools.llm_compare", _compare, 1_200, 3_900_000)),
-        "Run first: the other evaluations should run on the model Heer will use after 14 Jan.", ("model",)),
-    Run("reading-calls", "2", "C message reading on calls 95-105", "~300", "~0.5M", (0.40, 0.60),
-        ("C shadow numbers (how often the reading and the word rules disagree)",), None, "tool",
-        (Step("reading", "tools.message_reading_eval", _reading_calls, 300, 600_000),)),
-    Run("reading-held-out", "3", "C message reading on the team's held-out lines, 3 times", "~2,500", "<=5M", (2, 4),
-        ("READING_ASKS", "READING_TOLD", "READING_CANT_HEAR", "READING_NO_CALLS", "B3 (can't-hear by reading)"),
-        "reading", "tool",
-        tuple(Step(f"reading-{i}", "tools.message_reading_eval", _reading_lines, 830, 1_660_000) for i in (1, 2, 3)),
-        "Needs the team's held-out reading labels (Team labels page, then tools/eval_labels.py freeze)."),
-    Run("f3-rejudge", "4", "F3 the reviewer re-judges 30 labelled calls", "~30", "~0.7M", (5, 7),
-        ("F3 acceptance (the review agent's findings shown as trusted)",), "validation", "app",
-        (Step("validation", "app:validation:calls", lambda ctx: [], 30, 700_000),),
-        "The real run starts on the dashboard (Call review -> Is the review agent right?): its own estimate, confirm "
-        "and the review spending limits. Needs two people's labels on the page."),
-    Run("f4-validation", "5", "F4 planted + clean transcripts x3 (main, same model again, second model)", "~90", "~2M",
-        (16, 22), ("reviewer precision (decision 11 bar)",), "validation", "app",
-        tuple(Step(f"validation-{r}", "app:validation:written", lambda ctx: [], 30, 690_000)
-              for r in ("primary", "retest", "second")),
-        "The real run starts on the dashboard (Call review -> Is the review agent right?), 3 runs."),
-    Run("g2-gate", "6", "G2 rule/test gate, per settings version (one proposal)", "160-200", "~1.2M", (0.25, 0.50),
-        ("applying a change proposal",), None, "tool",
-        (Step("gate", "tools.proposal_gate", _gate, 200, 1_200_000),),
-        "The gate result is written to the proposal in the database COPY; the report holds it.", ("proposal",)),
-    Run("rehearsal-calls", "7", "Team rehearsal calls (A2's 8 + drain, E role-play, B2/B5)", "~30 per call",
-        "~0.1M per call", (0.05, 0.05), ("A2", "E policy", "B2", "B5"), None, "calls", (),
-        "Real phone calls by the team (Plivo + Sarvam on top): no command can make them. Cost per call, AI part."),
-    Run("objections", "8", "S1-4 objections / budget / role", "0 extra", "0 extra", (0, 0), ("OBJECTION_POLICY",),
-        "reading", "rides", (),
-        "Read by the same requests as reading-held-out (the reading returns them). The existing evaluator does not "
-        "score objections yet: NOT MEASURED until message_reading_eval.py prints them (request to CHAT_1)."),
-    Run("lead-engine", "9", "S1-2 lead engine vs the team and real outcomes", "0", "0", (0, 0),
-        ("trusting the engine's priority",), "lead", "free", (),
-        "Free: tools/eval_labels.py report (needs the team's lead labels and 4+ weeks of sales results)."),
-    Run("s2-3-stt-bench", "S2-3", "Sarvam STT benchmark (40 lines x 4 configs)", "160 streams", "14.9 min audio",
-        (0.09, 0.09), ("STT_KEYTERMS (stays off: wrong pouch types)",), "stt", "done", (),
-        "Ran 5 Dec with the user's OK (~Rs 9.10 with the auto-language re-run). Word error rate is free once the 40 "
-        "lines are labelled: tools/stt_bench.py score --labels."),
-    Run("s2-5-voice-samples", "S2-5", "Sarvam voice samples, before / after", "55", "3,702 characters", (0.09, 0.09),
-        ("SPEAKABLE_ENGLISH_V1 (decided: on)",), None, "done", (), "Ran 5 Dec with the user's OK (~Rs 7.40)."),
-)}
+# The steps of each run that sends something (what each costs, unlocks and needs: app/services/paid_runs.CATALOGUE,
+# the same table the dashboard page shows)
+STEPS: dict[str, tuple[Step, ...]] = {
+    "a4-model": (Step("fact-check", "tools.heer_fact_check", _fact, 490, 2_735_400),
+                 Step("reading", "tools.message_reading_eval", _reading_calls, 314, 628_000),
+                 Step("replies", "tools.llm_compare", _compare, 38, 190_000)),
+    "reading-calls": (Step("reading", "tools.message_reading_eval", _reading_calls, 314, 628_000),),
+    "reading-held-out": tuple(Step(f"reading-{i}", "tools.message_reading_eval", _reading_lines, 830, 1_660_000)
+                              for i in (1, 2, 3)),
+    "f3-rejudge": (Step("validation", "app:validation:calls", lambda ctx: [], 30, 690_000),),
+    "f4-validation": tuple(Step(f"validation-{r}", "app:validation:written", lambda ctx: [], 30, 690_000)
+                           for r in ("primary", "retest", "second")),
+    "g2-gate": (Step("gate", "tools.proposal_gate", _gate, 200, 1_200_000),),
+}
+
+
+def _runs() -> dict[str, Run]:
+    from app.services.paid_runs import CATALOGUE
+
+    return {r["name"]: Run(r["name"], r["row"], r["title"], r["requests"], r["tokens"], tuple(r["usd"]),
+                           tuple(r["unlocks"]), r["labels"], r["mode"], STEPS.get(r["name"], ()), r["note"],
+                           tuple(x for x in r["needs"] if x != "labels")) for r in CATALOGUE}
+
+
+_RUNS: dict[str, Run] = {}
+
+
+def runs() -> dict[str, Run]:
+    """Built on first use: a step's process must point the app at its database copy before the app is imported."""
+    if not _RUNS:
+        _RUNS.update(_runs())
+    return _RUNS
+
+
+def __getattr__(name: str) -> Any:  # paid_run.RUNS, read lazily (PEP 562)
+    if name == "RUNS":
+        return runs()
+    raise AttributeError(name)
 
 
 # ------------------------------------------------------------------------------------------------ fake providers
@@ -763,13 +755,13 @@ def main(argv: list[str] | None = None) -> int:
                     help="where each finished step's spending line goes (default SUPER.md)")
     args = ap.parse_args(argv)
     if args.run == "list":
-        for r in RUNS.values():
+        for r in runs().values():
             print(f"{r.name:<20} row {r.row:<5} {r.requests:>14} requests  ${r.usd[0]:g}-{r.usd[1]:g}  {r.mode:<6} "
                   f"labels: {r.labels or '-':<10} unlocks: {', '.join(r.unlocks)}")
         return 0
-    run = RUNS.get(args.run)
+    run = runs().get(args.run)
     if run is None:
-        ap.error(f"unknown run {args.run!r}: {', '.join(RUNS)}")
+        ap.error(f"unknown run {args.run!r}: {', '.join(runs())}")
     if not args.dry_run and run.mode in ("tool", "app"):
         if not args.approved_by or not (args.approved_by or "").strip() or args.budget_usd is None or args.budget_usd <= 0:
             print(plan_text(run, run.usd[1], args.model))

@@ -1571,3 +1571,30 @@ export interface SttLabelTask {
   available: boolean;
   lines: SttLabelLine[];
 }
+
+/** SUPER W3-2.4: what each paid run unlocks (GET /api/labels/paid-runs). */
+export interface PaidRunRow {
+  name: string;
+  row: string;
+  title: string;
+  requests: string;
+  tokens: string;
+  usd: [number, number];
+  mode: "tool" | "app" | "calls" | "rides" | "free" | "done";
+  labels: string | null;
+  unlocks: string[];
+  measured: string;
+  note: string;
+  command: string | null;
+  ready: boolean;
+  ready_why: string;
+  judged: boolean;
+  judged_why: string;
+  done: boolean;
+}
+export interface PaidRunsStatus {
+  hold: string;
+  dry_run_on: string;
+  runs: PaidRunRow[];
+  rules: string[];
+}

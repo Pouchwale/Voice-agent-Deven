@@ -542,3 +542,6 @@ export const labelsApi = {
   saveStt: (n: string, by: string, body: { text?: string; skip?: boolean }) =>
     request<unknown>(`/api/labels/stt/${encodeURIComponent(n)}`, { method: "POST", body: { by, ...body } }),
 };
+
+/** SUPER W3-2.4: what each paid run unlocks (read only). */
+export const paidRunsKey = "/api/labels/paid-runs";

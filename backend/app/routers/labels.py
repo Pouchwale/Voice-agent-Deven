@@ -88,3 +88,10 @@ def save_stt(n: str, body: SttLabelIn, db: Session = Depends(get_db)):
         return labels.save_stt(db, n, body.by, {"text": body.text, "skip": body.skip})
     except labels.LabelError as e:
         raise _fail(e) from e
+
+
+@router.get("/paid-runs")
+def paid_runs(db: Session = Depends(get_db)):
+    """W3-2.4: what each paid run unlocks, what it costs, which labels it needs and whether it is ready (read only)."""
+    from ..services import paid_runs as runs
+    return runs.status(db)

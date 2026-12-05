@@ -32,9 +32,14 @@ export function LabelsView() {
         title="Team labels"
         description="Say what is right on real lines: what was really said, what each customer line asks or tells, and the right next step for the lead. Each switched-off feature is judged against these answers before it may go on. You only ever see your own labels. Private: recordings and lines stay on this PC."
         actions={
-          <Link href="/review" className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline [&_svg]:size-3.5">
-            <ArrowLeft aria-hidden /> Call review
-          </Link>
+          <div className="flex gap-3">
+            <Link href="/review/paid-runs" className="text-[13px] font-medium text-primary hover:underline">
+              What each paid run unlocks
+            </Link>
+            <Link href="/review" className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline [&_svg]:size-3.5">
+              <ArrowLeft aria-hidden /> Call review
+            </Link>
+          </div>
         }
       />
       <Card>

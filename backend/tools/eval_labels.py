@@ -44,40 +44,8 @@ KIND_NOTES = {
 
 
 # ------------------------------------------------------------------------------------------------ decision rules
-# Defaults (SUPER.md "Decisions waiting", W3-2.3): the team may change the numbers; each verdict prints the rule it used.
-RULES = {
-    "reading": {"precision": 0.90, "positives": 20, "repeats": 3},
-    "reading_no_calls": {"precision": 1.00, "positives": 10},
-    "objections": {"precision": 0.85, "lines": 150},
-    "lead": {"agreement": 0.80, "calls": 30},
-    "stt": {"inserted_terms": 0},
-    "a4": {"fact_check": 0.95, "unusable": 0.02},
-}
-READING_SWITCHES = {"asks": "READING_ASKS", "told": "READING_TOLD", "cant_hear": "READING_CANT_HEAR",
-                    "no_calls": "READING_NO_CALLS"}
-GOOD_OUTCOMES = ("interested", "quote_sent", "sample_sent", "won")
-NOT_MEASURED = "NOT MEASURED"
-
-
-def rules_text() -> list[str]:
-    r, n, o, ld, a4 = RULES["reading"], RULES["reading_no_calls"], RULES["objections"], RULES["lead"], RULES["a4"]
-    return [
-        f"READING_ASKS / READING_TOLD / READING_CANT_HEAR may go on only if, on the team's HELD-OUT lines, in each of "
-        f"{r['repeats']} repeats, the reading's precision is at least {r['precision']:.0%} AND its recall is no lower "
-        f"than the word rules' on the same lines, with at least {r['positives']} labelled lines that say yes.",
-        f"READING_NO_CALLS: the same with precision {n['precision']:.0%} and at least {n['positives']} labelled "
-        "\"don't call me\" lines (a wrong one stops calls to a customer who wants them).",
-        f"OBJECTION_POLICY: precision at least {o['precision']:.0%} per pushback kind on at least {o['lines']} "
-        f"labelled pushback lines (held out).",
-        f"The lead engine's priority is trusted only if it agrees with the team's priority on at least "
-        f"{ld['agreement']:.0%} of at least {ld['calls']} held-out labelled calls, and its 'BDE call now' calls end "
-        f"in interest, a quote, a sample or an order at least as often as the other calls.",
-        f"STT_KEYTERMS may go on only if, on the 40 labelled STT bench lines, the vocabulary config puts in "
-        f"{RULES['stt']['inserted_terms']} listed terms nobody said AND its word error rate is no higher than live's.",
-        f"A4: the candidate model may replace the live one only if at least {a4['fact_check']:.0%} of its fact-check "
-        f"replies keep the rules, at most {a4['unusable']:.0%} of its message readings are unusable, and its first "
-        f"sentence comes no later than the live model's in the same run.",
-    ]
+from app.services.paid_runs import (GOOD_OUTCOMES, NOT_MEASURED, READING_SWITCHES, RULES,  # noqa: E402,F401
+                                     rules_text)  # (the rules live with the page that shows them)
 
 
 def _labelled_yes(labels: list[dict], key: str) -> int:
