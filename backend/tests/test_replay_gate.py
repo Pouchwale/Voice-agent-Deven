@@ -48,6 +48,9 @@ def test_the_same_code_twice_gives_no_difference(tmp_path):
     # a question ("rate क्या रहेगा?") keeps the call going for a known reason, not an unsure one
     assert by[("s-order", 5)]["ending"]["ok"] is False and by[("s-order", 5)]["ending"]["unsure"] is False
     assert isinstance(by[("s-order", "end")]["ledger"], list)
+    # how each sentence of her reply is said (W3-3.1): recorded with every reply, one fingerprint per sentence
+    assert all(isinstance(d.get("spoken"), list) and d["spoken"] for d in by.values() if "guard" in d)
+    assert len(by[("s-english", 1)]["spoken"]) == 3
     assert "error" not in json.dumps(rows) and g.ABSENT not in json.dumps([r["decisions"] for r in rows])
 
 
@@ -145,3 +148,26 @@ def test_the_deploy_runs_the_gate_before_anything_live_changes():
     assert "replay-approved.json" in ps and "throw \"Replay gate" in ps
     approved = json.loads((BACKEND.parent / "ops" / "replay-approved.json").read_text(encoding="utf-8"))
     assert all(r.get("reason") and r.get("by") for r in approved["approved"])
+
+
+def test_what_she_says_is_compared_and_never_printed(tmp_path, monkeypatch, capsys):
+    """W3-3.1: the text sent to the voice (speakable) is part of the record, as a fingerprint per sentence, so a change
+    in how a reply is said (SPEAKABLE_ENGLISH_V1: an English sentence on a Hindi call) shows as a difference."""
+    from app.defaults import DEFAULT_AGENT_SETTINGS
+    from app.services import sarvam
+
+    cfg = {**DEFAULT_AGENT_SETTINGS, "voice": "aparna_hi_customer", "language_code": "hi-IN"}  # (Heer's voice)
+    reply = "Got it! I will schedule a call for you tomorrow between 9 to 5. ठीक है, कितने पीस चाहिए?"  # (call 23)
+    monkeypatch.setattr(sarvam.settings, "speakable_english_v1", False)
+    off = g._spoken(g.Finder(), reply, cfg)
+    monkeypatch.setattr(sarvam.settings, "speakable_english_v1", True)
+    on = g._spoken(g.Finder(), reply, cfg)
+    assert len(off) == len(on) == 3
+    assert off[1] != on[1] and off[0] == on[0] and off[2] == on[2]  # only the English sentence is said differently
+    assert g._spoken(lambda name: None, reply, cfg) == g.ABSENT  # a release without speakable()
+    before = _write(tmp_path / "b.jsonl", [_row("s-english", 1, spoken=off)])
+    after = _write(tmp_path / "a.jsonl", [_row("s-english", 1, spoken=on)])
+    assert [d["field"] for d in g.differences(g.load_record(before), g.load_record(after))] == ["spoken"]
+    assert g.compare(before, after, None) == 1
+    out = capsys.readouterr().out
+    assert "spoken" in out and "schedule" not in out and "पीस" not in out

@@ -8,6 +8,8 @@ backend/datasets/replay_scenarios.json. For every customer turn the code under t
            "I already told you", can't hear her, only checks the line
   ending   whether this line lets the call end (may_end)
   guard    which sentences of her reply the reply guard replaces, and with what kind of claim
+  spoken   how each sentence of her reply is said: a fingerprint of the text sent to the voice (speakable), so a
+           change in how she says a reply shows (W3-3.1), and the report still never prints a line
 and at the end of each conversation:
   ledger   every question and what became of it (question_ledger; "absent" in a release from before it)
   lines    every customer line's outcome as rebuilt from the transcript (answered / joined / unanswered)
@@ -30,6 +32,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import dataclasses
+import hashlib
 import importlib
 import json
 import os
@@ -152,6 +155,17 @@ def _guard(find: Finder, reply: str, theirs: str, cfg: dict[str, Any]) -> Any:
         return {"error": type(e).__name__}
 
 
+def _spoken(find: Finder, reply: str, cfg: dict[str, Any]) -> Any:
+    speakable = find("speakable")
+    if speakable is None:
+        return ABSENT
+    try:
+        return [hashlib.sha256(speakable(p, cfg).encode("utf-8")).hexdigest()[:12]
+                for p in SENTENCE_END.split(reply) if p.strip()]
+    except Exception as e:  # noqa: BLE001
+        return {"error": type(e).__name__}
+
+
 def _turn(find: Finder, before: list[dict[str, Any]], text: str, cfg: dict[str, Any]) -> dict[str, Any]:
     plan = find("call_plan")
     p = None
@@ -219,6 +233,7 @@ def record(backend: str, db_path: str | None, calls: tuple[int, ...], scenarios:
                     if reply is not None:
                         theirs = " ".join([m["content"] for m in history if m["role"] == "user"] + [text])
                         decided["guard"] = _guard(find, reply, theirs, cfg)
+                        decided["spoken"] = _spoken(find, reply, cfg)
                     out.write(json.dumps({"conv": conv, "turn": i, "decisions": decided}, ensure_ascii=False,
                                          sort_keys=True) + "\n")
                     n += 1
