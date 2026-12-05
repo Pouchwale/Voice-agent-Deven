@@ -90,6 +90,7 @@
     "backend/tools/ai_budget.py",
     "backend/tools/heer_fact_check.py",
     "backend/tools/make_kb_fill_2026_11_30.py",
+    "backend/tools/paid_run.py",
     "backend/tools/proposal_gate.py"
    ]
   },

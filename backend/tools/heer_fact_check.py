@@ -308,6 +308,7 @@ class _Stub:
     _no_long_numbers = S.CallSession._no_long_numbers
     _real_kit_price = S.CallSession._real_kit_price
     _guard = S.CallSession._guard
+    _allowed_numbers = S.CallSession._allowed_numbers  # (_guard's number check, P0 N-3: missing here since 2 Dec)
     _no_repeat_pitch = S.CallSession._no_repeat_pitch
     _last_check = S.CallSession._last_check
     _reply_rules = S.CallSession._reply_rules
@@ -327,6 +328,7 @@ class _Stub:
         self.steady = dict.fromkeys(steady_voice.lines(cfg), b"ready")  # (as on a call once the clips are made)
         self.turns = sum(m["role"] == "user" for m in history)
         self.language = None
+        self._facts_numbers = None  # (filled by _allowed_numbers on first use, as in a live session)
 
     def _set_language(self, lang, *, auto):
         self.language_pref, self._lang_auto = lang, auto and lang == "english"
