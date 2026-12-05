@@ -161,11 +161,29 @@ def english_text_cfg(cfg: dict) -> dict:
     return {**cfg, "language_code": "en-IN", "pronunciations": rules}
 
 
+_ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}(?:\W+[A-Za-z]{2,}){2,}")  # three English words in a row
+
+
+def english_sentence(text: str) -> bool:
+    """A sentence in English only: three English words in a row and no Hindi ("Got it! I will schedule a call ...").
+    A Hindi sentence with English words in it ("MOQ 1000 pieces है") is not one."""
+    return bool(text) and not has_hindi(text) and _ENGLISH_WORDS.search(text) is not None
+
+
 def speakable(text: str, cfg: dict) -> str:
     """Text as it should be spoken: pronunciation fixes ("GST = जी एस टी") applied, the company name always as
     "पाउच वाले" (_say_brand), numbers as a person says them ("10,000" -> "दस हज़ार" in Hindi calls), phone numbers
     and other long digit strings never read out, stretched words ("sorryyy") said normally, stray markup removed.
-    Only the audio uses this; transcripts keep the original spelling."""
+    Only the audio uses this; transcripts keep the original spelling.
+
+    S2-5: a sentence with no Hindi at all on a Hindi call (an English reply the session didn't mark as one, or the REST
+    voice's fallback) is read like an English reply when SPEAKABLE_ENGLISH_V1 is on; off, it is only logged."""
+    if _tts_lang(cfg).startswith("hi") and english_sentence(text):
+        if settings.speakable_english_v1:
+            cfg = english_text_cfg(cfg)
+        else:
+            log.info("speakable: an English sentence on a Hindi call, read as before (SPEAKABLE_ENGLISH_V1 off): %r",
+                     text[:60])
     out = _STRETCHED.sub(r"\1", text)
     for pattern, spoken in _pronunciation_rules(tuple(cfg.get("pronunciations") or ())):
         out = pattern.sub(spoken, out)

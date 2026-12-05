@@ -201,6 +201,10 @@ class Settings(BaseSettings):
     # "stt_vocabulary" (services/stt_vocabulary.py) as key terms. OFF: key terms put in words nobody said on 30 Nov; the
     # STT benchmark (tools/stt_bench.py) measures it on recordings first. Off: SARVAM_STT_KEYTERMS, as before (empty).
     stt_keyterms: bool = False
+    # S2-5 (SUPER CHAT_2): a sentence with no Hindi in it, on a Hindi call, is read the English way (as when the customer
+    # spoke English: sarvam.english_text_cfg). Off: as before, where its digits became Hindi words and then its English
+    # words Devanagari ("गॉट इट! आई will शेड्यूल अ कॉल ... between नौ टू पाँच": calls 15, 21, 23). Logged either way.
+    speakable_english_v1: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:
