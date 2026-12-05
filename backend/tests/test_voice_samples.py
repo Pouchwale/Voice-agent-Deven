@@ -32,11 +32,12 @@ def _db(tmp_path):
 
 
 def test_only_english_sentences_said_differently_are_picked(tmp_path):
+    before = sarvam.settings.speakable_english_v1
     cfg, lines = voice_samples.pick(_db(tmp_path))
     assert [x["written"] for x in lines] == ["Okay, just to confirm, you would like the call at 10 AM, right?"]
     assert lines[0]["fixed"] == "Okay, just to confirm, you would like the call at 10 AM, right?"
     assert "दस" in lines[0]["today"]
-    assert sarvam.settings.speakable_english_v1 is False  # left as it was
+    assert sarvam.settings.speakable_english_v1 is before  # left as it was
 
 
 def test_nothing_is_sent_without_limits_and_each_take_is_counted(tmp_path, monkeypatch):

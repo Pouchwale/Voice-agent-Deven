@@ -163,12 +163,17 @@ def english_text_cfg(cfg: dict) -> dict:
 
 
 _ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}(?:\W+[A-Za-z]{2,}){2,}")  # three English words in a row
+# ... and at least one of the small words every English sentence has: a list of pouch names is no sentence
+_ENGLISH_GRAMMAR = re.compile(r"(?i)(?<![A-Za-z])(?:i|you|we|they|it|is|are|was|will|would|can|could|do|does|the|an?|to|"
+                              r"for|of|your|our|my|this|that|please|thank|thanks|what|how|when|which)(?![A-Za-z])")
 
 
 def english_sentence(text: str) -> bool:
-    """A sentence in English only: three English words in a row and no Hindi ("Got it! I will schedule a call ...").
-    A Hindi sentence with English words in it ("MOQ 1000 pieces है") is not one."""
-    return bool(text) and not has_hindi(text) and _ENGLISH_WORDS.search(text) is not None
+    """A sentence in English only: three English words in a row, one of English's small words, and no Hindi ("Got it! I
+    will schedule a call ..."). A Hindi sentence with English words in it ("MOQ 1000 pieces है") is not one, nor a list
+    of names ("quad seal bag, standup pouch, spout pouch": its Devanagari spellings keep the Hindi voice's tone)."""
+    return (bool(text) and not has_hindi(text) and _ENGLISH_WORDS.search(text) is not None
+            and _ENGLISH_GRAMMAR.search(text) is not None)
 
 
 def speakable(text: str, cfg: dict) -> str:
@@ -178,7 +183,9 @@ def speakable(text: str, cfg: dict) -> str:
     Only the audio uses this; transcripts keep the original spelling.
 
     S2-5: a sentence with no Hindi at all on a Hindi call (an English reply the session didn't mark as one, or the REST
-    voice's fallback) is read like an English reply when SPEAKABLE_ENGLISH_V1 is on; off, it is only logged."""
+    voice's fallback) is read like an English reply when SPEAKABLE_ENGLISH_V1 is on (the company name still "पाउच
+    वाले": the Hindi voice says it right only in Devanagari, 19 Nov); off, it is only logged."""
+    brand_lang = _tts_lang(cfg)
     if _tts_lang(cfg).startswith("hi") and english_sentence(text):
         if settings.speakable_english_v1:
             cfg = english_text_cfg(cfg)
@@ -188,7 +195,7 @@ def speakable(text: str, cfg: dict) -> str:
     out = _STRETCHED.sub(r"\1", text)
     for pattern, spoken in _pronunciation_rules(tuple(cfg.get("pronunciations") or ())):
         out = pattern.sub(spoken, out)
-    out = _say_brand(out, _tts_lang(cfg))
+    out = _say_brand(out, brand_lang)
     out = speak_numbers_hindi(out) if _tts_lang(cfg).startswith("hi") else LONG_DIGITS.sub("", out)
     if _hindi_voice(cfg):
         out = english_in_devanagari(out)  # "pieces" -> "पीसेस": a Hindi voice changes tone on English letters
