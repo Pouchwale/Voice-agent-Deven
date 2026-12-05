@@ -18,9 +18,10 @@ reading repeats is one prediction. Per call, a kind raised on several lines coun
 Budget and the decision-maker are not pushback kinds in Heer: the reading reports them as `budget_words` and `role`,
 the team ticks "budget" and picks a role. They are scored here too, as their own rows.
 
-Whether her reply handled the pushback well needs a person: the labelling page has no tick for it yet. A label key
-"reply_ok" (True / False for the line, or {kind: True / False}) is read when present; otherwise every reply is NOT
-EVALUATED, shown with her words and whether the team's "Objection answers" section has a line for that kind.
+Whether her reply handled the pushback well needs a person: on the labelling page a line with pushback shows her reply
+and asks "Her reply handled the pushback: yes / no / can't tell" (label key "reply_ok": True / False, or {kind: ...}).
+A reply with no agreed answer stays NOT EVALUATED, shown with her words and whether the team's "Objection answers"
+section has a line for that kind.
 """
 from __future__ import annotations
 
@@ -279,7 +280,7 @@ def report_markdown(result: dict[str, Any], title: str = "Objection scoring") ->
     rp = result["replies"]
     md += ["## Her replies to labelled pushback", "",
            f"{rp['judged']} of {rp['pushback_labelled']} judged by the team"
-           + ("" if rp["judged"] else " (the labelling page has no \"her reply handled it\" tick yet: NOT EVALUATED)")
+           + ("" if rp["judged"] else " (no agreed team answer to \"her reply handled the pushback\" yet: NOT EVALUATED)")
            + ".", ""]
     if rp["items"]:
         md += ["| Call | Line | Kind | Customer's words | Her reply | Team answer line | Reply ok |",

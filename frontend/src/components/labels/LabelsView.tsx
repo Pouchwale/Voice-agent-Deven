@@ -233,7 +233,14 @@ function LineCard({ line, task, who, onSaved, onPlay }: { line: LabelLine; task:
   const tick = (k: keyof ReadingLabel) => setDraft({ ...reading, skip: false, [k]: !reading[k] });
   const objection = (k: string) => {
     const now = reading.objections ?? [];
-    setDraft({ ...reading, skip: false, objections: now.includes(k) ? now.filter((o) => o !== k) : [...now, k] });
+    const next = now.includes(k) ? now.filter((o) => o !== k) : [...now, k];
+    const { reply_ok, ...rest } = reading;
+    setDraft({ ...rest, skip: false, objections: next, ...(next.length && reply_ok !== undefined ? { reply_ok } : {}) });
+  };
+  const replyOk = (v: boolean | undefined) => {
+    const rest = { ...reading };
+    delete rest.reply_ok;
+    setDraft({ ...rest, skip: false, ...(v === undefined ? {} : { reply_ok: v }) });
   };
   const pill = (on: boolean) => `rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-primary bg-primary text-white" : "border-line text-subtle-fg"}`;
 
@@ -249,6 +256,7 @@ function LineCard({ line, task, who, onSaved, onPlay }: { line: LabelLine; task:
           </button>
         ) : null}
       </p>
+      {line.after ? <p className="text-mixed mt-1 text-[12px] text-muted">Heer replied: {line.after}</p> : null}
       <label className="mt-2 flex flex-col gap-1 text-[12px] text-muted">
         Really said (only if the line above is wrong)
         <TextInput value={text} onChange={(e) => setSaid(e.target.value)} placeholder={line.text} maxLength={1000} />
@@ -268,6 +276,20 @@ function LineCard({ line, task, who, onSaved, onPlay }: { line: LabelLine; task:
           </button>
         ))}
       </div>
+      {(reading.objections ?? []).length ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+          <span className="mr-1 text-[11px] text-muted">Her reply handled the pushback:</span>
+          {line.after ? (
+            ([["Yes", true], ["No", false], ["Can't tell", undefined]] as const).map(([label, v]) => (
+              <button key={label} type="button" aria-pressed={reading.reply_ok === v} onClick={() => replyOk(v)} className={pill(reading.reply_ok === v)}>
+                {label}
+              </button>
+            ))
+          ) : (
+            <span className="text-[11px] text-muted">no reply (the customer spoke again first)</span>
+          )}
+        </div>
+      ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <span className="text-[11px] text-muted">The speaker</span>
         <Select<string> value={reading.role ?? "unknown"} onChange={(v) => setDraft({ ...reading, skip: false, role: v })} options={c.roles} />

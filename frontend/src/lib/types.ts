@@ -1509,6 +1509,8 @@ export interface ReadingLabel {
   budget?: boolean;
   objections?: string[];
   role?: string;
+  /** On a line with pushback: did her reply (LabelLine.after) handle it? Absent = can't tell. */
+  reply_ok?: boolean;
 }
 export interface TranscriptLabel {
   skip?: boolean;
@@ -1549,6 +1551,8 @@ export interface LabelLine {
   text: string;
   offset_ms: number;
   before: string;
+  /** What she said right after this line (null: the customer spoke again first). */
+  after: string | null;
   transcript: TranscriptLabel | null;
   reading: ReadingLabel | null;
   others: number;
