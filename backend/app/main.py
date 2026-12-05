@@ -15,6 +15,7 @@ from .config import get_settings
 from .db import Base, engine
 from .routers import (activity, admin, alerts as alerts_router, analytics, auth, calls, campaigns, dashboard, inbound,
                       inbound_stats, leads, live, outcomes, review, settings as settings_router, telephony)
+from .routers import sales as sales_router  # SUPER S1-3: the sales handoff (read only)
 from .security import AccessGuard
 from .services import alerts, inbound_audio, inbound_sync, steady_voice
 from .services.agent_config import load_agent_settings
@@ -210,6 +211,7 @@ for r in (auth.router, leads.router, calls.router, campaigns.router, dashboard.r
           settings_router.router, live.router, inbound.router, inbound_stats.router, review.router,
           activity.router, alerts_router.router, admin.router, outcomes.router):
     app.include_router(r)
+app.include_router(sales_router.router)  # SUPER S1-3
 # Plivo and Vobiz share one webhook / media-stream router (same protocol); URLs use the active provider's prefix.
 for prefix in ("/plivo", "/vobiz"):
     app.include_router(telephony.router, prefix=prefix)
