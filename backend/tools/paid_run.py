@@ -440,8 +440,13 @@ def plan_text(run: Run, budget_usd: float, model: str | None) -> str:
 
 def _copy_db(db: Path | None, folder: Path) -> str:
     target = folder / "db-copy.db"
-    if db is not None and db.exists():
-        shutil.copy2(db, target)
+    if db is not None and db.exists():  # (SQLite's backup API, read-only: a plain file copy can miss the -wal file)
+        src, dst = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True), sqlite3.connect(target)
+        try:
+            src.backup(dst)
+        finally:
+            src.close()
+            dst.close()
     else:  # (no database: an empty one, with the default settings)
         os.environ["DATABASE_URL"] = "sqlite:///" + target.as_posix()
         con = sqlite3.connect(target)
@@ -482,7 +487,12 @@ def execute(run: Run, *, dry: bool, budget_usd: float | None, approved_by: str |
     if run.mode in ("calls", "rides", "done", "free") or not run.steps:
         print(plan_text(run, budget_usd or run.usd[1], model))
         print(f"\n{run.name}: nothing to send ({run.mode}). {run.note}")
-        return {"run": run.name, "mode": run.mode, "steps": {}}
+        found = verdicts(run, {}, {}, None)
+        for name, v in found.items():
+            print(f"{name}: {v['verdict']} ({v['why']})")
+        if run.name == "lead-engine":
+            print("the free report: python tools/eval_labels.py report --db <database>")
+        return {"run": run.name, "mode": run.mode, "steps": {}, "verdicts": found}
     if run.mode == "app" and not dry:
         raise SystemExit(f"{run.name}: {run.note}")
     if "proposal" in run.needs and proposal is None:
@@ -526,7 +536,9 @@ def execute(run: Run, *, dry: bool, budget_usd: float | None, approved_by: str |
         _steps(run, state, state_file, ctx, folder, dry, budget, approved_by, spending_file, python)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    report = write_report(run, state, folder, dry)
+    report = write_report(run, state, folder, dry, ctx["labels_file"])
+    for name, v in report["verdicts"].items():
+        print(f"{name}: {v['verdict']} ({v['why']})" + ("  [dry run: fake answers]" if dry else ""))
     if state.get("stopped"):
         print(f"STOPPED: {state['stopped']}. Continue with --resume (the budget left carries over).")
     print(f"report: {folder / 'report.md'}")
@@ -651,13 +663,38 @@ def _median(xs: list[float]) -> float | None:
     return None if not xs else (xs[len(xs) // 2] if len(xs) % 2 else (xs[len(xs) // 2 - 1] + xs[len(xs) // 2]) / 2)
 
 
-def write_report(run: Run, state: dict, folder: Path, dry: bool) -> dict:
+def verdicts(run: Run, results: dict, state: dict, labels_file: str | None) -> dict:
+    """The decision rule of each switch this run can unlock, applied to its results (tools/eval_labels.py)."""
+    from tools import eval_labels as ev
+
+    if run.name == "a4-model":
+        return ev.a4_verdict(results, LIVE_MODEL, state.get("model") or CANDIDATE)
+    if run.name == "reading-held-out":
+        labels = json.loads(Path(labels_file).read_text(encoding="utf-8")) if labels_file else []
+        return {**ev.reading_verdicts([results[s.name] for s in run.steps if s.name in results], labels),
+                **ev.objections_verdict()}
+    if run.name == "reading-calls":
+        return {"(no switch)": {"verdict": "shadow numbers only", "why": "calls 95-105 have no team labels and are "
+                                "seen: they show where reading and rules disagree, not who is right"}}
+    if run.name == "objections":
+        return ev.objections_verdict()
+    if run.mode == "app":
+        return {"review agent": {"verdict": "on the dashboard", "why": "the validation page applies its own checks "
+                                 "(two labellers' kappa, the decision-11 precision bar, planted mistakes found)"}}
+    if run.name == "g2-gate":
+        return {"the proposal": {"verdict": "the gate's own result", "why": "proposal_gate.py writes passed / failed "
+                                 "to the proposal (see the step's log)"}}
+    return {}
+
+
+def write_report(run: Run, state: dict, folder: Path, dry: bool, labels_file: str | None = None) -> dict:
     results = parse_results(folder, state)
+    rules = verdicts(run, results, state, labels_file)
     total = _spent(state)
     report = {"run": run.name, "row": run.row, "title": run.title, "dry_run": dry, "when": f"{datetime.now():%Y-%m-%d %H:%M}",
               "model": state.get("model"), "approved_by": state.get("approved_by"), "budget_usd": state.get("budget_usd"),
               "used": total, "stopped": state.get("stopped"), "steps": state["steps"], "results": results,
-              "unlocks": list(run.unlocks), "labels": run.labels}
+              "unlocks": list(run.unlocks), "labels": run.labels, "verdicts": rules}
     (folder / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     md = [f"# {run.title} ({'DRY RUN, fake providers' if dry else 'paid run'})", "",
           f"Run `{run.name}` (row {run.row}), {report['when']}. Used: {total['requests']} requests, "
@@ -667,6 +704,8 @@ def write_report(run: Run, state: dict, folder: Path, dry: bool) -> dict:
     for name, s in state["steps"].items():
         md.append(f"| {name} | {s.get('requests', 0)} | {s.get('tokens', 0):,} | {s.get('usd', 0):.3f} | "
                   f"{'yes' if s.get('done') else 'no'} |")
+    md += ["", "## What the decision rules say" + (" (DRY RUN: fake answers, NOT a result)" if dry else ""), ""]
+    md += [f"- **{name}**: {v['verdict']} ({v['why']})" for name, v in rules.items()] or ["- (this run unlocks no switch)"]
     md += ["", "## Results", "", "```", json.dumps(results, ensure_ascii=False, indent=1), "```"]
     (folder / "report.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     return report
@@ -678,12 +717,11 @@ def prepare_copy(db: str, sample_proposal: int | None) -> dict:
     database lacks them), and for a dry run of the G2 gate a sample proposal when the copy has none with that id."""
     os.environ["DATABASE_URL"] = "sqlite:///" + Path(db).as_posix()
     from app import models  # noqa: F401
-    from app.db import Base, SessionLocal, engine
-    from app.main import _add_columns
+    from app.db import SessionLocal, engine
     from app.models import ChangeProposal
+    from tools.eval_labels import _up_to_date
 
-    Base.metadata.create_all(engine)
-    _add_columns()
+    _up_to_date(engine)  # (the app's start-up rule for tables and columns, without starting the app)
     out: dict[str, Any] = {}
     if sample_proposal is not None:
         with SessionLocal() as s:
