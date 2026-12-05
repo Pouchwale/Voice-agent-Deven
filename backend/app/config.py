@@ -105,6 +105,9 @@ class Settings(BaseSettings):
     # it from the KB's "Objection answers" (services/objections.py). Reads every message (paid, like MESSAGE_READING);
     # off until its evaluation. Off, each call still records the objections a reading found (metrics "objections_heard").
     objection_policy: bool = False
+    # CHAT_3's request G1: a reply that fails after part of it was said ends with one short repair line (session.REPAIR_LINE)
+    # instead of stopping mid-sentence. Off: it changes what she says.
+    reply_repair: bool = False
     # roadmap G2: a proposal is applied only after the paid gate passed (or a named person overrode it with a reason);
     # off = every proposal needs an override reason (the gate is never run)
     proposal_gate: bool = True

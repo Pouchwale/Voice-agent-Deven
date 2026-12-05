@@ -322,6 +322,10 @@ CUT_LINE = "माफ़ कीजिए, आपकी बात थोड़ी
 # Replies that failed one after another before the call ends with ERROR_LINE: after one failure she asks them to say it
 # again (CUT_LINE); a second failure in a row means asking again won't help (audit N-8: CUT_LINE used to repeat).
 MAX_FAILED_REPLIES = 2
+# CHAT_3's request G1 (REPLY_REPAIR, off): a reply that failed after part of it was said ended mid-sentence. One short
+# line says so and gives them the turn. Spoken live, not a ready-made clip (no extra voice request on every call).
+REPAIR_LINE = "माफ़ कीजिए, मेरी बात बीच में कट गई। आप बताइए।"
+REPAIR_LINE_EN = "Sorry, I got cut off there. Please go on."
 
 
 # Listening sounds ("हम्म", "जी" while the customer talks): only in a real pause of a long sentence, softly, and
@@ -3580,6 +3584,11 @@ class CallSession:
                 spoken.append(fallback)
                 with contextlib.suppress(Exception):
                     await self._play_rest(fallback, turn)
+            elif settings.reply_repair:  # part of the reply was said, then it failed: no sentence left hanging
+                repair = REPAIR_LINE_EN if self.english else REPAIR_LINE
+                spoken.append(repair)
+                with contextlib.suppress(Exception):
+                    await self._play_rest(repair, turn)
         finally:
             if filler_task:
                 filler_task.cancel()
