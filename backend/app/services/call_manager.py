@@ -28,6 +28,7 @@ from ..config import get_settings
 from ..db import SessionLocal, UTCDateTime, utcnow
 from ..defaults import DEFAULT_AGENT_SETTINGS
 from ..models import ACTIVE_CALL_STATUSES, Call, CampaignLead, Lead, TranscriptTurn
+from . import resilience
 from ..schemas import call_list_out, iso as _iso, lead_out
 from . import alerts, call_state, compliance, inbound_audio, metering, preflight, spend_caps, steady_voice, telephony
 from . import stamp as version_stamp
@@ -973,7 +974,8 @@ class CallManager:
         if session.uuid in self.sessions:
             return False
         self.sessions[session.uuid] = session
-        return True
+        resilience.in_call(session.uuid)  # SUPER S3-4: every log line of this call names it (the session's task
+        return True                       # is started right after this, in this context)
 
     async def session_finished(self, session: CallSession) -> None:
         if self.sessions.get(session.uuid) is session:

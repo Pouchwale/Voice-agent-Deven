@@ -1,0 +1,152 @@
+{
+ "about": "SUPER S3-2: every labelled evaluation set, its true status and who reads it. Rules: tools/eval_datasets.py. Private sets (customer data) live outside the repo; only their hash is here.",
+ "sets": [
+  {
+   "name": "asks-lines-2026-11",
+   "status": "seen",
+   "path": "backend/tests/asks_lines.json",
+   "private": false,
+   "sha256": "4f27a9be2b7f5a7e24c18c8f0011b15f3b83ac2937b0ffb156de0be939938a45",
+   "items": 330,
+   "labelled_by": "a helper who had not seen the rules (labels: what each line asks for)",
+   "frozen_on": "2026-11-30",
+   "note": "Written blind; the first count of the word rules was taken on it, then the rules were tuned on it (services/pressing.py). Its numbers are optimistic now.",
+   "readers": [
+    "backend/app/services/pressing.py",
+    "backend/tests/test_pressing.py",
+    "backend/tools/ask_check.py"
+   ]
+  },
+  {
+   "name": "hearing-lines-2026-12-01",
+   "status": "seen",
+   "path": "backend/tests/hearing_lines.json",
+   "private": false,
+   "sha256": "53729d6dbf250d2c06fa7003b76f06a6a67c0aa15df510ca2b4716d07be1d144",
+   "items": 88,
+   "labelled_by": "a helper who did not know the rules",
+   "frozen_on": "2026-12-01",
+   "note": "Can't-hear / say-again lines; the line_talk rules were tuned until the ones they still get pass.",
+   "readers": [
+    "backend/tests/test_line_talk.py"
+   ]
+  },
+  {
+   "name": "told-lines-2026-12",
+   "status": "seen",
+   "path": "backend/tests/told_lines.json",
+   "private": false,
+   "sha256": "f295b0d19cbf9aa79b59f232574142338378c51afe710f8f6a6d456aba59b3cb",
+   "items": 96,
+   "labelled_by": "unknown (not recorded)",
+   "frozen_on": null,
+   "note": "'I already told you' lines; the order/correction rules were written against them.",
+   "readers": [
+    "backend/tests/test_order_and_corrections.py"
+   ]
+  },
+  {
+   "name": "f4-written-transcripts",
+   "status": "seen",
+   "path": "backend/app/services/review/validation_transcripts.py",
+   "private": false,
+   "sha256": null,
+   "items": 30,
+   "labelled_by": "the lane-3 chat that wrote the reviewer's rules (F3/F4)",
+   "frozen_on": null,
+   "note": "10 clean + 20 planted mistakes, built in code (not frozen: they change with the module). Not independent of the reviewer's author.",
+   "readers": [
+    "backend/app/services/review/validation.py"
+   ]
+  },
+  {
+   "name": "f4-validation-sets",
+   "status": "pending",
+   "path": null,
+   "private": true,
+   "sha256": null,
+   "items": null,
+   "labelled_by": "two people from the team (not chosen yet)",
+   "frozen_on": null,
+   "where": "database tables validation_sets / validation_items / validation_labels (frozen from the Review page)",
+   "note": "None created on the live data yet (its database predates F4). A set frozen there is held out from the reviewer's tuning once labelled.",
+   "readers": []
+  },
+  {
+   "name": "fact-check-cases",
+   "status": "seen",
+   "path": "backend/tools/heer_fact_check.py",
+   "private": false,
+   "sha256": null,
+   "items": 94,
+   "labelled_by": "Claude sessions with the user's rules (expert boundary)",
+   "frozen_on": null,
+   "note": "The 94-case expert-boundary check; prompts and the Knowledge base were tuned on it (A4's paid check reuses it).",
+   "readers": [
+    "backend/app/services/review/gate.py",
+    "backend/app/services/session.py",
+    "backend/tests/test_ai_budget.py",
+    "backend/tests/test_spend_caps.py",
+    "backend/tools/ai_budget.py",
+    "backend/tools/heer_fact_check.py",
+    "backend/tools/make_kb_fill_2026_11_30.py",
+    "backend/tools/proposal_gate.py"
+   ]
+  },
+  {
+   "name": "calls-95-105-replays",
+   "status": "seen",
+   "path": null,
+   "private": true,
+   "sha256": null,
+   "items": 11,
+   "labelled_by": "no labels: replayed with scripted AI readings",
+   "frozen_on": null,
+   "where": "the live database, calls 95-105 (copies only)",
+   "note": "Every roadmap item was built and checked against these calls (D1/D2 plan replays, E, C). Rehearsal calls, not customers.",
+   "readers": []
+  },
+  {
+   "name": "ws5-near-silent-labels",
+   "status": "seen",
+   "path": "C:/Users/deven/.claude/projects/d--GP3-Voice-Agent/audit-2026-12-02/ws5-replay/labels.json",
+   "private": true,
+   "sha256": "0f1fda4f2a88afcb37b0068ad73c16a9f5c6db5b87c3fd82563194650710b875",
+   "items": 128,
+   "labelled_by": "provisional (P0 WS5)",
+   "frozen_on": "2026-12-02",
+   "note": "Discarded-as-near-silent lines with context (customer audio transcripts, PRIVATE); the WS5 thresholds were set on them.",
+   "readers": [],
+   "match": [
+    "ws5-replay"
+   ]
+  },
+  {
+   "name": "b6-listening-sheet",
+   "status": "pending",
+   "path": "C:/Users/deven/.claude/projects/d--GP3-Voice-Agent/audit-2026-12-02/lane2/b6-bench/listening.html",
+   "private": true,
+   "sha256": null,
+   "items": 162,
+   "labelled_by": "the team (D7, not filled yet); B4 used provisional labels",
+   "frozen_on": null,
+   "note": "162 dropped lines with customer audio (PRIVATE). Its labels will SET OWN_PITCH_NEAR (tuning), so it becomes seen, not held out.",
+   "readers": [
+    "backend/tests/test_replay_bench.py",
+    "backend/tools/replay_bench.py"
+   ]
+  },
+  {
+   "name": "replay-scenarios-2026-12-05",
+   "status": "seen",
+   "path": "backend/datasets/replay_scenarios.json",
+   "private": false,
+   "sha256": "54429ac90791a838b454f4652bff62f50f465a9f368cc772d12e35129204f859",
+   "items": 10,
+   "labelled_by": "no labels: written conversations (SUPER CHAT_3); the gate compares decisions, not answers",
+   "frozen_on": "2026-12-05",
+   "readers": [],
+   "note": "The replay gate's written conversations (an order, a bye to a child, don't call, small order, already told, can't hear, expert, correction, guard, English). Written by the chat that knows the rules: seen."
+  }
+ ]
+}

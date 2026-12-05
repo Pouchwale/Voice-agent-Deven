@@ -49,6 +49,8 @@ def _log_to_file() -> None:
 
 
 _log_to_file()
+from .services import resilience  # noqa: E402  (SUPER S3-4, appended: every log line of a call names the call)
+resilience.install_log_tags()
 settings = get_settings()
 
 
@@ -175,6 +177,8 @@ async def lifespan(app: FastAPI):
     inbound_audio.schedule_prewarm(load_agent_settings())  # first-caller greeting + unavailable message
     steady_voice.schedule(load_agent_settings(), steady_voice.STARTUP_DELAY_SEC)  # her questions, each in a calm take
     inbound_sync.start()  # calls that rang while we were offline -> missed calls to call back
+    from .services import retention  # SUPER S3-5, appended: only with RETENTION_RECORDINGS_DAYS > 0
+    retention.start()
     missing = manager.provider_problems(phone=True)
     if missing:
         log.warning("Not ready for phone calls: %s", "; ".join(missing))
@@ -210,6 +214,8 @@ for r in (auth.router, leads.router, calls.router, campaigns.router, dashboard.r
           settings_router.router, live.router, inbound.router, inbound_stats.router, review.router,
           activity.router, alerts_router.router, admin.router, outcomes.router):
     app.include_router(r)
+from .routers import scorecard as scorecard_router  # noqa: E402  (SUPER S3-1, appended: shared file)
+app.include_router(scorecard_router.router)
 # Plivo and Vobiz share one webhook / media-stream router (same protocol); URLs use the active provider's prefix.
 for prefix in ("/plivo", "/vobiz"):
     app.include_router(telephony.router, prefix=prefix)

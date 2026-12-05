@@ -91,7 +91,7 @@ def _outside(monkeypatch, tunnel_up: bool):
         if str(request.url).startswith("https://heer.example.app"):
             if not tunnel_up:
                 raise httpx.ConnectError("tunnel down")
-            return httpx.Response(200, json={"status": "ok"})
+            return httpx.Response(200, text="ok")  # (the provider's /ping: the tunnel lets only those through)
         return httpx.Response(200)
     monkeypatch.setattr(settings, "public_base_url", "https://heer.example.app")
     monkeypatch.setattr(settings, "alert_heartbeat_url", "https://hc-ping.com/abc-uuid")
@@ -101,7 +101,7 @@ def _outside(monkeypatch, tunnel_up: bool):
 def test_the_outside_check_pings_only_through_the_tunnel(monkeypatch):
     net = _outside(monkeypatch, tunnel_up=True)
     assert asyncio.run(alerts.heartbeat_once()) is None
-    assert net.urls() == ["https://heer.example.app/api/health", "https://hc-ping.com/abc-uuid"]
+    assert net.urls() == [f"https://heer.example.app/{settings.provider}/ping", "https://hc-ping.com/abc-uuid"]
 
 
 def test_a_tunnel_down_alerts_on_the_second_check_and_stops_the_ping(monkeypatch):
