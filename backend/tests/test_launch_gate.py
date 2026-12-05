@@ -51,7 +51,8 @@ def test_what_no_record_supports_is_not_measured_and_never_met():
     g = _gate([old])
     for key in ("latency_p50", "stale_audio", "duplicate_replies", "questions_answered", "held_out"):
         assert g[key]["value"] == launch_gate.NM and g[key]["status"] == launch_gate.NM, key
-    assert g["dispositions"]["value"] == 0.0 and g["dispositions"]["status"] == "not met"
+    # a call from before releases were stamped could not record its lines (B1 came with the stamps): not a failure
+    assert g["dispositions"]["value"] == launch_gate.NM and g["dispositions"]["status"] == launch_gate.NM
     assert g["compliance"]["status"] == "not met"  # nobody has signed
     assert _gate([])["latency_p50"]["status"] == launch_gate.NM
 
@@ -112,3 +113,16 @@ def test_the_api_is_never_ready_while_anything_is_not_measured(api):
     assert keys == ["latency_p50", "latency_p95", "stale_audio", "duplicate_replies", "dispositions",
                     "questions_answered", "alert_delivered", "model_switched", "held_out", "compliance"]
     assert out["ready"] is False and out["calls"]["calls"] >= 1
+
+def test_line_outcomes_are_judged_only_on_calls_whose_release_records_them():
+    """W3-3.2: on the copy of the live data all 77 connected calls came from the release before stamps, and the gate
+    said "0 %, not met"; those calls could not record a line's outcome at all."""
+    stamp = {"release": "fd52b9aaa4fe", "ai_model": "gpt-4.1-mini"}
+    old = _db_call("before", lines=False)
+    kept = _db_call("kept", lines=True, stamp=stamp)
+    lost = _db_call("lost", lines=False, stamp=stamp)
+    g = _gate([old, kept])
+    assert g["dispositions"]["value"] == 1.0 and g["dispositions"]["status"] == "met"
+    assert "1 of 1" in g["dispositions"]["source"]
+    g = _gate([old, kept, lost])
+    assert g["dispositions"]["value"] == 0.5 and g["dispositions"]["status"] == "not met"

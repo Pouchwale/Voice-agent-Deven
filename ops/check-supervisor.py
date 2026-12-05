@@ -12,6 +12,10 @@ starts, and the alert channel is a small listener on 127.0.0.1. It checks that:
   6. a backend that can't start: after 3 failed starts the supervisor sends a "backend_down" alert;
   7. the tunnel part, with a stand-in for ngrok: restarted when its tunnel disappears, with a "tunnel_restarted" alert,
      and the stand-in goes when the supervisor is killed.
+  8. (W3-3.3) keep-awake: while the backend says the PC must stay awake (a stand-in answers GET /api/ops/awake), the
+     supervisor holds Windows awake (read back from Windows itself: CallNtPowerInformation, no admin needed); when it
+     says no, or the supervisor stops, the PC may sleep again. Check 6 also wants "down since HH:MM" in the one
+     backend_down alert, and no second one.
 
     <python> ops/check-supervisor.py [--root D:\\Heer-dev-ws4a] [--python <backend venv python.exe>]
 
@@ -70,6 +74,29 @@ public static class FakeNgrok {
     }
 }
 """
+
+
+class Awake(http.server.BaseHTTPRequestHandler):
+    """A stand-in for the backend's GET /api/ops/awake, answering what the check sets."""
+    keep = False
+
+    def do_GET(self):  # noqa: N802
+        body = json.dumps({"keep_awake": Awake.keep, "why": "check says " + ("yes" if Awake.keep else "no")}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def system_kept_awake() -> bool:
+    """Whether any program now holds Windows awake (ES_SYSTEM_REQUIRED in the system's execution state)."""
+    state = ctypes.c_ulong()
+    ctypes.windll.powrprof.CallNtPowerInformation(16, None, 0, ctypes.byref(state), ctypes.sizeof(state))
+    return bool(state.value & 0x1)
 
 
 class Hook(http.server.BaseHTTPRequestHandler):
@@ -159,8 +186,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=str(here.parent), help="the copy of the project to run (no backend/.env)")
     ap.add_argument("--python", default="", help="the backend's Python (default: <root>/backend/.venv/Scripts/python.exe)")
-    ap.add_argument("--only", default="backend,port,crash,tunnel",
-                    help="which groups to run: backend (checks 1-4), port (5), crash (6), tunnel (7)")
+    ap.add_argument("--only", default="backend,port,crash,tunnel,awake",
+                    help="which groups to run: backend (checks 1-4), port (5), crash (6), tunnel (7), awake (8)")
     ap.add_argument("--keep", action="store_true", help="keep the throwaway folder (logs, database) for a look")
     args = ap.parse_args()
     groups = {g.strip() for g in args.only.split(",")}
@@ -294,8 +321,13 @@ def main() -> int:
             sup = supervise(data, env_for(data, database=data / "no-such-folder" / "check.db"))
             t0 = time.monotonic()
             alerted = wait_until(lambda: hook_texts("backend_down"), 150)
-            if not check("6. after 3 failed starts the supervisor alerts",
-                         alerted and "failed to start 3 times" in alerted[0], f"after {time.monotonic() - t0:.0f} s"):
+            took = time.monotonic() - t0
+            time.sleep(45)  # more failed starts: the alert must not be sent again (once per 30 min)
+            n = len(hook_texts("backend_down"))
+            since = bool(alerted) and " is down since " in alerted[0]
+            if not check("6. after 3 failed starts the supervisor alerts once, saying since when",
+                         alerted and "failed to start 3 times" in alerted[0] and since and n == 1,
+                         f"after {took:.0f} s; 'down since': {since}; alerts sent: {n}"):
                 tail(data)
             kill(sup.pid)
             wait_until(lambda: listener(PORT) is None, 20)
@@ -328,6 +360,34 @@ def main() -> int:
                 check("7b. the stand-in stops with its supervisor", gone and fake, f"stand-in PID {fake}")
                 if listener(API_PORT):
                     kill(listener(API_PORT))
+        if "awake" in groups:  # ------------------------------------- 8: keep-awake
+            data = work / "e"
+            make_db(env_for(data))
+            awake = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Awake)
+            threading.Thread(target=awake.serve_forever, daemon=True).start()
+            before = system_kept_awake()
+            if before:
+                check("8. keep-awake", False, "another program already holds Windows awake: can't tell ours apart")
+            else:
+                Awake.keep = True
+                sup = supervise(data, env_for(data), "-AwakeUrl", f"http://127.0.0.1:{awake.server_address[1]}/")
+                held = wait_until(lambda: system_kept_awake() and "keeping the PC awake" in log_text(data), 150)
+                Awake.keep = False
+                let_go = wait_until(lambda: not system_kept_awake() and "may sleep again" in log_text(data), 30)
+                Awake.keep = True
+                again = wait_until(system_kept_awake, 30)
+                kill(sup.pid)
+                gone = wait_until(lambda: not system_kept_awake(), 20)
+                if not check("8. the supervisor holds the PC awake only while the backend says so, and lets go when "
+                             "it stops", held and let_go and again and gone,
+                             f"held: {bool(held)}; released on 'no': {bool(let_go)}; held again: {bool(again)}; "
+                             f"released when the supervisor stopped: {bool(gone)}"):
+                    tail(data)
+                current = listener(PORT)
+                wait_until(lambda: listener(PORT) is None, 20)
+                if current and listener(PORT) == current:
+                    kill(current)
+            awake.shutdown()
     finally:
         for p in started:
             if p.poll() is None:

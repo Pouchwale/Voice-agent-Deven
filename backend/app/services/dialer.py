@@ -22,7 +22,7 @@ import logging
 import time
 import uuid as uuidlib
 from collections import defaultdict, deque
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, or_, select
 
@@ -84,6 +84,17 @@ def publish_campaign(campaign_id: int) -> dict | None:
 def in_call_window(cfg: dict) -> bool:
     """Inside the calling days and the calling window now (services/compliance.py): for every campaign (audit T-12)."""
     return compliance.calling_now(cfg)
+
+
+def keep_awake(cfg: dict, live_calls: int, now: datetime | None = None) -> tuple[bool, str]:
+    """W3-3.3: must the PC stay awake now? While a call is in progress, and inside the calling days and window (a
+    campaign may dial, a customer may call in). ops/heer-supervisor.ps1 asks GET /api/ops/awake every 30 s and holds
+    Windows awake (SetThreadExecutionState) while this says yes; outside the window the PC's own settings apply."""
+    if live_calls > 0:
+        return True, f"{live_calls} call(s) in progress"
+    if compliance.calling_now(cfg, now):
+        return True, f"inside the calling window ({compliance._when_again(cfg)})"
+    return False, f"outside the calling window ({compliance._when_again(cfg)})"
 
 
 class Dialer:

@@ -39,8 +39,45 @@ const SECTIONS: [keyof Group & string, string][] = [
   ["cost", "Cost"],
 ];
 
+/** W3-3.2: what each number is called on the page (the backend's longer meaning shows on hover). */
+const LABELS: Record<string, string> = {
+  lines: "Customer lines",
+  lines_lost: "Lines never answered",
+  false_interruptions: "Her reply cut by a short noise",
+  missed_interruptions: "They talked over her and she went on",
+  held_replies: "Replies held back (they went on talking)",
+  barge_ins: "They cut her off and she stopped",
+  questions: "Questions they asked",
+  answered: "Answered or handed to the expert",
+  still_open: "Still open when the call ended",
+  repeated_asks: "Times they had to ask again",
+  corrections: "Questions they corrected",
+  corrections_followed: "Corrections then answered",
+  profile_fields_filled: "Sales facts learnt",
+  next_action_present: "Calls with a next step",
+  heard_ms: "Their voice ends -> hers starts",
+  sent_ms: "End of speech -> her audio sent",
+  ended_by_error: "Calls ended by a failure",
+  dial_failed: "Calls that could not be placed",
+  ai_failed: "AI requests that failed",
+  ai_stopped: "AI requests stopped early",
+  stt_failures: "Speech recognition failures",
+  tts_failures: "Voice failures",
+  line_drops: "Phone line dropped",
+  retries: "Requests tried again",
+  analysis_failed: "After-call analysis failed",
+  ai_usd: "AI cost (US$)",
+  ai_requests: "AI requests",
+  voice_chars: "Characters she spoke",
+  stt_sec: "Seconds sent to speech recognition",
+};
+
 function label(key: string) {
-  return key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  return LABELS[key] ?? key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+function releaseTitle(release: string) {
+  return release === "before stamps" ? "Calls from before releases were recorded" : `Release ${release}`;
 }
 
 function CellValue({ cell, nm }: { cell: Cell; nm: string }) {
@@ -85,7 +122,7 @@ export function ScorecardView() {
           <CardHeader
             title={
               <span className="flex flex-wrap items-center gap-2">
-                Release {g.release}
+                {releaseTitle(g.release)}
                 <Chip color={g.kind === "real" ? "primary" : "neutral"} size="xs">
                   {g.kind === "real" ? "Real calls" : "Test calls"}
                 </Chip>
@@ -94,17 +131,17 @@ export function ScorecardView() {
             subtitle={`${g.calls} calls, ${g.connected} connected (${data.range.from} to ${data.range.to})`}
           />
           <div className="grid gap-4 md:grid-cols-2">
-            <section>
+            <section className="md:col-span-2">
               <h3 className="mb-1 text-[13px] font-semibold">Reply wait</h3>
               <table className="w-full text-[13px]">
                 <tbody>
                   {Object.entries(g.latency).map(([k, q]) => (
                     <tr key={k} title={data.metrics.latency?.[k]?.means}>
                       <td className="py-0.5 pr-2 text-muted">{label(k)}</td>
-                      <td className="py-0.5">P50 {ms(q.p50, nm)}</td>
-                      <td className="py-0.5">P95 {ms(q.p95, nm)}</td>
-                      <td className="py-0.5">P99 {ms(q.p99, nm)}</td>
-                      <td className="py-0.5 text-subtle-fg">{q.n} replies</td>
+                      <td className="py-0.5 pr-6 whitespace-nowrap">Usually {ms(q.p50, nm)}</td>
+                      <td className="py-0.5 pr-6 whitespace-nowrap">1 in 20 over {ms(q.p95, nm)}</td>
+                      <td className="py-0.5 pr-6 whitespace-nowrap">1 in 100 over {ms(q.p99, nm)}</td>
+                      <td className="py-0.5 whitespace-nowrap text-subtle-fg">{q.n} replies</td>
                     </tr>
                   ))}
                 </tbody>
@@ -117,7 +154,7 @@ export function ScorecardView() {
                   <tbody>
                     {Object.entries(g[section] as Record<string, Cell>).map(([k, cell]) => (
                       <tr key={k} title={`${data.metrics[section]?.[k]?.means ?? ""} (${data.metrics[section]?.[k]?.source ?? ""})`}>
-                        <td className="py-0.5 pr-2 text-muted">{label(k)}</td>
+                        <td className="w-3/5 py-0.5 pr-2 text-muted">{label(k)}</td>
                         <td className="py-0.5">
                           <CellValue cell={cell} nm={nm} />
                         </td>

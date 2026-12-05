@@ -220,7 +220,12 @@ if ($liveTarget -and ($liveTarget -ne $folder.TrimEnd("\"))) {
         & $python -B $gateTool gate --before (Join-Path $liveTarget "backend") --after (Join-Path $folder "backend") `
             --db (Join-Path $dataDir "voice_agent.db") --approved (Join-Path $folder "ops\replay-approved.json")
         if ($LASTEXITCODE -ne 0) {
-            throw "Replay gate: release $id decides differently from the live release (above). Approve each difference in ops\replay-approved.json or fix the change; nothing live was changed."
+            if (-not $Release) {
+                throw "Replay gate: release $id decides differently from the live release (above). Approve each difference in ops\replay-approved.json or fix the change; nothing live was changed."
+            }
+            # a rollback (-Release: a release built and checked before) is never stopped: its differences are the ones
+            # approved on the way up, seen backwards (W3-3.5)
+            Write-Host "  NOTE: the differences above are shown, not enforced: release $id was built and checked before (a rollback)"
         }
     } else {
         Write-Host "  NOTE: this release has no replay gate tool (backend\tools\eval_replay_gate.py): not checked"

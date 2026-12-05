@@ -171,3 +171,12 @@ def test_what_she_says_is_compared_and_never_printed(tmp_path, monkeypatch, caps
     assert g.compare(before, after, None) == 1
     out = capsys.readouterr().out
     assert "spoken" in out and "schedule" not in out and "पीस" not in out
+
+
+def test_a_rollback_is_never_stopped_by_the_gate():
+    """W3-3.5: rollback.ps1 deploys an older release (-Release). The gate compares it with the live one; its differences
+    are the ones approved on the way up, seen backwards, so they are shown but must not stop the way back."""
+    ps = (BACKEND.parent / "ops" / "deploy.ps1").read_text(encoding="utf-8")
+    block = ps[ps.index("eval_replay_gate.py"):ps.index("if ($DryRun) {")]
+    assert "if (-not $Release) {" in block and block.index("if (-not $Release) {") < block.index("throw \"Replay gate")
+    assert "rollback" in block.lower()
