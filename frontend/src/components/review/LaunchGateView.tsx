@@ -48,6 +48,13 @@ export function LaunchGateView() {
           </Link>
         }
       />
+      <p className="text-[13px] text-subtle-fg">
+        Several criteria wait for a paid evaluation run.{" "}
+        <Link href="/review/paid-runs" className="font-medium text-primary hover:underline">
+          What each paid run unlocks
+        </Link>{" "}
+        (nothing runs without the user&apos;s OK).
+      </p>
       {error && <p className="text-[13px] text-danger">Couldn&apos;t load the launch gate: {errorMessage(error)}</p>}
       {data && (
         <Card>

@@ -127,7 +127,11 @@ export function ReviewView() {
         <Link href="/review/validation" className="font-medium text-primary hover:underline">
           Check it on a frozen set
         </Link>{" "}
-        (roadmap F4: blind labels from two people, planted mistakes, clean calls). How did each release do?{" "}
+        (roadmap F4: blind labels from two people, planted mistakes, clean calls), or{" "}
+        <Link href="/review/labels" className="font-medium text-primary hover:underline">
+          label lines for the team
+        </Link>
+        . How did each release do?{" "}
         <Link href="/review/scorecard" className="font-medium text-primary hover:underline">
           Call quality scorecard
         </Link>
