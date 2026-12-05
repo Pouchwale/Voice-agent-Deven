@@ -2,6 +2,7 @@
 
 G1: a reply that failed after part of it was said ended mid-sentence: the "say it again" line played only when nothing
 had been said. With REPLY_REPAIR on (default off: it changes what she says) she adds one short repair line.
+G5: a canned line whose voice failed was kept in the history and the transcript as said.
 G9: the after-call scoring was tried again only when OpenAI could not be reached; a server error (5xx), a timeout or a
 rate limit (429, not the out-of-credit kind) is just as temporary. A manual re-run still fails at once, on purpose: the
 person who pressed it sees the result (test_dropped_line.test_scoring_gives_up_after_the_last_try).
@@ -114,3 +115,20 @@ def test_a_server_error_timeout_or_rate_limit_is_tried_again(monkeypatch):
 
 def test_out_of_credit_is_not_tried_again(monkeypatch):
     assert _scored_after(monkeypatch, _with_words("retry-quota", "user_hangup"), [_quota()] * 3) == (1, "failed")
+
+
+def test_a_system_line_that_could_not_be_voiced_is_not_recorded_as_said(monkeypatch):
+    from app.services import session as session_mod
+
+    async def no_voice(text, cfg, rate):
+        raise RuntimeError("voice down")
+
+    async def scenario():
+        s, _ = await _session("+919471500303", BreaksMidway(), monkeypatch)
+        monkeypatch.setattr(session_mod, "tts_rest", no_voice)
+        before = len(s.history)
+        assert await s._speak_system("no_such_clip", "क्या आप line पर हैं?") is True
+        return s, before
+
+    s, before = asyncio.run(scenario())
+    assert len(s.history) == before and "क्या आप line पर हैं?" not in _agent_lines(s.uuid)

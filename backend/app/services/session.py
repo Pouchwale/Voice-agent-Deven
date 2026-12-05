@@ -4451,6 +4451,11 @@ class CallSession:
         except Exception as e:  # noqa: BLE001
             log.warning("system line TTS failed: %s", e)
             pcm = b""
+        if not pcm:
+            # (CHAT_3's G5, via CHAT_2) nothing could be voiced: she said nothing, so the history and the transcript don't
+            # claim she did (the next reply would treat it as heard)
+            log.warning("system line not said on %s (no voice): %r", self.uuid, text[:60])
+            return True
         self.history.append({"role": "assistant", "content": text})
         self._agent_turn_text = text
         self._agent_turn_db_id = await repo.run_db(repo.add_turn, self.call_id, "agent", text, self.offset_ms())
