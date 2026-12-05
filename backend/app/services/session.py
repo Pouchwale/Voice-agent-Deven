@@ -52,6 +52,7 @@ from . import early_reply
 from . import end_of_turn
 from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
                     voiced_share)
+from .endings import _SPLIT as _PUNCT  # (the same word split as endings: one pattern, not two; S1-5)
 from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
                       nothing_more, only_agrees, only_thanks, read_later, says_bye, talks_on, turns_us_down,
                       wants_to_end_call, wants_to_stop, without_asked_it, wrong_number)
@@ -104,7 +105,6 @@ _REACTION_PHRASE_WORDS = max(len(p.split()) for p in BACKCHANNELS | GREETING_WOR
 _SINGLE_REACTIONS = {p for p in BACKCHANNELS if " " not in p}
 _REACTION_WORDS = {w for p in BACKCHANNELS for w in p.split()}
 _GREETING_REACTION_WORDS = {w for p in GREETING_WORDS for w in p.split()}
-_PUNCT = re.compile(r"[\s\.,!?।'\"…-]+")
 
 # A turn that trails off on one of these is usually not finished ("मुझे pouch चाहिए, और..."): people pause
 # mid-thought on the phone, and jumping in at that moment is the most robotic thing an agent can do.
