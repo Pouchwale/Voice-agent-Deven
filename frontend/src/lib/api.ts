@@ -52,6 +52,9 @@ import type {
   ValidationRunRole,
   ChangeProposal,
   ProposalAction,
+  LeadLabel,
+  ReadingLabel,
+  TranscriptLabel,
 } from "./types";
 
 /** Error thrown for non-2xx responses and network failures. `status` 0 = network/offline. */
@@ -523,3 +526,19 @@ export const api = {
 export const scorecardKey = (p: { from?: string; to?: string }) => `/api/scorecard${qs({ from: p.from, to: p.to })}`;
 /** SUPER S3-6: the launch gate (GET /api/scorecard/launch-gate). */
 export const launchGateKey = (p: { from?: string; to?: string }) => `/api/scorecard/launch-gate${qs({ from: p.from, to: p.to })}`;
+
+/** SUPER W3-2.1: the team's labelling page (routers/labels.py). Every save carries the labeller's name (`by`). */
+export const labelKeys = {
+  calls: (by: string) => `/api/labels/calls${qs({ by })}`,
+  call: (id: number, by: string) => `/api/labels/calls/${id}${qs({ by })}`,
+  stt: (by: string) => `/api/labels/stt${qs({ by })}`,
+  sttAudio: (n: string) => `/api/labels/stt/${encodeURIComponent(n)}/audio`,
+};
+export const labelsApi = {
+  saveLine: (callId: number, turnId: number, by: string, body: { transcript?: TranscriptLabel; reading?: ReadingLabel }) =>
+    request<unknown>(`/api/labels/calls/${callId}/lines/${turnId}`, { method: "POST", body: { by, ...body } }),
+  saveLead: (callId: number, by: string, label: LeadLabel) =>
+    request<unknown>(`/api/labels/calls/${callId}/lead`, { method: "POST", body: { by, ...label } }),
+  saveStt: (n: string, by: string, body: { text?: string; skip?: boolean }) =>
+    request<unknown>(`/api/labels/stt/${encodeURIComponent(n)}`, { method: "POST", body: { by, ...body } }),
+};
