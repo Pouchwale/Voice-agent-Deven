@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi.testclient import TestClient
-
-from app.main import app
 from app.services import dialer
 from app.services.compliance import IST
+
+from .test_outcomes import api  # noqa: F401  (the app with its start-up clips switched off)
 
 CFG = {"call_window_start": "09:30", "call_window_end": "18:30", "call_days": [0, 1, 2, 3, 4, 5]}  # Mon-Sat
 FRIDAY_11 = datetime(2026, 12, 4, 11, 0, tzinfo=IST)
@@ -31,9 +30,8 @@ def test_a_call_in_progress_keeps_it_awake_at_any_hour():
     assert keep is True and "1 call" in why
 
 
-def test_the_supervisor_can_ask_the_backend():
-    with TestClient(app, client=("127.0.0.1", 50000)) as c:
-        r = c.get("/api/ops/awake")
+def test_the_supervisor_can_ask_the_backend(api):
+    r = api.get("/api/ops/awake")
     assert r.status_code == 200
     body = r.json()
     assert isinstance(body["keep_awake"], bool) and body["why"]
