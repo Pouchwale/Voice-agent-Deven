@@ -79,9 +79,12 @@ def reading_verdicts(repeats: list[dict], labels: list[dict], *, held_out: bool 
     return out
 
 
-def objections_verdict() -> dict:
-    return {"OBJECTION_POLICY": {"verdict": NOT_MEASURED, "why": "tools/message_reading_eval.py does not score "
-                                 "objections yet (requested from CHAT_1); the labels are collected on the page"}}
+def objections_verdict(repeats: list[dict] | None = None, *, held_out: bool = True) -> dict:
+    """OBJECTION_POLICY from message_reading_eval's objection scores (one objection_scoring.score() per repeat)."""
+    from app.services import objection_scoring
+
+    return {"OBJECTION_POLICY": objection_scoring.verdict(list(repeats or []), RULES["objections"], held_out=held_out,
+                                                          repeats=RULES["reading"]["repeats"])}  # (same run, same 3)
 
 
 def a4_verdict(results: dict, live_model: str, candidate: str) -> dict:

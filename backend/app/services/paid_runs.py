@@ -96,8 +96,9 @@ CATALOGUE: tuple[dict[str, Any], ...] = (
     {"name": "objections", "row": "8", "title": "S1-4 objections / budget / role", "requests": "0 extra",
      "tokens": "0 extra", "usd": (0, 0), "mode": "rides", "labels": "reading", "needs": (),
      "unlocks": ("OBJECTION_POLICY",), "measured": "rides on reading-held-out",
-     "note": "The existing evaluator does not score objections yet: NOT MEASURED until message_reading_eval.py prints "
-             "them (request to CHAT_1)."},
+     "note": "No run of its own: message_reading_eval.py scores the pushback, budget and role of the same readings "
+             "(services/objection_scoring.py; per kind precision / recall / F1, missed and wrong lines with the "
+             "customer's words). Her replies stay NOT EVALUATED until the team labels them."},
     {"name": "lead-engine", "row": "9", "title": "S1-2 lead engine vs the team and real outcomes", "requests": "0",
      "tokens": "0", "usd": (0, 0), "mode": "free", "labels": "lead", "needs": (),
      "unlocks": ("trusting the engine's priority",), "measured": "free (tools/eval_labels.py report)",
@@ -167,9 +168,10 @@ def status(db: Session) -> dict[str, Any]:
         "g2-gate": (c["proposals"] > 0, f"{c['proposals']} proposals with a test case waiting for the gate",
                     c["proposals"] > 0, "the gate's own result"),
         "rehearsal-calls": (False, "needs the deploy, the team and the user's OK", False, "by ear, on the test-call sheet"),
-        "objections": (False, f"{c['objection_lines']} held-out pushback lines (needs "
-                       f"{RULES['objections']['lines']}); the evaluator doesn't score objections yet", False,
-                       "NOT MEASURED"),
+        "objections": (False, "rides on reading-held-out (no run of its own)",
+                       c["objection_lines"] >= RULES["objections"]["lines"],
+                       f"{c['objection_lines']} held-out pushback lines (needs {RULES['objections']['lines']}); "
+                       "scored per kind by message_reading_eval.py"),
         "lead-engine": (True, "free", c["lead_with_engine"] >= RULES["lead"]["calls"],
                         f"{c['lead_with_engine']} held-out labelled calls with the engine's priority stored (needs "
                         f"{RULES['lead']['calls']}); {c['lead_held_out']} held-out lead labels in all"),
