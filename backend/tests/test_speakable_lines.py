@@ -55,10 +55,10 @@ ENGLISH = [  # English replies on Hindi calls (calls 15, 21, 23, before the sess
 
 
 @pytest.mark.parametrize("call, written", ENGLISH)
-def test_an_english_sentence_on_a_hindi_call_is_half_hindi_with_the_switch_off(call, written, caplog):
+def test_an_english_sentence_on_a_hindi_call_is_half_hindi_with_the_switch_off(call, written, caplog, monkeypatch):
     import logging
 
-    assert sarvam.settings.speakable_english_v1 is False  # shipped default
+    monkeypatch.setattr(sarvam.settings, "speakable_english_v1", False)  # as before 5 Dec
     with caplog.at_level(logging.INFO, logger="sarvam"):
         out = speakable(written, CFG)
     assert any(ch.isdigit() is False and "\u0900" <= ch <= "\u097f" for ch in out)  # today: Hindi words in it
@@ -66,8 +66,8 @@ def test_an_english_sentence_on_a_hindi_call_is_half_hindi_with_the_switch_off(c
 
 
 @pytest.mark.parametrize("call, written", ENGLISH)
-def test_with_the_switch_on_it_is_read_the_english_way(call, written, monkeypatch):
-    monkeypatch.setattr(sarvam.settings, "speakable_english_v1", True)
+def test_with_the_switch_on_it_is_read_the_english_way(call, written):
+    assert sarvam.settings.speakable_english_v1 is True  # on since 5 Dec (the user's decision)
     out = speakable(written, CFG)
     assert out == speakable(written, sarvam.english_text_cfg(CFG))  # exactly as a marked English reply
     assert not any("\u0900" <= ch <= "\u097f" for ch in out)
@@ -86,3 +86,14 @@ def test_long_digit_strings_are_never_read_out():
     has one (audit); the KB writes ranges in words."""
     assert speakable("इसी number पर +91 98765 43210 call करेंगे", CFG) == "इसी नंबर पर कॉल करेंगे"
     assert speakable("1000-1500 pieces चाहिए", CFG) == "पीसेस चाहिए"  # (reported in the audit, not changed)
+
+
+def test_with_the_fix_on_the_company_name_stays_as_the_hindi_voice_says_it_right():
+    """19 Nov: written in English letters, the Hindi voice said "पूच / टॉउच वाले" (the team chose "पाउच वाले")."""
+    said = speakable("We don't do logo design at PouchWale, as we focus on packaging.", CFG)
+    assert said == "We don't do logo design at पाउच वाले, as we focus on packaging."
+
+
+def test_a_list_of_pouch_names_is_no_english_sentence():
+    assert not english_sentence("quad seal bag, standup pouch, spout pouch")
+    assert speakable("quad seal bag, standup pouch, spout pouch", CFG).startswith("क्वाड सील")  # Hindi letters, as before

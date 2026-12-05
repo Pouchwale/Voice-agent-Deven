@@ -202,9 +202,10 @@ class Settings(BaseSettings):
     # STT benchmark (tools/stt_bench.py) measures it on recordings first. Off: SARVAM_STT_KEYTERMS, as before (empty).
     stt_keyterms: bool = False
     # S2-5 (SUPER CHAT_2): a sentence with no Hindi in it, on a Hindi call, is read the English way (as when the customer
-    # spoke English: sarvam.english_text_cfg). Off: as before, where its digits became Hindi words and then its English
-    # words Devanagari ("गॉट इट! आई will शेड्यूल अ कॉल ... between नौ टू पाँच": calls 15, 21, 23). Logged either way.
-    speakable_english_v1: bool = False
+    # spoke English: sarvam.english_text_cfg). ON since 5 Dec (the user: "turn on the English sentence fix"). False: as
+    # before, where its digits became Hindi words and then its English words Devanagari ("गॉट इट! आई will शेड्यूल अ कॉल
+    # ... between नौ टू पाँच": calls 15, 21, 23), and each such sentence is logged.
+    speakable_english_v1: bool = True
     # CHAT_3's requests to CHAT_2 (S3-4 G2, G3), both OFF until test calls:
     # G2: speech recognition that has answered nothing (not even its pong) for 20 s while we send it sound is replaced
     # (sarvam.RealtimeSTT._pinger); off: a half-open socket loses the customer's words until the silence prompt.
