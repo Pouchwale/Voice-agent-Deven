@@ -305,6 +305,7 @@ def test_every_paid_tool_goes_through_the_budget():
     assert found == {"ask_check.py": {"openai"}, "heer_fact_check.py": {"openai"}, "llm_compare.py": {"openai"},
                      "message_reading_eval.py": {"openai"},
                      "proposal_gate.py": {"openai"},  # G2: the paid gate (4 Dec)
+                     "stt_bench.py": {"sarvam"},  # S2-3 (SUPER CHAT_2, 5 Dec)
                      "stt_benchmark.py": {"sarvam"}, "stt_compare.py": {"sarvam"},
                      "stt_latency_noise.py": {"sarvam"}, "voice_compare.py": {"sarvam"}}
 
