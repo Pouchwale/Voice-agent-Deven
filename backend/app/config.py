@@ -197,6 +197,10 @@ class Settings(BaseSettings):
     # partial is used) and later when it trails off (a hesitation 1.5 s, a connector 1.2 s): services/end_of_turn.py.
     # Off: as before.
     end_of_turn_v1: bool = False
+    # S2-2 (SUPER CHAT_2): send speech recognition the vocabulary built from the knowledge base and Settings
+    # "stt_vocabulary" (services/stt_vocabulary.py) as key terms. OFF: key terms put in words nobody said on 30 Nov; the
+    # STT benchmark (tools/stt_bench.py) measures it on recordings first. Off: SARVAM_STT_KEYTERMS, as before (empty).
+    stt_keyterms: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:

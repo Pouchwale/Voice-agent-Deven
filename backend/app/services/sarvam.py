@@ -32,7 +32,7 @@ from websockets.exceptions import ConnectionClosed
 from ..config import get_settings
 from .audio import (STREAM_VOICE_LEVEL, V4_VOICE_LEVEL, SilenceLimiter, match_loudness, parse_wav_header_any,
                     resample_once, trim_clip)
-from . import metering
+from . import metering, stt_vocabulary
 from .hindi_words import english_in_devanagari, has_hindi
 from .numbers import LONG_DIGITS, speak_numbers_hindi
 
@@ -513,12 +513,13 @@ async def close_quickly(ws: ClientConnection, last: str | None = None) -> None:
 # =====================================================================
 # Realtime STT
 # =====================================================================
-def stt_hints(model: str, keyterms: str, prompt: str) -> dict[str, str]:
-    """Optional vocabulary hints for the realtime STT URL. keyterms: up to 50 terms of up to 64 characters,
-    sent only to saaras:v4 (saaras:v3-realtime rejects them as invalid_request and the call would get no
-    transcripts). prompt: a terminology hint applied to final transcripts."""
+def stt_hints(model: str, keyterms: str | list[str], prompt: str) -> dict[str, str]:
+    """Optional vocabulary hints for the realtime STT URL. keyterms: up to 50 terms of up to 64 characters (a
+    comma-separated string, or a list: stt_vocabulary), sent only to saaras:v4 (saaras:v3-realtime rejects them as
+    invalid_request and the call would get no transcripts). prompt: a terminology hint applied to final transcripts."""
     out: dict[str, str] = {}
-    terms = list(dict.fromkeys(t.strip()[:64] for t in (keyterms or "").split(",") if t.strip()))[:50]
+    given = keyterms if isinstance(keyterms, list) else (keyterms or "").split(",")
+    terms = list(dict.fromkeys(t.strip()[:64] for t in given if t.strip()))[:50]
     if terms and str(model).startswith("saaras:v4"):
         out["keyterms"] = json.dumps(terms, ensure_ascii=False)
     if (prompt or "").strip():
@@ -573,7 +574,10 @@ class RealtimeSTT:
             "silence_duration_ms": str(settings.sarvam_stt_silence_ms),
             "min_speech_duration_ms": "200",
         }
-        q.update(stt_hints(settings.sarvam_stt_model, settings.sarvam_stt_keyterms, settings.sarvam_stt_prompt))
+        keyterms: str | list[str] = settings.sarvam_stt_keyterms
+        if settings.stt_keyterms:  # S2-2 switch, off: the vocabulary built from the knowledge base and Settings
+            keyterms = stt_vocabulary.for_call() or keyterms
+        q.update(stt_hints(settings.sarvam_stt_model, keyterms, settings.sarvam_stt_prompt))
         return f"{settings.sarvam_ws_url}/speech-to-text-realtime/ws?{urllib.parse.urlencode(q)}"
 
     async def start(self) -> None:

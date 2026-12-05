@@ -502,6 +502,8 @@ export interface AgentSettings {
   ai_month_cap_usd: number;
   review_month_cap_usd: number;
   review_run_cap_usd: number;
+  /** Words speech recognition may be told to expect (S2-2: sent only with STT_KEYTERMS on, which is off). */
+  stt_vocabulary: string[];
 }
 
 export type ReviewEffort = "none" | "low" | "medium" | "high";
