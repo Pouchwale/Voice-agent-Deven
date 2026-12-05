@@ -7,7 +7,7 @@ import logging
 import re
 from typing import Any
 
-from openai import APIConnectionError
+from openai import APIConnectionError, APIStatusError, APITimeoutError, RateLimitError
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -281,6 +281,17 @@ def _is_pending(call_uuid: str) -> bool:
         return db.scalar(select(Call.analysis_status).where(Call.uuid == call_uuid)) == "pending"
 
 
+def passes(e: BaseException) -> bool:
+    """A failure that goes away by itself (CHAT_3's request G9): no connection, a timeout, a server error (5xx) or a rate
+    limit (429). Out of credit ("insufficient_quota", also a 429) does not: trying again only fails again."""
+    if isinstance(e, (APIConnectionError, APITimeoutError)):  # (a timeout is a connection error; a 5xx is below)
+        return True
+    if isinstance(e, RateLimitError):
+        body = e.body if isinstance(e.body, dict) else {}
+        return (getattr(e, "code", None) or body.get("code")) != "insufficient_quota"
+    return isinstance(e, APIStatusError) and e.status_code >= 500
+
+
 async def _analyze_later(call_uuid: str, waits: tuple[float, ...]) -> None:
     await asyncio.sleep(waits[0])
     if await run_db(_is_pending, call_uuid):  # (not when someone has scored it by hand meanwhile)
@@ -330,8 +341,9 @@ async def analyze_call(call_uuid: str, waits: tuple[float, ...] = ()) -> None:
             raise ValueError("empty analysis")
         await run_db(_save, call_uuid, result, "done", None, cfg, revision)
     except Exception as e:  # noqa: BLE001
-        if waits and isinstance(e, APIConnectionError):
-            log.warning("analysis of %s: OpenAI can't be reached, next try in %.0f s", call_uuid, waits[0])
+        if waits and passes(e):
+            log.warning("analysis of %s: OpenAI can't be reached or is busy (%s), next try in %.0f s", call_uuid,
+                        e.__class__.__name__, waits[0])
             spawn(_analyze_later(call_uuid, waits))
             return
         log.exception("analysis failed for %s", call_uuid)

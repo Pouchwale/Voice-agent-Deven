@@ -179,6 +179,10 @@ class CallState:
     # roadmap E: every question of theirs and what became of it (question_ledger), and how many are in each status
     ledger: tuple[dict[str, Any], ...] = ()
     ledger_counts: dict[str, int] = field(default_factory=dict)
+    # SUPER S1-1: the topics the plan settled only because she asked them often enough (nothing was learnt), and the
+    # sales profile built from this state (sales_profile.build; measurement only)
+    plan_capped: tuple[str, ...] = ()
+    sales: dict[str, Any] = field(default_factory=dict)
 
     @property
     def settled(self) -> frozenset[str]:
@@ -210,7 +214,9 @@ def _reading(session: Any, text: str, n: int | None = None) -> dict[str, Any]:
     whole = (getattr(getattr(session, "owned", None), "readings", None) or {}).get(n)
     if whole:
         reading["message"] = whole
-    meant = (getattr(session, "meant", None) or {}).get(text)
+    # line_reader keeps what a line wants by (the line, her line before it): the newest reading of this line
+    meant = next((v for k, v in reversed(list((getattr(session, "meant", None) or {}).items()))
+                  if k == text or (isinstance(k, tuple) and k and k[0] == text)), None)
     if meant:
         reading["wants"] = str(meant)[:80]
     asks = (getattr(session, "ask_reads", None) or {}).get(text)
@@ -264,7 +270,7 @@ def project(session: Any) -> CallState:
     for m in getattr(session, "history", []) or []:
         if m.get("role") == "assistant":
             asked.update(topics_asked(str(m.get("content") or "")))
-    return CallState(
+    state = CallState(
         version=STATE_VERSION, turn=int(getattr(session, "turns", 0) or 0), messages=messages,
         facts=tuple(sorted(facts, key=lambda f: f.topic)), plan_settled=plan_settled,
         next_topic=getattr(plan, "next", None),
@@ -275,7 +281,22 @@ def project(session: Any) -> CallState:
         questions=dict(sorted(asked.items())), cut_answer=getattr(session, "cut_answer", None),
         line_counts=dict(counts), unanswered=counts.get("unanswered", 0) + counts.get("no_final", 0),
         why={name: asdict(w) for name, w in sorted((getattr(getattr(session, "owned", None), "why", None) or {}).items())},
-        ledger=tuple(question_ledger.to_dicts(ledger)), ledger_counts=question_ledger.counts(ledger))
+        ledger=tuple(question_ledger.to_dicts(ledger)), ledger_counts=question_ledger.counts(ledger),
+        plan_capped=tuple(sorted((getattr(plan, "capped", None) or {}).keys())))
+    return with_sales(state)
+
+
+def with_sales(state: CallState) -> CallState:
+    """The state with its sales profile (SUPER S1-1). A failure leaves the profile empty, never the state."""
+    from dataclasses import replace
+
+    from . import sales_profile
+
+    try:
+        return replace(state, sales=sales_profile.build(state.to_dict()).to_dict())
+    except Exception:  # noqa: BLE001  (measurement: the rest of the state still stands)
+        log.exception("sales profile failed")
+        return state
 
 
 def difference(state: CallState) -> dict[str, list[str]] | None:

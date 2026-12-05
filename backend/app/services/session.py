@@ -46,11 +46,13 @@ from . import agent_config, call_memory, end_reader, pressing, repo, steady_voic
 from . import stamp as version_stamp
 from . import call_state as call_state_mod
 from . import message_reading, question_ledger
+from . import lead_engine, objections, sales_profile
 from . import final_gate
 from . import early_reply
 from . import end_of_turn
 from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
                     voiced_share)
+from .endings import _SPLIT as _PUNCT  # (the same word split as endings: one pattern, not two; S1-5)
 from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
                       nothing_more, only_agrees, only_thanks, read_later, says_bye, talks_on, turns_us_down,
                       wants_to_end_call, wants_to_stop, without_asked_it, wrong_number)
@@ -103,7 +105,6 @@ _REACTION_PHRASE_WORDS = max(len(p.split()) for p in BACKCHANNELS | GREETING_WOR
 _SINGLE_REACTIONS = {p for p in BACKCHANNELS if " " not in p}
 _REACTION_WORDS = {w for p in BACKCHANNELS for w in p.split()}
 _GREETING_REACTION_WORDS = {w for p in GREETING_WORDS for w in p.split()}
-_PUNCT = re.compile(r"[\s\.,!?।'\"…-]+")
 
 # A turn that trails off on one of these is usually not finished ("मुझे pouch चाहिए, और..."): people pause
 # mid-thought on the phone, and jumping in at that moment is the most robotic thing an agent can do.
@@ -321,6 +322,10 @@ CUT_LINE = "माफ़ कीजिए, आपकी बात थोड़ी
 # Replies that failed one after another before the call ends with ERROR_LINE: after one failure she asks them to say it
 # again (CUT_LINE); a second failure in a row means asking again won't help (audit N-8: CUT_LINE used to repeat).
 MAX_FAILED_REPLIES = 2
+# CHAT_3's request G1 (REPLY_REPAIR, off): a reply that failed after part of it was said ended mid-sentence. One short
+# line says so and gives them the turn. Spoken live, not a ready-made clip (no extra voice request on every call).
+REPAIR_LINE = "माफ़ कीजिए, मेरी बात बीच में कट गई। आप बताइए।"
+REPAIR_LINE_EN = "Sorry, I got cut off there. Please go on."
 
 
 # Listening sounds ("हम्म", "जी" while the customer talks): only in a real pause of a long sentence, softly, and
@@ -1673,6 +1678,16 @@ def reading_switched_on() -> bool:
     return any(getattr(settings, name, False) for name in READING_SWITCHES.values())
 
 
+def objection_note(session: Any, text: str, english: bool) -> str | None:
+    """SUPER S1-4: the team's answer to the pushback this message raises, from its checked reading (None: no reading
+    yet, or no pushback, or the team's section has no line for it)."""
+    entry = next((e for e in reversed(list((getattr(getattr(session, "owned", None), "readings", None) or {}).values()))
+                  if e.get("text") == text), None)
+    kinds = [o.get("kind") for o in ((entry or {}).get("reading") or {}).get("objections") or () if isinstance(o, dict)]
+    cfg = getattr(session, "cfg", None) or agent_config.DEFAULT_AGENT_SETTINGS
+    return objections.note([k for k in kinds if k], cfg, english=english) if kinds else None
+
+
 def reading_decides(session: Any, text: str, key: str, rules_said: Any) -> Any:
     """Roadmap C: one decision about the message `text`. With that decision's switch on and a usable checked reading of
     this message, the reading's answer; otherwise the word rules' (`rules_said`). Where the reading changes the outcome,
@@ -2360,8 +2375,11 @@ class CallSession:
         if again:
             told = None  # ("मैंने सब बता दिया, rate बताओ, और zip लगेगी?": no sorry and no question, only the zip)
         pending = PENDING_QUESTION_NOTE.format(question=open_q.text) if open_q is not None else None
+        # SUPER S1-4 (OBJECTION_POLICY, off): the pushback the message reading found, with the team's own answer to it
+        pushback = (objection_note(self, text, english) if settings.objection_policy and not no_calls and drug is None
+                    and not misheard and wait not in (HANG_UP_NOTE, CUT_OFF_NOTE, DELETE_REQUEST_NOTE) else None)
         return [n for n in (mood, no_calls, misheard, known, pending, company, qty, where, smell, language, cut, told,
-                            say_again, needs, near, wait, explain, again, last_words) if n]
+                            say_again, needs, near, pushback, wait, explain, again, last_words) if n]
 
     # ------------------------------------------------------------------ the whole message, before she answers it
     def _worth_reading(self, text: str, upto: int) -> bool:
@@ -2724,8 +2742,9 @@ class CallSession:
         the question ledger takes its questions from it. Never waited for, so nothing she says changes."""
         hearing_only = (not settings.message_reading and settings.reading_cant_hear
                         and not any(getattr(settings, READING_SWITCHES[k]) for k in ("asks", "told", "no_calls")))
-        if not (settings.message_reading or reading_switched_on()):
+        if not (settings.message_reading or reading_switched_on() or settings.objection_policy):
             return
+        hearing_only = hearing_only and not settings.objection_policy  # (S1-4 reads every message)
         if hearing_only and not message_reading.may_be_about_hearing(text):
             return  # roadmap B3 alone: the broad pre-check keeps the cost to lines that may be about hearing
         line = answering_line(self)
@@ -2753,7 +2772,7 @@ class CallSession:
         """Roadmap C cut-over: with a decision switch on, her reply waits for this message's reading, at most
         READING_DECIDES_SEC from when it started (then the word rules decide). How long it waited is kept."""
         now = getattr(self, "_reading_now", None)
-        if not reading_switched_on() or now is None or now[0] != text:
+        if not (reading_switched_on() or settings.objection_policy) or now is None or now[0] != text:
             return
         _, task, started = now
         left = READING_DECIDES_SEC - (time.monotonic() - started)
@@ -3565,6 +3584,11 @@ class CallSession:
                 spoken.append(fallback)
                 with contextlib.suppress(Exception):
                     await self._play_rest(fallback, turn)
+            elif settings.reply_repair:  # part of the reply was said, then it failed: no sentence left hanging
+                repair = REPAIR_LINE_EN if self.english else REPAIR_LINE
+                spoken.append(repair)
+                with contextlib.suppress(Exception):
+                    await self._play_rest(repair, turn)
         finally:
             if filler_task:
                 filler_task.cancel()
@@ -4427,6 +4451,11 @@ class CallSession:
         except Exception as e:  # noqa: BLE001
             log.warning("system line TTS failed: %s", e)
             pcm = b""
+        if not pcm:
+            # (CHAT_3's G5, via CHAT_2) nothing could be voiced: she said nothing, so the history and the transcript don't
+            # claim she did (the next reply would treat it as heard)
+            log.warning("system line not said on %s (no voice): %r", self.uuid, text[:60])
+            return True
         self.history.append({"role": "assistant", "content": text})
         self._agent_turn_text = text
         self._agent_turn_db_id = await repo.run_db(repo.add_turn, self.call_id, "agent", text, self.offset_ms())
@@ -4599,6 +4628,13 @@ class CallSession:
             # (for the review and the dashboard)
             metrics["questions"] = self.call_state.ledger_counts
             metrics["questions_open"] = self.call_state.ledger_counts.get("pending", 0)
+            if self.call_state.sales:  # SUPER S1-1: the sales profile's counts (the profile itself is in call_states)
+                metrics["sales"] = sales_profile.summary_of(self.call_state.sales)
+                try:  # SUPER S1-2: the lead engine's priority and next action (measurement; the AI's stays beside it)
+                    metrics["lead_engine"] = lead_engine.decide(
+                        sales_profile.build(self.call_state.to_dict()), self.cfg).to_dict()
+                except Exception:  # noqa: BLE001
+                    log.exception("session %s: the lead engine failed", self.uuid)
         if self.owned.readings:  # roadmap C: how many messages were read, and on which decisions reading and rules differ
             differs = Counter(k for e in self.owned.readings.values() for k in (e.get("differs") or {}))
             metrics["message_readings"] = {
@@ -4606,6 +4642,9 @@ class CallSession:
                 "unusable": sum(e.get("reading") is None for e in self.owned.readings.values()), "differs": dict(differs),
                 # roadmap C cut-over: where a switched-on decision went by the reading instead of the rules
                 "used": dict(Counter(k for e in self.owned.readings.values() for k in (e.get("used") or {})))}
+            heard = objections.heard(self.owned.readings, self.cfg)  # SUPER S1-4: their pushback, and the team's answer
+            if heard:
+                metrics["objections_heard"] = heard
         if self.phone_line is not None:  # the phone line itself: how often it went down, the longest gap in their sound
             metrics.update({"line_drops": self.phone_line.drops, "line_packets": self.phone_line.packets,
                             "line_gap_ms": int(self.phone_line.longest_gap * 1000)})

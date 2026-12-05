@@ -28,7 +28,6 @@ import unicodedata
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Iterable
 
-LEDGER_VERSION = "v1"
 KINDS = ("own", "expert", "about_us", "clarify")
 STATUSES = ("pending", "answered", "handed_over", "clarified", "superseded")
 LOST = frozenset({"near_silent", "no_voice", "false_start", "empty", "no_final", "unanswered", "after_end", "over_greeting"})

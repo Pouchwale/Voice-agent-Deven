@@ -44,6 +44,10 @@ QUESTION_TOPICS = ("rate", "date", "send", "size", "payment", "about_us", "what_
                    "process", "other")
 QUESTION_KINDS = ("own", "expert", "about_us", "clarify")
 WANTS = ("talk", "later", "no", "no_calls", "told")
+# SUPER S1-4: the pushback a message raises (the after-call analysis's objection words, plus quality and trust), and the
+# customer's part in the buying decision
+OBJECTION_KINDS = ("price", "moq", "existing_supplier", "timeline", "quality", "trust", "not_interested", "need_details")
+ROLES = ("decides", "advises", "unknown")
 NUMBER_TOPICS = frozenset({"pieces", "designs", "size"})  # numbers stay with code (order_size)
 EXPERT_TOPICS = {"rate": "rate", "date": "date", "send": "send"}  # the ledger's expert topics (pressing's three)
 
@@ -64,7 +68,11 @@ corrects: when its intent is correction, the number of the earlier customer mess
 
 wants: what they want of this call now: "later" (they can't or won't talk now), "no" (they don't want packaging from us at all), "no_calls" (they don't want us to call any more), "told" (they complain she asks again), "talk" (everything else, and whenever you aren't sure). wants_words: the words of the newest message that show it ("" for talk).
 
-cant_hear: true when they say they can't hear Heer or the line is bad (in any words: "आवाज़ कट रही है", "कुछ सुनाई नहीं दे रहा", "you're breaking up"); cant_hear_words: those words, copied ("" when false)."""
+cant_hear: true when they say they can't hear Heer or the line is bad (in any words: "आवाज़ कट रही है", "कुछ सुनाई नहीं दे रहा", "you're breaking up"); cant_hear_words: those words, copied ("" when false).
+
+objections: one entry per pushback the newest message raises against buying from us now. kind: price (too costly, cheaper elsewhere), moq (our minimum is too much for them), existing_supplier (they are happy with or tied to someone else), timeline (we are too slow, or they need it later than now), quality (doubts about print, material or finish), trust (doubts about us: new to them, scams, references), not_interested (they don't want it at all), need_details (they want a catalogue, samples or details before talking). quote: the words that raise it, copied exactly. A plain question ("rate कितना है?") is not an objection.
+
+budget_words: when the newest message says what they can spend, or that money is tight, those words copied; else "". role: "decides" when they say the decision is theirs (owner, "मैं ही decide करता हूँ"), "advises" when someone else decides (their boss, partner, purchase team), else "unknown"; role_words: the words that show it ("" for unknown)."""
 
 
 def _norm(text: str) -> str:
@@ -93,6 +101,12 @@ class Fact:
 
 
 @dataclass(frozen=True)
+class Objection:
+    kind: str
+    quote: str
+
+
+@dataclass(frozen=True)
 class MessageReading:
     intents: tuple[str, ...]
     questions: tuple[Question, ...] = ()
@@ -102,6 +116,10 @@ class MessageReading:
     wants_words: str = ""
     cant_hear: bool = False
     dropped: tuple[str, ...] = field(default_factory=tuple)  # what the code check took out, and why (for the comparison)
+    objections: tuple[Objection, ...] = ()   # SUPER S1-4
+    budget_words: str = ""
+    role: str = "unknown"
+    role_words: str = ""
 
     @property
     def asks(self) -> bool:
@@ -130,15 +148,20 @@ def build_request(history: Sequence[dict[str, Any]], text: str, cfg: dict[str, A
     fact = {"type": "object", "additionalProperties": False, "required": ["topic", "value", "proof"],
             "properties": {"topic": {"type": "string", "enum": list(meanings)}, "value": {"type": "string"},
                            "proof": {"type": "string"}}}
+    objection = {"type": "object", "additionalProperties": False, "required": ["kind", "quote"],
+                 "properties": {"kind": {"type": "string", "enum": list(OBJECTION_KINDS)}, "quote": {"type": "string"}}}
     schema = {"type": "object", "additionalProperties": False,
               "required": ["intents", "questions", "facts", "corrects", "wants", "wants_words", "cant_hear",
-                           "cant_hear_words"],
+                           "cant_hear_words", "objections", "budget_words", "role", "role_words"],
               "properties": {"intents": {"type": "array", "items": {"type": "string", "enum": list(INTENTS)}},
                              "questions": {"type": "array", "items": question},
                              "facts": {"type": "array", "items": fact},
                              "corrects": {"type": ["integer", "null"]},
                              "wants": {"type": "string", "enum": list(WANTS)}, "wants_words": {"type": "string"},
-                             "cant_hear": {"type": "boolean"}, "cant_hear_words": {"type": "string"}}}
+                             "cant_hear": {"type": "boolean"}, "cant_hear_words": {"type": "string"},
+                             "objections": {"type": "array", "items": objection},
+                             "budget_words": {"type": "string"},
+                             "role": {"type": "string", "enum": list(ROLES)}, "role_words": {"type": "string"}}}
     topics = "\n".join(f"- {key}: {what}" for key, what in meanings.items())
     return {**request_settings(400, 0),
             "response_format": {"type": "json_schema",
@@ -202,8 +225,28 @@ def check(data: Any, history: Sequence[dict[str, Any]], text: str, cfg: dict[str
     cant_hear = bool(data.get("cant_hear")) and _in(hear_words, text)
     if data.get("cant_hear") and not cant_hear:
         dropped.append("cant_hear without their words")
+    objections: list[Objection] = []
+    for o in data.get("objections") or []:
+        if not isinstance(o, dict) or o.get("kind") not in OBJECTION_KINDS:
+            continue
+        quote = " ".join(str(o.get("quote") or "").split())[:MAX_QUOTE]
+        if not _in(quote, text):
+            dropped.append(f"objection not in the message: {o['kind']}")
+            continue
+        if all(x.kind != o["kind"] for x in objections):
+            objections.append(Objection(o["kind"], quote))
+    budget = " ".join(str(data.get("budget_words") or "").split())[:MAX_QUOTE]
+    if budget and not _in(budget, text):
+        dropped.append("budget without their words")
+        budget = ""
+    role = data.get("role") if data.get("role") in ROLES else "unknown"
+    role_words = " ".join(str(data.get("role_words") or "").split())[:MAX_QUOTE]
+    if role != "unknown" and not _in(role_words, text):
+        dropped.append(f"role without their words: {role}")
+        role, role_words = "unknown", ""
     return MessageReading(intents, tuple(questions), tuple(facts), corrects, wants, words if wants != "talk" else "",
-                          cant_hear, tuple(dropped))
+                          cant_hear, tuple(dropped), tuple(objections), budget, role,
+                          role_words if role != "unknown" else "")
 
 
 async def read(history: Sequence[dict[str, Any]], text: str, cfg: dict[str, Any], *,
