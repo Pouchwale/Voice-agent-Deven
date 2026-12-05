@@ -185,6 +185,7 @@ export function normalize(f: AgentSettings): AgentSettings {
     qualification_questions: f.qualification_questions.map((q) => q.trim()).filter(Boolean),
     filler_words: f.filler_words.map((w) => w.trim()).filter(Boolean),
     pronunciations: f.pronunciations.map((l) => l.trim()).filter(Boolean),
+    stt_vocabulary: f.stt_vocabulary.map((l) => l.trim()).filter(Boolean),
     learned_rules: f.learned_rules.trim(),
     review_model: f.review_model.trim(),
   };
@@ -264,5 +265,6 @@ export function coerce(d: AgentSettings): AgentSettings {
     review_run_cap_usd: num(d.review_run_cap_usd, 5),
     review_include_inbound: bool(d.review_include_inbound, true),
     review_rubric: s(d.review_rubric),
+    stt_vocabulary: list(d.stt_vocabulary),
   };
 }

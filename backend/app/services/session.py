@@ -77,7 +77,7 @@ from .prompts import (ANSWER_THEN_WAIT_NOTE, CHECK_IN_LINES, COMPANY_INTRO_NOTE,
                       UNDERSTOOD_FIRST, pressed_note, understood_note, company_name_note, cut_answer_note, supplier_name_note, detect_mood, fill_template, first_call_lead, misheard_note, greeting_for, hello_check, language_request, lead_context, spoke_english,
                       spoke_hindi, static_system_prompt)
 from .hindi_words import WORDS
-from .sarvam import RealtimeSTT, TTSStream, english_text_cfg, forget_clip, tts_rest
+from .sarvam import LIVE_SENTENCE, RealtimeSTT, TTSStream, english_text_cfg, forget_clip, tts_rest
 from .knowledge import (BUSINESS_KEYS, exact_address, facts_text, moq_rule, sample_kit_text, section_text,
                         special_types)
 from .phone_line import GIVE_UP_SEC, NEVER_SEC, PhoneLine
@@ -4183,7 +4183,11 @@ class CallSession:
 
     async def _play_rest(self, text: str, turn: int) -> None:
         try:
-            pcm = self._steady_clip(text) or await tts_rest(text, self._voice_cfg(), self.t.out_rate)
+            live = LIVE_SENTENCE.set(True)  # (CHAT_3's G3: VOICE_REST_RETRY) a sentence of her reply, said now
+            try:
+                pcm = self._steady_clip(text) or await tts_rest(text, self._voice_cfg(), self.t.out_rate)
+            finally:
+                LIVE_SENTENCE.reset(live)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001

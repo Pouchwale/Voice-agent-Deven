@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import contextvars
 import functools
 import json
 import logging
@@ -32,7 +33,7 @@ from websockets.exceptions import ConnectionClosed
 from ..config import get_settings
 from .audio import (STREAM_VOICE_LEVEL, V4_VOICE_LEVEL, SilenceLimiter, match_loudness, parse_wav_header_any,
                     resample_once, trim_clip)
-from . import metering
+from . import metering, stt_vocabulary
 from .hindi_words import english_in_devanagari, has_hindi
 from .numbers import LONG_DIGITS, speak_numbers_hindi
 
@@ -161,11 +162,29 @@ def english_text_cfg(cfg: dict) -> dict:
     return {**cfg, "language_code": "en-IN", "pronunciations": rules}
 
 
+_ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}(?:\W+[A-Za-z]{2,}){2,}")  # three English words in a row
+
+
+def english_sentence(text: str) -> bool:
+    """A sentence in English only: three English words in a row and no Hindi ("Got it! I will schedule a call ...").
+    A Hindi sentence with English words in it ("MOQ 1000 pieces है") is not one."""
+    return bool(text) and not has_hindi(text) and _ENGLISH_WORDS.search(text) is not None
+
+
 def speakable(text: str, cfg: dict) -> str:
     """Text as it should be spoken: pronunciation fixes ("GST = जी एस टी") applied, the company name always as
     "पाउच वाले" (_say_brand), numbers as a person says them ("10,000" -> "दस हज़ार" in Hindi calls), phone numbers
     and other long digit strings never read out, stretched words ("sorryyy") said normally, stray markup removed.
-    Only the audio uses this; transcripts keep the original spelling."""
+    Only the audio uses this; transcripts keep the original spelling.
+
+    S2-5: a sentence with no Hindi at all on a Hindi call (an English reply the session didn't mark as one, or the REST
+    voice's fallback) is read like an English reply when SPEAKABLE_ENGLISH_V1 is on; off, it is only logged."""
+    if _tts_lang(cfg).startswith("hi") and english_sentence(text):
+        if settings.speakable_english_v1:
+            cfg = english_text_cfg(cfg)
+        else:
+            log.info("speakable: an English sentence on a Hindi call, read as before (SPEAKABLE_ENGLISH_V1 off): %r",
+                     text[:60])
     out = _STRETCHED.sub(r"\1", text)
     for pattern, spoken in _pronunciation_rules(tuple(cfg.get("pronunciations") or ())):
         out = pattern.sub(spoken, out)
@@ -244,6 +263,30 @@ async def one_take(text: str, cfg: dict, sample_rate: int) -> bytes:
     return await _synthesize(text, cfg, sample_rate) if text else b""
 
 
+LIVE_REST_SEC = 5.0  # (CHAT_3's G3) a live sentence's REST request; a clip made ahead of time keeps the client's 20 s
+# Set while a sentence of a reply is said through the REST voice on a call (session._play_rest: its socket failed)
+LIVE_SENTENCE: contextvars.ContextVar[bool] = contextvars.ContextVar("live_sentence", default=False)
+
+
+async def _post_tts(body: dict) -> httpx.Response:
+    """The REST voice request. A live sentence with VOICE_REST_RETRY on: LIVE_REST_SEC, and once more after a timeout, a
+    network error or a 5xx (the caller would otherwise say nothing for up to 20 s, or not at all)."""
+    if not (LIVE_SENTENCE.get() and settings.voice_rest_retry):
+        return await http().post("/text-to-speech", json=body, headers=_headers())
+    for attempt in (1, 2):
+        try:
+            resp = await http().post("/text-to-speech", json=body, headers=_headers(), timeout=LIVE_REST_SEC)
+        except (httpx.TimeoutException, httpx.TransportError) as e:
+            if attempt == 2:
+                raise
+            log.warning("REST voice failed (%s): once more", type(e).__name__)
+            continue
+        if resp.status_code < 500 or attempt == 2:
+            return resp
+        log.warning("REST voice %s: once more", resp.status_code)
+    raise AssertionError("unreachable")
+
+
 async def _synthesize(text: str, cfg: dict, sample_rate: int) -> bytes:
     """One request to the voice for text that is already `speakable`."""
     if not settings.sarvam_ready:
@@ -260,7 +303,7 @@ async def _synthesize(text: str, cfg: dict, sample_rate: int) -> bytes:
         "temperature": expressiveness(cfg, model),
         "speech_sample_rate": sample_rate if sample_rate in (8000, 16000, 22050, 24000) else 24000,
     }
-    resp = await http().post("/text-to-speech", json=body, headers=_headers())
+    resp = await _post_tts(body)
     if resp.status_code >= 300:
         raise RuntimeError(f"Sarvam TTS {resp.status_code}: {resp.text[:200]}")
     metering.add_voice(len(body["text"]))  # what the voice charges for, on the call this is for (roadmap F1)
@@ -513,12 +556,13 @@ async def close_quickly(ws: ClientConnection, last: str | None = None) -> None:
 # =====================================================================
 # Realtime STT
 # =====================================================================
-def stt_hints(model: str, keyterms: str, prompt: str) -> dict[str, str]:
-    """Optional vocabulary hints for the realtime STT URL. keyterms: up to 50 terms of up to 64 characters,
-    sent only to saaras:v4 (saaras:v3-realtime rejects them as invalid_request and the call would get no
-    transcripts). prompt: a terminology hint applied to final transcripts."""
+def stt_hints(model: str, keyterms: str | list[str], prompt: str) -> dict[str, str]:
+    """Optional vocabulary hints for the realtime STT URL. keyterms: up to 50 terms of up to 64 characters (a
+    comma-separated string, or a list: stt_vocabulary), sent only to saaras:v4 (saaras:v3-realtime rejects them as
+    invalid_request and the call would get no transcripts). prompt: a terminology hint applied to final transcripts."""
     out: dict[str, str] = {}
-    terms = list(dict.fromkeys(t.strip()[:64] for t in (keyterms or "").split(",") if t.strip()))[:50]
+    given = keyterms if isinstance(keyterms, list) else (keyterms or "").split(",")
+    terms = list(dict.fromkeys(t.strip()[:64] for t in given if t.strip()))[:50]
     if terms and str(model).startswith("saaras:v4"):
         out["keyterms"] = json.dumps(terms, ensure_ascii=False)
     if (prompt or "").strip():
@@ -527,6 +571,8 @@ def stt_hints(model: str, keyterms: str, prompt: str) -> dict[str, str]:
 
 
 ALIVE_SEC = 1.5  # a live connection answers a ping in a fraction of this
+PING_SEC = 8.0   # how often we ping speech recognition (it answers "pong")
+QUIET_SEC = 20.0  # (CHAT_3's G2, STT_SILENCE_CHECK) nothing from it this long while we send sound: the socket is dead
 
 
 class RealtimeSTT:
@@ -553,6 +599,8 @@ class RealtimeSTT:
         self._last_partial = ""
         self._heard_at = 0.0  # when the server last sent anything
         self.sent_bytes = 0  # the sound sent to Sarvam (roadmap F1: audio_sec)
+        self._sent_at = 0.0  # when sound last went to it
+        self.replaced = 0    # connections given up because they answered nothing (STT_SILENCE_CHECK)
         # True while nothing comes from the phone either: our own network is the problem, and giving up ends the call
         self.keep_trying: Callable[[], bool] = lambda: False
 
@@ -573,7 +621,10 @@ class RealtimeSTT:
             "silence_duration_ms": str(settings.sarvam_stt_silence_ms),
             "min_speech_duration_ms": "200",
         }
-        q.update(stt_hints(settings.sarvam_stt_model, settings.sarvam_stt_keyterms, settings.sarvam_stt_prompt))
+        keyterms: str | list[str] = settings.sarvam_stt_keyterms
+        if settings.stt_keyterms:  # S2-2 switch, off: the vocabulary built from the knowledge base and Settings
+            keyterms = stt_vocabulary.for_call() or keyterms
+        q.update(stt_hints(settings.sarvam_stt_model, keyterms, settings.sarvam_stt_prompt))
         return f"{settings.sarvam_ws_url}/speech-to-text-realtime/ws?{urllib.parse.urlencode(q)}"
 
     async def start(self) -> None:
@@ -664,12 +715,23 @@ class RealtimeSTT:
             if len(buf) >= target or self._queue.empty():
                 await ws.send(json.dumps({"event": "audio_input", "audio": base64.b64encode(bytes(buf)).decode()}))
                 self.sent_bytes += len(buf)
+                self._sent_at = time.monotonic()
                 buf.clear()
 
     async def _pinger(self, ws: ClientConnection) -> None:
+        opened = time.monotonic()
         while True:
-            await asyncio.sleep(8)
+            await asyncio.sleep(PING_SEC)
             await ws.send(json.dumps({"event": "ping"}))
+            now = time.monotonic()
+            # (CHAT_3's G2) a half-open socket takes our sound and answers nothing, not even the pong: replace it
+            if (settings.stt_silence_check and now - max(self._heard_at, opened) > QUIET_SEC
+                    and now - self._sent_at < PING_SEC):
+                log.warning("speech recognition answered nothing for %.0f s while we sent sound: connecting again",
+                            now - max(self._heard_at, opened))
+                self.replaced += 1
+                ws.transport.abort()
+                return
 
     async def _emit(self, kind: str, data: dict) -> None:
         """Deliver an event to the session; a bug or DB error there must never kill the STT socket."""

@@ -378,6 +378,12 @@ DEFAULT_AGENT_SETTINGS: dict = {
     # one review run: the 12 runs to 4 Dec averaged about 50,000 tokens, $0.25 to $1.50 on gpt-5.5 depending on how many
     # were answer tokens (their split wasn't recorded before F1)
     "review_run_cap_usd": 5.0,
+
+    # ---------------- speech recognition (S2-2, SUPER CHAT_2: services/stt_vocabulary.py) ----------------
+    # Words the team wants speech recognition to expect, one per line (Settings keeps 30; a term over 64 characters is
+    # left out). Sent only with STT_KEYTERMS on, which is off: on 30 Nov key terms put in words nobody had said. The
+    # knowledge base adds its own pouch types, materials, units and products after these.
+    "stt_vocabulary": [],
 }
 
 # Allowed values of the choice settings (validated on save, used by the prompt).
@@ -409,6 +415,7 @@ SETTING_LABELS: dict[str, str] = {
     "review_rubric": "How calls are judged", "review_reasoning_effort": "Review reasoning effort",
     "ai_month_cap_usd": "AI spending limit per month", "review_month_cap_usd": "Review spending limit per month",
     "review_run_cap_usd": "Spending limit per review run",
+    "stt_vocabulary": "Words to listen for",
     # no longer a setting (the history is kept forever); the name stays for old history entries that list it
     "history_days": "Keep history (days)",
     # the single box that held every fact before the Knowledge base page split it into sections (2026-11-29)

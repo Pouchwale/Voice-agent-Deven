@@ -162,6 +162,17 @@ export function IdentityVoiceSection({ form, set, errors }: SectionProps) {
         spellCheck={false}
       />
 
+      <TextAreaField
+        label="Words to listen for"
+        hint="One per line, up to 30: pouch types, products or names that speech recognition should expect. Not in use yet: key terms stay off until a test on our recordings shows they don't put in words nobody said (they did on 30 Nov)."
+        error={errors.stt_vocabulary}
+        value={form.stt_vocabulary.join("\n")}
+        onChange={(e) => set("stt_vocabulary", e.target.value.split("\n"))}
+        rows={3}
+        placeholder={"quad seal pouch\nzipper pouch"}
+        spellCheck={false}
+      />
+
       <p className="flex items-start gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-[13px] font-normal">
         <AudioLines className="mt-0.5 size-4 shrink-0" aria-hidden />
         <span className="text-mixed">
