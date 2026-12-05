@@ -46,7 +46,7 @@ from . import agent_config, call_memory, end_reader, pressing, repo, steady_voic
 from . import stamp as version_stamp
 from . import call_state as call_state_mod
 from . import message_reading, question_ledger
-from . import lead_engine, sales_profile
+from . import lead_engine, objections, sales_profile
 from . import final_gate
 from . import early_reply
 from . import end_of_turn
@@ -1674,6 +1674,16 @@ def reading_switched_on() -> bool:
     return any(getattr(settings, name, False) for name in READING_SWITCHES.values())
 
 
+def objection_note(session: Any, text: str, english: bool) -> str | None:
+    """SUPER S1-4: the team's answer to the pushback this message raises, from its checked reading (None: no reading
+    yet, or no pushback, or the team's section has no line for it)."""
+    entry = next((e for e in reversed(list((getattr(getattr(session, "owned", None), "readings", None) or {}).values()))
+                  if e.get("text") == text), None)
+    kinds = [o.get("kind") for o in ((entry or {}).get("reading") or {}).get("objections") or () if isinstance(o, dict)]
+    cfg = getattr(session, "cfg", None) or agent_config.DEFAULT_AGENT_SETTINGS
+    return objections.note([k for k in kinds if k], cfg, english=english) if kinds else None
+
+
 def reading_decides(session: Any, text: str, key: str, rules_said: Any) -> Any:
     """Roadmap C: one decision about the message `text`. With that decision's switch on and a usable checked reading of
     this message, the reading's answer; otherwise the word rules' (`rules_said`). Where the reading changes the outcome,
@@ -2361,8 +2371,11 @@ class CallSession:
         if again:
             told = None  # ("मैंने सब बता दिया, rate बताओ, और zip लगेगी?": no sorry and no question, only the zip)
         pending = PENDING_QUESTION_NOTE.format(question=open_q.text) if open_q is not None else None
+        # SUPER S1-4 (OBJECTION_POLICY, off): the pushback the message reading found, with the team's own answer to it
+        pushback = (objection_note(self, text, english) if settings.objection_policy and not no_calls and drug is None
+                    and not misheard and wait not in (HANG_UP_NOTE, CUT_OFF_NOTE, DELETE_REQUEST_NOTE) else None)
         return [n for n in (mood, no_calls, misheard, known, pending, company, qty, where, smell, language, cut, told,
-                            say_again, needs, near, wait, explain, again, last_words) if n]
+                            say_again, needs, near, pushback, wait, explain, again, last_words) if n]
 
     # ------------------------------------------------------------------ the whole message, before she answers it
     def _worth_reading(self, text: str, upto: int) -> bool:
@@ -2725,8 +2738,9 @@ class CallSession:
         the question ledger takes its questions from it. Never waited for, so nothing she says changes."""
         hearing_only = (not settings.message_reading and settings.reading_cant_hear
                         and not any(getattr(settings, READING_SWITCHES[k]) for k in ("asks", "told", "no_calls")))
-        if not (settings.message_reading or reading_switched_on()):
+        if not (settings.message_reading or reading_switched_on() or settings.objection_policy):
             return
+        hearing_only = hearing_only and not settings.objection_policy  # (S1-4 reads every message)
         if hearing_only and not message_reading.may_be_about_hearing(text):
             return  # roadmap B3 alone: the broad pre-check keeps the cost to lines that may be about hearing
         line = answering_line(self)
@@ -2754,7 +2768,7 @@ class CallSession:
         """Roadmap C cut-over: with a decision switch on, her reply waits for this message's reading, at most
         READING_DECIDES_SEC from when it started (then the word rules decide). How long it waited is kept."""
         now = getattr(self, "_reading_now", None)
-        if not reading_switched_on() or now is None or now[0] != text:
+        if not (reading_switched_on() or settings.objection_policy) or now is None or now[0] != text:
             return
         _, task, started = now
         left = READING_DECIDES_SEC - (time.monotonic() - started)
@@ -4614,6 +4628,9 @@ class CallSession:
                 "unusable": sum(e.get("reading") is None for e in self.owned.readings.values()), "differs": dict(differs),
                 # roadmap C cut-over: where a switched-on decision went by the reading instead of the rules
                 "used": dict(Counter(k for e in self.owned.readings.values() for k in (e.get("used") or {})))}
+            heard = objections.heard(self.owned.readings, self.cfg)  # SUPER S1-4: their pushback, and the team's answer
+            if heard:
+                metrics["objections_heard"] = heard
         if self.phone_line is not None:  # the phone line itself: how often it went down, the longest gap in their sound
             metrics.update({"line_drops": self.phone_line.drops, "line_packets": self.phone_line.packets,
                             "line_gap_ms": int(self.phone_line.longest_gap * 1000)})

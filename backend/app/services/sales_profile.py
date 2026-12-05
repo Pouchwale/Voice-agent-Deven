@@ -14,8 +14,9 @@ state (call_state.CallState.to_dict()), so it can be rebuilt for any saved call:
 - the flags: Do-Not-Call.
 
 Every slot says how it is known (told / unsure / settled / earlier / mentioned), the customer line it came from and their
-words. A field nobody could fill is listed as missing, never guessed. Business type, budget and the customer's role in
-the decision have no reader yet: they stay missing until roadmap C's reading (S1-4) supplies them. The profile changes
+words. A field nobody could fill is listed as missing, never guessed. Budget, the customer's role in the decision and
+pushback such as price, MOQ or a supplier (SUPER S1-4) come only from roadmap C's checked reading, which is off until its
+paid evaluation: until then they stay missing. The business stage comes from the call notes. The profile changes
 nothing the call does: it is measurement, saved with the call state and read by the lead engine (S1-2).
 """
 from __future__ import annotations
@@ -57,6 +58,7 @@ SIGNAL_TOPICS = {"rate": "asked the price", "date": "asked the delivery time", "
 # the after-call analysis's objection vocabulary (prompts.OBJECTION_TAGS): the same words, so the two can be compared
 WANTS_OBJECTION = {"no": "not_interested", "later": "call_later"}
 MAX_QUOTE = 120
+ROLE_TEXT = {"decides": "they decide", "advises": "someone else decides"}  # (message_reading.ROLES)
 
 _SAID = re.compile(r'they said "(.+)"')
 _PLAN_PIECES = re.compile(r"(\d[\d,]*)(?:to(\d[\d,]*))?")
@@ -118,6 +120,13 @@ def _messages(state: dict[str, Any]) -> list[dict[str, Any]]:
     """The customer's lines with words, in order (discarded noise has none worth reading)."""
     out = [m for m in state.get("messages") or () if isinstance(m, dict) and _clean(str(m.get("text") or ""))]
     return sorted(out, key=lambda m: int(m.get("id") or 0))
+
+
+def _whole(message: dict[str, Any]) -> dict[str, Any]:
+    """Roadmap C's checked reading of the line, {} when it has none."""
+    entry = (message.get("reading") or {}).get("message")
+    reading = entry.get("reading") if isinstance(entry, dict) else None
+    return reading if isinstance(reading, dict) else {}
 
 
 def _wants(message: dict[str, Any]) -> str:
@@ -219,6 +228,15 @@ def build(state: dict[str, Any]) -> SalesProfile:
             objections.append(Note(WANTS_OBJECTION[wants], line, quote, source))
         if wants == "later":
             slots["callback"] = Slot("callback", "asked to be called later", "told", line, quote, source)
+        whole = _whole(m)  # SUPER S1-4: the reading's pushback, budget and role, each with their words (checked)
+        for o in whole.get("objections") or ():
+            if isinstance(o, dict) and o.get("kind") and all(x.kind != o["kind"] for x in objections):
+                objections.append(Note(str(o["kind"]), line, _quote(str(o.get("quote") or "")), "reading"))
+        if whole.get("budget_words"):
+            slots["budget"] = Slot("budget", _quote(str(whole["budget_words"])), "told", line, quote, "reading")
+        if whole.get("role") in ROLE_TEXT:
+            slots["decision_role"] = Slot("decision_role", ROLE_TEXT[whole["role"]], "told", line,
+                                          _quote(str(whole.get("role_words") or "")) or quote, "reading")
         if _KIT.search(str(m.get("text") or "")) and wants not in ("no", "no_calls"):
             slots.setdefault("sample", Slot("sample", "talked about the sample kit", "mentioned", line, quote, "words"))
 
