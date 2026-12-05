@@ -176,6 +176,23 @@ def test_the_tag_names_the_call_and_its_line():
     assert asyncio.run(scenario()) == " [call call-x line 3]"
 
 
+def test_a_customer_line_that_begins_tags_the_log_lines_that_follow():
+    """G10 (integration): the session opens a customer line -> log lines from then on name it."""
+    import types
+
+    from app.services import resilience
+    from app.services.session import CallSession
+
+    fake = types.SimpleNamespace(_open_line=None, lines=[{"n": 1}], _ms=lambda now: 0)
+
+    async def scenario():
+        resilience.in_call("call-y")
+        line = CallSession._line_begins(fake, 0.0)
+        return line["n"], resilience.current()
+
+    assert asyncio.run(scenario()) == (2, ("call-y", 2))
+
+
 # ---------------------------------------------------------------- an unreadable answer from Vobiz is not the lead's fault
 def test_a_vobiz_dial_answered_with_no_json_keeps_the_leads_attempt(monkeypatch):
     """Before: a 2xx reply that wasn't JSON (a proxy's HTML page, an empty body) raised a bare ValueError, which counts

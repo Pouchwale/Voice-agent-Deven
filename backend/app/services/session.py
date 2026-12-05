@@ -50,6 +50,7 @@ from . import lead_engine, objections, sales_profile
 from . import final_gate
 from . import early_reply
 from . import end_of_turn
+from . import resilience  # SUPER S3-4 G10 (integration): log lines name the customer line
 from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
                     voiced_share)
 from .endings import _SPLIT as _PUNCT  # (the same word split as endings: one pattern, not two; S1-5)
@@ -2722,6 +2723,7 @@ class CallSession:
         if self._open_line is None:
             self._open_line = {"n": len(self.lines) + 1, "at_ms": self._ms(now), "what": None}
             self.lines.append(self._open_line)
+        resilience.on_line(self._open_line["n"])
         return self._open_line
 
     def _line_is(self, line: dict[str, Any] | None, what: str, text: str = "") -> None:

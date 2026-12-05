@@ -147,6 +147,24 @@
    "frozen_on": "2026-12-05",
    "readers": [],
    "note": "The replay gate's written conversations (an order, a bye to a child, don't call, small order, already told, can't hear, expert, correction, guard, English). Written by the chat that knows the rules: seen."
+  },
+  {
+   "name": "stt-bench-lines-2026-12-05",
+   "status": "pending",
+   "path": "C:/Users/deven/.claude/projects/d--GP3-Voice-Agent/audit-2026-12-02/super/s2/stt-bench/lines.json",
+   "private": true,
+   "sha256": null,
+   "items": 40,
+   "labelled_by": "nobody yet (the private page super/s2/stt-bench/sheet.html gives labels.json)",
+   "frozen_on": null,
+   "note": "40 real customer lines (copies) for the speech-recognition benchmark (SUPER S2-3, tools/stt_bench.py). Its unlabelled run already decided STT_KEYTERMS stays off, so once labelled it is seen, not held out.",
+   "readers": [
+    "backend/tests/test_stt_bench.py",
+    "backend/tools/stt_bench.py"
+   ],
+   "match": [
+    "super/s2/stt-bench"
+   ]
   }
  ]
 }
