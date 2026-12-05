@@ -713,7 +713,19 @@ def _steps(run: Run, state: dict, state_file: Path, ctx: dict, folder: Path, dry
         spec = {"module": step.module, "argv": argv, "dry": dry, "model": ctx["model"] if "model" in run.needs else None,
                 "dir": str(folder), "step": step.name, "db": ctx["db"], "env_file": ctx.get("env_file"),
                 "run_id": state.get("run_id", run.name), "attempt": ctx["attempt"], "fake_fail": ctx["fake_fail"]}
-        used = _child(spec, python)
+        try:
+            used = _child(spec, python)
+        except KeyboardInterrupt:  # Ctrl+C: what the step's requests spent (its own log) is saved before stopping
+            used = {**_logged(folder / "requests.csv", spec), "exit": "interrupted",
+                    "stopped": "interrupted (Ctrl+C): continue with --resume"}
+            state["steps"][step.name] = {**used, "done": False}
+            if done:
+                earlier = state.setdefault("earlier", {"requests": 0, "tokens": 0, "usd": 0.0})
+                for k in earlier:
+                    earlier[k] = round(earlier[k] + done.get(k, 0), 4)
+            state["stopped"] = used["stopped"]
+            state_file.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+            raise
         used["done"] = used.get("exit") in (0, None) and not used.get("stopped")
         if done:  # (an earlier, stopped attempt of this step: what it used still counts)
             earlier = state.setdefault("earlier", {"requests": 0, "tokens": 0, "usd": 0.0})

@@ -2,11 +2,27 @@
 address that routes nowhere) and prints what happened. With "openai" it does what a careless tool would: builds an
 OpenAI client with a real-looking key and asks it something, sync and async, and prints where the answers came from."""
 import asyncio
+import os
 import socket
 import sys
+from pathlib import Path
+
+
+BACKEND = Path(__file__).resolve().parents[1]  # (like the real tools: paid_run points it at the run's folder)
 
 
 def main() -> None:
+    if sys.argv[1:] == ["env"]:  # what a real tool does with backend/.env (it reads it with its own open())
+        env = {}
+        for line in open(BACKEND / ".env", encoding="utf-8"):
+            if "=" in line:
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.strip()
+        print("PROBE key read:", env.get("OPENAI_API_KEY", "").startswith("sk-"))
+        print("PROBE model:", env.get("OPENAI_MODEL"))
+        print("PROBE key in process env:", "SENTINEL" in os.environ.get("OPENAI_API_KEY", ""))
+        print("PROBE effort env:", os.environ.get("LLM_REASONING_EFFORT"))
+        return
     if sys.argv[1:] == ["openai"]:
         import openai
         client = openai.OpenAI(api_key="sk-proj-looks-real-but-is-not")
