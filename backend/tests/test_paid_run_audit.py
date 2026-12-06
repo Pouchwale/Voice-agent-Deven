@@ -213,3 +213,17 @@ def test_the_live_env_is_read_in_memory_and_never_copied_or_logged(tmp_path):
         if f.is_file():
             assert secret not in f.read_text(encoding="utf-8", errors="ignore"), f
             assert f.name != ".env", f
+
+
+def test_the_speed_test_reads_the_settings_from_the_database_copy_not_from_heer(tmp_path):
+    """A real run must not need (or touch) the live backend: llm_compare's settings come from the copy."""
+    db = _db(tmp_path / "live.db")
+    con = __import__("sqlite3").connect(db)
+    con.execute("update agent_settings set data = json_set(data, '$.company_name', 'Copy Pouch Co') where id = 1")
+    con.commit()
+    con.close()
+    spec = {"module": "tests.paid_run_probe", "argv": ["settings"], "dry": False, "model": None, "dir": str(tmp_path),
+            "step": "probe", "db": str(db), "env_file": None, "run_id": "t", "attempt": "a"}
+    assert paid_run._child(spec, sys.executable)["exit"] == 0
+    log = (tmp_path / "probe.log").read_text(encoding="utf-8")
+    assert "PROBE settings company: Copy Pouch Co" in log and "PROBE other url: NetworkRefused" in log

@@ -12,6 +12,17 @@ BACKEND = Path(__file__).resolve().parents[1]  # (like the real tools: paid_run 
 
 
 def main() -> None:
+    if sys.argv[1:] == ["settings"]:  # what llm_compare does: the saved settings from Heer's API
+        import json
+        import urllib.request
+        cfg = json.load(urllib.request.urlopen("http://127.0.0.1:8100/api/settings", timeout=5))
+        print("PROBE settings company:", cfg.get("company_name"))
+        try:
+            urllib.request.urlopen("http://127.0.0.1:8100/api/calls/active", timeout=2)
+            print("PROBE other url: reached")
+        except Exception as e:  # noqa: BLE001
+            print("PROBE other url:", type(e).__name__)
+        return
     if sys.argv[1:] == ["env"]:  # what a real tool does with backend/.env (it reads it with its own open())
         env = {}
         for line in open(BACKEND / ".env", encoding="utf-8"):
