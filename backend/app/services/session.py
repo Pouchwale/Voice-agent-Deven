@@ -114,8 +114,8 @@ from .session_asks import (PRINT_TECH_NOTE, WANTS_TO_SPEAK_WORDS, WHOLE_QUESTION
     has_no_design, is_our_pitch, kit_place, kit_was_offered, location_note, needs_expert, order_note, place_told,
     pushes_back_on_team, says_a_time, under_minimum, unsure_of_the_type, wants_detail, wants_our_expert,
     wants_to_speak, with_our_name)
-from .session_plan import (Meant, Pressed, _CAN_YOU_HEAR, all_of_it, answer_kind, call_plan, drug_refused,
-    later_lines, nothing_to_ask, pressed, read_first, refusal_reply, their_products, told_already, wants_now)
+from .session_plan import (Meant, Pressed, _CAN_YOU_HEAR, all_of_it, answer_kind, below_smallest_order, call_plan,
+    drug_refused, later_lines, nothing_to_ask, pressed, read_first, refusal_reply, their_products, told_already, wants_now)
 from .session_rules import (ANYTHING_ELSE_WORDS, _ABOUT_KIT, _ABOUT_NEXT_STEP, _BARE_THANKS, _CLOSES, _DAYS_SAID,
     _FOR_A_POUCH, _OFFERS_KIT, _OUR_TEAM, _REACHES_THEM, _ReplyRules, _SAID_NEXT_STEP, _SAMPLE, _SORRY, _WILL, _WOW,
     _asks, _when_said, breaks_refusal, call_ending, gives_next_step, no_wow, not_needed, sorry_once)

@@ -204,6 +204,11 @@ class Settings(BaseSettings):
     # partial is used) and later when it trails off (a hesitation 1.5 s, a connector 1.2 s): services/end_of_turn.py.
     # Off: as before.
     end_of_turn_v1: bool = False
+    # Area 4 of the brief (next best question): her next question puts the ones that decide the lead first (product,
+    # quantity, timeline, then the team's order), and once their quantity is below the smallest order we make she asks
+    # no more detail questions (design, type, size, supplier...). Off: the team's order, as before. Changes what she
+    # asks, so it waits for test calls.
+    next_question_v1: bool = False
     # SUPER S3-4: a reply stream that stops sending words for this many seconds after it began is given up (a stall
     # used to last until the AI client's 20 s read timeout: dead air on the call). 0 = off, as before. Changes when
     # she speaks, so it waits for test calls; 5 is the suggested value.

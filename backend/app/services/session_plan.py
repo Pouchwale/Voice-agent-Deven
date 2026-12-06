@@ -8,9 +8,11 @@ import functools
 import re
 from typing import Any, NamedTuple
 
+from ..config import get_settings
 from . import call_memory, pressing
 from .endings import (asked_no_calls, Ending, maybe_no, no_calls_if, not_now, nothing_more, only_agrees, says_bye,
     turns_us_down, wants_to_end_call, wrong_number)
+from .knowledge import moq_rule, special_types
 from .line_reader import products_said, worth_reading
 from .line_talk import cant_hear as didnt_get_it
 from .order_size import order_so_far, OrderRead, suggested_types, types_named, types_refused
@@ -47,12 +49,32 @@ def call_plan(before: list[dict[str, Any]], text: str, cfg: dict[str, Any], note
     if order.pieces:
         low, high = order.pieces
         pieces = f"{low:,}" if low == high else f"{low:,} to {high:,}"
+    first, skip = (), frozenset()
+    if get_settings().next_question_v1:
+        first = call_memory.DECIDING_FIRST
+        if below_smallest_order(order.pieces, order.types, order.unclear is not None, cfg):
+            skip = call_memory.DETAIL_TOPICS
     return call_memory.plan(
         cfg, before, text, notes, kind=answer_kind, pieces=pieces, types=order.types, suggested=suggested,
         refused=types_refused(text), repeat=bool(hello_check(text)) or didnt_get_it(text),
         check_pieces=order.unclear is not None, kit_offered=kit_was_offered(before),
         time_given=any(says_a_time(said) for said in theirs), new_product=new_product(theirs),
-        items=their_products(theirs, notes))
+        items=their_products(theirs, notes), first=first, skip=skip)
+
+
+def below_smallest_order(pieces: tuple[int, int] | None, types: frozenset[str], unclear: bool,
+                         cfg: dict[str, Any]) -> bool:
+    """NEXT_QUESTION_V1: their whole order, even at its highest, is below the smallest order the knowledge base says we
+    make, so no more detail is worth asking. Never when the number is in doubt, when the knowledge base states no MOQ
+    the usual way, or for a pouch type with its own minimum (our expert decides those: lead_engine.quantity_check).
+    The whole order is compared (not per design): if all of it is below the smallest order, every design is too."""
+    rule = moq_rule(cfg)
+    if not pieces or unclear or rule is None:
+        return False
+    special = special_types(cfg)
+    if special and types & special[0]:
+        return False
+    return pieces[1] < rule[0]
 
 def their_products(theirs: list[str], notes: call_memory.Memory = call_memory.EMPTY) -> tuple[str, ...]:
     """The separate products they named: from the notes, else from their newest plain list of them ("chilli and
