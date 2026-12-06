@@ -5,7 +5,8 @@ On the labelling page (frontend /review/labels) a team member opens a call and, 
 - writes what was really said, when speech recognition got it wrong (word error rate);
 - ticks what the line does: asks us something, tells us something, "I already told you", can't hear her, only checks
   the line, "don't call me", the pushback it raises (message_reading.OBJECTION_KINDS), whether it speaks of a budget,
-  and the speaker's part in the decision (message_reading.ROLES);
+  and the speaker's part in the decision (message_reading.ROLES); on a line with pushback, whether her reply (shown
+  under the line) handled it: yes / no / can't tell ("reply_ok", scored by services/objection_scoring.py);
 and for the whole call gives the right lead priority (lead_engine.PRIORITIES) and the real outcome when known
 (outcomes.STAGES). The 40 lines of the STT benchmark (SUPER S2-3) are the first transcript task.
 
@@ -98,6 +99,11 @@ def check_reading(raw: Any) -> dict[str, Any]:
     if role not in ROLES:
         raise LabelError(f"Unknown role: choose from {', '.join(ROLES)}.")
     out["role"] = role
+    reply_ok = raw.get("reply_ok")
+    if reply_ok is not None and not isinstance(reply_ok, bool):
+        raise LabelError("Her reply: yes, no, or leave it as can't tell.")
+    if isinstance(reply_ok, bool) and out["objections"]:  # (only a line with pushback has a reply to judge)
+        out["reply_ok"] = reply_ok
     return out
 
 
@@ -201,8 +207,9 @@ def list_calls(db: Session, by: str | None = None, limit: int = 200) -> list[dic
 
 
 def call_task(db: Session, call_id: int, by: str) -> dict[str, Any]:
-    """One call for one person: its customer lines with what she said just before each, and only THIS person's
-    labels (never another's, the engine's priority or the AI's reading)."""
+    """One call for one person: its customer lines with what she said just before and just after each ("after": None
+    when the customer spoke again first), and only THIS person's labels (never another's, the engine's priority or
+    the AI's reading)."""
     call = db.get(Call, call_id)
     if call is None:
         raise LabelError("Call not found.", 404)
@@ -213,12 +220,15 @@ def call_task(db: Session, call_id: int, by: str) -> dict[str, Any]:
     for t in _customer_turns(db, call_id):
         if t.role == "agent":
             before = t.text
+            if lines and not lines[-1]["after"]:  # her first line after the NEWEST customer line: an earlier line
+                lines[-1]["after"] = t.text      # the customer followed up on never gets one (it stays None)
             continue
         if t.role != "user":
             continue
         n += 1
         item = f"turn:{t.id}"
         lines.append({"turn_id": t.id, "n": t.line_n or n, "text": t.text, "offset_ms": t.offset_ms, "before": before,
+                      "after": None,
                       "transcript": own.get(("transcript", item)), "reading": own.get(("reading", item)),
                       "others": others[("reading", item)]})
     lead = db.get(Lead, call.lead_id) if call.lead_id else None
