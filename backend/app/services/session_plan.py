@@ -9,7 +9,7 @@ import re
 from typing import Any, NamedTuple
 
 from ..config import get_settings
-from . import call_memory, pressing
+from . import call_memory, earlier_calls, pressing
 from .endings import (asked_no_calls, Ending, maybe_no, no_calls_if, not_now, nothing_more, only_agrees, says_bye,
     turns_us_down, wants_to_end_call, wrong_number)
 from .knowledge import moq_rule, special_types
@@ -59,7 +59,8 @@ def call_plan(before: list[dict[str, Any]], text: str, cfg: dict[str, Any], note
         refused=types_refused(text), repeat=bool(hello_check(text)) or didnt_get_it(text),
         check_pieces=order.unclear is not None, kit_offered=kit_was_offered(before),
         time_given=any(says_a_time(said) for said in theirs), new_product=new_product(theirs),
-        items=their_products(theirs, notes), first=first, skip=skip)
+        items=their_products(theirs, notes), first=first, skip=skip,
+        **(dict(zip(("gone", "gone_now"), earlier_calls.taken_back(theirs, notes.earlier))) if notes.earlier else {}))
 
 
 def below_smallest_order(pieces: tuple[int, int] | None, types: frozenset[str], unclear: bool,

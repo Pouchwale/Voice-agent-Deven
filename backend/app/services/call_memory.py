@@ -646,7 +646,8 @@ def plan(cfg: dict[str, Any], history: list[dict[str, Any]], text: str, notes: M
          pieces: str | None = None, types: frozenset[str] = frozenset(), suggested: bool = False,
          refused: frozenset[str] = frozenset(), repeat: bool = False, check_pieces: bool = False,
          kit_offered: bool = False, time_given: bool = False, new_product: bool = False,
-         items: tuple[str, ...] = (), first: tuple[str, ...] = (), skip: frozenset[str] = frozenset()) -> Plan:
+         items: tuple[str, ...] = (), first: tuple[str, ...] = (), skip: frozenset[str] = frozenset(),
+         gone: frozenset[str] = frozenset(), gone_now: frozenset[str] = frozenset()) -> Plan:
     """What is settled and what she asks next, for the customer's line `text` (`history` is everything before it).
 
     pieces, types: the order as order_size reads it (suggested: the type is one she suggested and they didn't turn down;
@@ -655,7 +656,9 @@ def plan(cfg: dict[str, Any], history: list[dict[str, Any]], text: str, notes: M
     product we refuse they named another one (a refused one is never shown as theirs: refused.py). items: the separate
     products they named: two or more normally mean as many designs, unless they say how many themselves. first: these
     topics are asked before the rest (the rest keep the team's order); skip: topics not asked at all (NEXT_QUESTION_V1;
-    both empty: the team's order, as before)."""
+    both empty: the team's order, as before). gone: topics an earlier call told that this call's customer has taken back
+    (earlier_calls.taken_back): the earlier fact no longer settles them; gone_now: the ones their newest line took back,
+    which this reply neither shows as settled nor asks about."""
     *past, now = exchanges([*history, {"role": "user", "content": text}])
     repeat = repeat or now.only_line
     asked: dict[str, int] = {}
@@ -714,11 +717,16 @@ def plan(cfg: dict[str, Any], history: list[dict[str, Any]], text: str, notes: M
     if len(items) > 1:
         settled.setdefault("designs", f"{len(items)}, one for each product ({', '.join(items)}): this is what you "
                                       "understood, so if they say another number, use theirs")
+    taken_back_now: set[str] = set()
     for e in notes.earlier:  # told on an earlier call (D2): settled unless this call has it (a line below may reopen it)
+        if e.topic in gone and e.topic not in gone_now:
+            continue  # they took it back earlier in this call: open again, unless this call's own notes have it
         if (e.topic in TOPICS and e.topic not in DAY_RELATIVE and e.topic not in settled and e.topic not in just_answered
                 and not (e.topic == "product" and names_drug(e.value) is not None)):
             settled[e.topic] = ("told on an earlier call" if e.topic in NEVER_SHOWN or not e.value
                                 else f"from an earlier call: {e.value}")
+            if e.topic in gone_now:
+                taken_back_now.add(e.topic)  # settled for the question list below, then taken out: not shown, not asked
     capped: dict[str, int] = {}
     for key, n in asked.items():
         if n >= MAX_ASKS and key not in settled:
@@ -744,7 +752,7 @@ def plan(cfg: dict[str, Any], history: list[dict[str, Any]], text: str, notes: M
         again |= now.asked
     if check_pieces:
         again |= {"pieces", "designs"}
-    for key in again:  # she may talk about these, but code doesn't bring them up
+    for key in (*again, *taken_back_now):  # she may talk about these, but code doesn't bring them up
         settled.pop(key, None)
     if skip:
         todo = [key for key in todo if key not in skip]
@@ -924,6 +932,9 @@ def memory_note(p: Plan, cfg: dict[str, Any], english: bool, *, may_ask: bool = 
         return None
     parts = ["YOUR NOTES OF THIS CALL (the conversation above is the source). Everything here is settled: never ask for it "
              "again in any words, not even together with another question, and don't read these notes out."]
+    if any(": from an earlier call: " in line for line in shown):  # (Remember earlier calls: tests/test_returning_customer)
+        parts.append("A line marked \"from an earlier call\" is what they said on another day: if they say something "
+                     "different now, what they say now wins, and you never go back to the earlier one.")
     parts += shown
     todo = [k for k in (p.next, *p.later) if k]
     if not may_ask:
