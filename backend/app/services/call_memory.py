@@ -150,6 +150,36 @@ def _counts_pieces(text: str) -> bool:
     return any(not n.ruled_out for n in numbers_said(text))
 
 
+# A question of hers that none of the topics' phrasings above recognise is recognised by what it is about (call 111,
+# 7 Dec: "By when do you think / do you expect your design to be ready?" was asked 7 times: none of its wordings was
+# known, so the asks were never counted, the 2-ask limit never applied and the last check never replaced it). Subject
+# words in Hindi and English, so a new wording of a known question still counts. Only for a sentence that asks.
+_DESIGN_WORD = r"(?:design|designs?|artwork|डिज़ाइन|डिजाइन|डिज़ायन)"
+_SUBJECTS: tuple[tuple[str, re.Pattern], ...] = (
+    ("designs", _rx(rf"{_B}(?:how\s+many|कितन[ेीा])\s+(?:\S+\s+){{0,3}}?(?:designs|flavou?rs|variants|skus|डिज़ाइन्स){_E}")),
+    ("design_when", _rx(rf"{_DESIGN_WORD}.*(?:{_B}(?:when|by\s+when|how\s+long|how\s+soon|कब|कितने\s+दिन){_E})"
+                       rf"|(?:{_B}(?:when|by\s+when|how\s+long|how\s+soon|कब){_E}).*{_DESIGN_WORD}")),
+    ("design", _rx(rf"{_DESIGN_WORD}.*{_B}(?:ready|रेडी|तैयार|done|prepared|finali[sz]ed|have|got|बन\S*|है){_E}"
+                  rf"|{_B}(?:have|got)\s+(?:a|your|the)\s+{_DESIGN_WORD}")),
+    ("pieces", _rx(rf"{_B}(?:pieces|quantity|quantities|pcs|units|क्वांटिटी|पीस|मात्रा){_E}")),
+    ("size", _rx(rf"{_B}(?:size|sizes|साइज़|साइज|dimensions?|grams?|ग्राम|weight|वज़न){_E}")),
+    ("supplier", _rx(rf"{_B}(?:supplier|vendor|सप्लायर|वेंडर){_E}")),
+    ("packaging_now", _rx(rf"{_B}(?:packaging|पैकेजिंग|packing|पैकिंग){_E}.*{_B}(?:using|use|currently|now|अभी|इस्तेमाल|यूज़){_E}")),
+    ("company", _rx(rf"{_B}(?:company|brand|business|firm|कंपनी|कम्पनी|ब्रांड|बिज़नेस){_E}.*{_B}(?:name|called|नाम){_E}"
+                   rf"|{_B}(?:name|नाम){_E}.*{_B}(?:company|brand|business|firm|कंपनी|कम्पनी|ब्रांड|बिज़नेस){_E}")),
+    ("type", _rx(rf"{_B}(?:pouch|पाउच)\s+(?:type|style|kind)|{_B}(?:type|kind|style)\s+of\s+(?:pouch|packaging){_E}"
+                rf"|{_B}(?:टाइप){_E}")),
+    ("date", _rx(rf"{_B}(?:timeline|deadline|टाइमलाइन|डेडलाइन){_E}|{_B}(?:by\s+when|when)\s+(?:\S+\s+){{0,4}}?"
+                rf"(?:need|require|want)\b|{_B}कब\s+(?:तक\s+)?(?:\S+\s+){{0,2}}?(?:चाहिए|चाहिये|ज़रूरत|जरूरत){_E}")),
+    ("product", _rx(rf"{_B}(?:product|products|प्रोडक्ट){_E}")),
+)
+
+
+def _by_subject(s: str) -> set[str]:
+    """The topic a question is about by its subject words (the first that fits, most specific first)."""
+    return next(({key} for key, rx in _SUBJECTS if rx.search(s)), set())
+
+
 @lru_cache(maxsize=4096)
 def topics_asked(sentence: str) -> frozenset[str]:
     """The topics a sentence of hers asks about ("अच्छा जी, आपकी quantity कितनी होगी?" -> pieces). Saying back what they
@@ -158,6 +188,8 @@ def topics_asked(sentence: str) -> frozenset[str]:
     if not s or not _ASKS_WORD.search(s) or asks_anything_else(s):
         return frozenset()
     found = {key for key, t in TOPICS.items() if t.asks.search(s)} | {key for key, rx in _OFFERS.items() if rx.search(s)}
+    if not found:  # (it asks: _ASKS_WORD above) a wording none of the phrasings knows: by its subject (call 111)
+        found = _by_subject(s)
     if "supplier" in found:
         found -= {"company", "packaging_now"}  # "किस company की packaging use कर रहे हैं?"
     if "design_when" in found and not re.search(r"ready\s+है|तैयार\s+है|is\s+your", s, re.IGNORECASE):

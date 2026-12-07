@@ -190,6 +190,30 @@ def _when_said(sentence: str) -> frozenset[str]:
     clock = says_a_time(s) or "बजे" in words or bool(re.search(r"\b(?:am|pm|between)\b", s))
     return frozenset(w for w in words if w in _DAYS_SAID or (clock and re.fullmatch(SPOKEN_NUMBER, w, re.IGNORECASE)))
 
+SAME_QUESTION = 0.6  # word overlap (Jaccard) above which two questions of hers are the same question (review evidence)
+
+
+def _words_of(text: str) -> set[str]:
+    return {w for w in _norm_words(unicodedata.normalize("NFC", text)) if w}
+
+
+def asked_often(sentence: str, her_lines: list[str]) -> int:
+    """How often she has already asked nearly this question in this call (any language, any topic): the same measure
+    the call review uses to find repeated questions (review/evidence.py: 60% of the words the same)."""
+    if not sentence.rstrip().endswith(("?", "？")) or call_memory._CANT_HEAR.search(sentence):
+        return 0  # (asking them to say it again, because she couldn't hear them, may come as often as needed)
+    mine = _words_of(sentence.rstrip("?？ "))
+    if len(mine) < 3:
+        return 0
+    n = 0
+    for line in her_lines:
+        if "?" in line or "？" in line:
+            theirs = _words_of(line.rstrip("?？ "))
+            if theirs and len(mine & theirs) / len(mine | theirs) >= SAME_QUESTION:
+                n += 1
+    return n
+
+
 def not_needed(sentence: str, spoken: list[str], rules: _ReplyRules) -> str | None:
     """Why a sentence of hers is left out (None: it is said). "repeated": she has said it already. "small_order": a call or
     a quote from our team for a quantity under our minimum, where there is none (the team, 2026-11-30). What they ask
@@ -201,6 +225,11 @@ def not_needed(sentence: str, spoken: list[str], rules: _ReplyRules) -> str | No
         return "repeated"
     if topics and topics <= frozenset().union(*(call_memory.topics_asked(s) for s in spoken)):
         return "repeated"  # "Pouch का size क्या होगा? क्या आपको size पता है?"
+    # never the same question a third time (call 111: "By when do you think your design will be ready?" 7 times), in
+    # any words or language; again only when they couldn't hear her (as call_memory.one_question allows)
+    if (not (didnt_get_it(rules.text) or hello_check(rules.text))
+            and asked_often(sentence, rules.her_lines) >= call_memory.MAX_ASKS):
+        return "same_question"
     if (rules.ending.ok or sentence.rstrip().endswith(("?", "？")) or didnt_get_it(rules.text) or hello_check(rules.text)
             or any(sentence == line for pair in SAFE_LINES.values() for line in pair)):
         return None  # (they didn't hear it: she says it again)

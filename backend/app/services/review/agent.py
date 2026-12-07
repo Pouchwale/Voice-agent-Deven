@@ -76,7 +76,7 @@ PROVING_FACTS: dict[str, set[str]] = {
     "many_questions": {"many_questions"},
     "slow_reply": {"slow_reply"},
     "talked_over": {"talked_over"},
-    "repeated_question": {"repeated_question", "asked_known"},
+    "repeated_question": {"repeated_question", "asked_known", "stuck_on_question"},
     "repeated_handover": {"repeated_handover"},
 }
 # These compare words (listening.py): they back a finding of the call's own review, but alone they prove nothing.
@@ -362,6 +362,37 @@ def _better(value: Any, category: str, kit_amount: int | None) -> tuple[str | No
     return line, None
 
 
+def _stuck_issues(pack: dict[str, Any], issues: list[dict[str, Any]], agents: dict[str, dict[str, Any]],
+                  texts: dict[str, str]) -> list[dict[str, Any]]:
+    """Every "stuck on one question" the evidence measured (evidence.py: the same question 3+ times) becomes a finding
+    of its own, made by code, when the reviewer didn't report it as a repeated question at one of those turns (call
+    111, 7 Dec: asked 7 times, reported once as a wrong next step). The cause is our code: the call's plan names the
+    next question and kept naming this one."""
+    out = []
+    for f in pack["facts"]:
+        if f.get("type") != "stuck_on_question" or f.get("turn") not in agents:
+            continue
+        turns = re.findall(r"\bT\d+\b", f["text"].split(":", 1)[-1].split('"', 1)[0])
+        if any(i["category"] == "repeated_question" and i["turn"] in turns for i in issues):
+            continue  # the reviewer reported it
+        quote = (re.findall(r'"(.*)"$', f["text"]) or [""])[0]
+        first = turns[0] if turns and turns[0] in texts else None
+        item = {"category": "repeated_question", "turn": f["turn"], "at": agents[f["turn"]]["at"], "quote": quote,
+                "facts": [f["id"]], "customer_reaction": None, "severity": 3,
+                "why": _clip(f"{f['text'].split(':', 1)[0]}: asked {len(turns)} times ({', '.join(turns)}) although "
+                             "the customer answered it or turned it aside each time.", 300),
+                "better": "Take their answer, even \"I don't know\" or \"I'll ask your team\", as the answer, and go on "
+                          "to the next open question or the next step.",
+                "cause": "code_rule",
+                "cause_proof": "Found by code (the same question 3 or more times); the call's plan names the question to "
+                               "ask next and kept naming this one.",
+                "by_code": True}
+        if first:
+            item["earlier"], item["earlier_text"] = first, _clip(texts[first], 200)
+        out.append(item)
+    return out
+
+
 def validate_call_review(raw: dict[str, Any], pack: dict[str, Any], told: str | None = None,
                          scoring: str | None = None, kit_amount: int | None = None) -> dict[str, Any]:
     """Keep only what the evidence proves. Returns the cleaned verdict with a `proof` note.
@@ -447,7 +478,8 @@ def validate_call_review(raw: dict[str, Any], pack: dict[str, Any], told: str | 
         if not_kept:
             dropped.append(not_kept)
         issues.append(item)
-    issues.sort(key=lambda i: -i["severity"])
+    issues[:0] = _stuck_issues(pack, issues, agents, texts)  # first: the 6-finding limit below never drops it
+    issues.sort(key=lambda i: -i["severity"])  # (stable: it stays ahead of the reviewer's other severity-3 findings)
 
     score_check = _score_check(raw.get("score_check"), pack, scoring, dropped)
     gaps = _knowledge_gaps(raw.get("knowledge_gaps"), pack, dropped, told)
@@ -1100,6 +1132,10 @@ async def _review(run_id: int, call_ids: list[int], cfg: dict[str, Any], model: 
     await publish()
 
 
+def _stuck_fact_ids(item: dict[str, Any]) -> set[str]:
+    return {f["id"] for f in ((item.get("pack") or {}).get("facts") or []) if f.get("type") == "stuck_on_question"}
+
+
 def _add_score_and_gap_lists(report: dict[str, Any], calls: dict[str, dict[str, Any]]) -> None:
     """For the team, gathered by code from the calls' proven checks (no AI here): calls whose after-call score
     disagrees with our lead-scoring rules (the review agent never edits those rules: the team decides), and the facts
@@ -1117,6 +1153,14 @@ def _add_score_and_gap_lists(report: dict[str, Any], calls: dict[str, dict[str, 
     report["score_mismatches"] = mismatches
     report["knowledge_gaps"] = gaps[:30]
     notes = report.setdefault("team_notes", [])
+    stuck = [(cid, it["lead"], i) for cid, it in calls.items()
+             for i in (it.get("evaluation") or {}).get("issues") or []
+             if i["category"] == "repeated_question" and any(f for f in i.get("facts") or []
+                                                              if f in _stuck_fact_ids(it))]
+    if stuck:
+        notes.insert(0, "Stuck on one question (found by code: the same question 3 or more times): " + "; ".join(
+            f"{cid} ({lead}) at {i['turn']}: {i['why'].split(' although')[0]}" for cid, lead, i in stuck[:6])
+            + ". The agent's question plan should have moved on: send these calls to whoever maintains the code.")
     if mismatches:
         notes.insert(0, f"The after-call lead score disagreed with our lead-scoring rules on {len(mismatches)} of "
                         f"{len(calls)} calls (listed below). Check the rules in Knowledge base -> Lead scoring.")

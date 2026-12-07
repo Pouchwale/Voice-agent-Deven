@@ -118,7 +118,8 @@ from .session_plan import (Meant, Pressed, _CAN_YOU_HEAR, all_of_it, answer_kind
     later_lines, nothing_to_ask, pressed, read_first, refusal_reply, their_products, told_already, wants_now)
 from .session_rules import (ANYTHING_ELSE_WORDS, _ABOUT_KIT, _ABOUT_NEXT_STEP, _BARE_THANKS, _CLOSES, _DAYS_SAID,
     _FOR_A_POUCH, _OFFERS_KIT, _OUR_TEAM, _REACHES_THEM, _ReplyRules, _SAID_NEXT_STEP, _SAMPLE, _SORRY, _WILL, _WOW,
-    _asks, _when_said, breaks_refusal, call_ending, gives_next_step, no_wow, not_needed, sorry_once)
+    SAME_QUESTION, _asks, _when_said, _words_of, asked_often, breaks_refusal, call_ending, gives_next_step, no_wow,
+    not_needed, sorry_once)
 
 
 UNFINISHED_GRACE_SEC = 0.7  # extra wait for the customer to finish such a sentence

@@ -51,10 +51,13 @@ _HANG_UP = _rx(
     rf"(?:रख|काट){_DO}{_E}|(?:cut|कट|बंद|end|disconnect|डिस्कनेक्ट)\s*(?:कर{_DO}){_E}"  # "phone रख दो", "call cut कर दीजिए"
     rf"|(?:रख(?:ता|ती|ते|\s+रहा|\s+रही|\s+रहे)|काट(?:ता|ती|ते|\s+रहा|\s+रही|\s+रहे))\s+(?:हूँ|हूं|हैं)"  # "phone रखता हूँ"
     rf")|{_B}(?:रख|काट){_DO}\s+(?:ना\s+|अब\s+)?{_PHONE}{_E}"
-    r"|\bhang\s+up\b|\b(?:end|cut|disconnect)\s+(?:the|this)\s+call\b|\bput\s+(?:the\s+)?phone\s+down\b")
+    r"|\bhang\s+up\b|\b(?:end|cut|disconnect|close|drop)\s+(?:the|this)\s+(?:call|line)\b|\bput\s+(?:the\s+)?phone\s+down\b"
+    r"|\bdisconnect\s+(?:now|it)\b")
 # "phone मत रखना", "call cut मत करो", "please don't hang up", "phone रखने से पहले rate बता दो", "why did you cut the call"
+# ("you can cut the call" is a customer letting her go (call 111, 7 Dec: she answered "I can't cut the call"): only
+# "you may" stays, for recorded messages ("When you have finished recording you may hang up")
 _NOT_HANG_UP = _rx(rf"{_B}(?:मत|नहीं|नही|ना|पहले|क्यों|क्यूँ|क्यूं){_E}|\b(?:don'?t|do\s+not|not|never|before|why|did|didn'?t|"
-                   r"you\s+may|you\s+can|when\s+you)\b")
+                   r"you\s+may|when\s+you)\b")
 _CLAUSE = re.compile(r"[।?!;,\n]|\.(?!\d)|\s(?:और|लेकिन|but|and|तो)\s")
 
 

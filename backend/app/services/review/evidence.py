@@ -24,6 +24,7 @@ from typing import Any
 from .listening import measure
 
 FRAME_S = 0.02            # 20 ms analysis frames
+STUCK_ASKS = 3            # the same question this often in one call: she is stuck on it (call 111: 7 times)
 SLOW_REPLY_S = 2.5        # the customer waited longer than this for the agent's answer (silence; the old turn measure)
 # The newer turn measure (heard_ms) starts at the customer's voice end, about 0.65 s earlier than the old one, and
 # ends when her answer itself plays (after any filler). 3.5 s flags about the slowest 10% of replies, as 2.5 s did on
@@ -250,6 +251,19 @@ def build_evidence(call: dict[str, Any], turns: list[dict[str, Any]], recording:
                 fact("repeated_question", f"The agent asked nearly the same question as in {earlier_id}.", a["id"])
                 break
         asked.append((a["id"], q))
+    # stuck on one question (call 111, 7 Dec: the design question 7 times; the review reported it once, as a wrong next
+    # step): one fact naming every ask, which the review must report (review/agent.py adds it when the reviewer didn't)
+    groups: list[list[tuple[str, str]]] = []
+    for turn_id, q in asked:
+        same = next((g for g in groups if any(_jaccard(q, other) >= 0.6 for _, other in g)), None)
+        if same is None:
+            groups.append([(turn_id, q)])
+        else:
+            same.append((turn_id, q))
+    for g in groups:
+        if len(g) >= STUCK_ASKS:
+            fact("stuck_on_question", f"Stuck on one question: the agent asked it {len(g)} times "
+                                      f"({', '.join(t for t, _ in g)}): \"{g[-1][1][:160]}\"", g[-1][0])
     for kind, text, turn_id in measure(items):  # how well she listened
         fact(kind, text, turn_id)
     for c in customers:
