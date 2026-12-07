@@ -603,6 +603,13 @@ async def read(history: list[dict[str, Any]], cfg: dict[str, Any], *, kind: Kind
 
 
 # ---------------------------------------------------------------- 2. the plan
+# NEXT_QUESTION_V1 (the brief's "dynamic next-best-question"): the topics that decide the lead (lead_engine: what they
+# need, whether the quantity meets our minimum, when) come before the rest of the team's order; and the detail topics a
+# lead below our smallest order no longer needs.
+DECIDING_FIRST = ("product", "pieces", "date")
+DETAIL_TOPICS = frozenset({"design", "design_when", "type", "packaging_now", "supplier", "designs", "size", "date"})
+
+
 class Plan(NamedTuple):
     settled: dict[str, str]      # topic -> what to show her ("": settled, nothing to show)
     capped: dict[str, int]       # settled only because she has asked it often enough -> how often
@@ -638,14 +645,16 @@ def plan(cfg: dict[str, Any], history: list[dict[str, Any]], text: str, notes: M
          pieces: str | None = None, types: frozenset[str] = frozenset(), suggested: bool = False,
          refused: frozenset[str] = frozenset(), repeat: bool = False, check_pieces: bool = False,
          kit_offered: bool = False, time_given: bool = False, new_product: bool = False,
-         items: tuple[str, ...] = ()) -> Plan:
+         items: tuple[str, ...] = (), first: tuple[str, ...] = (), skip: frozenset[str] = frozenset()) -> Plan:
     """What is settled and what she asks next, for the customer's line `text` (`history` is everything before it).
 
     pieces, types: the order as order_size reads it (suggested: the type is one she suggested and they didn't turn down;
     refused: the types this line turns down). repeat: they didn't hear her, so she says it again. check_pieces: the code
     has her ask about their number. kit_offered, time_given: already offered, a time already agreed. new_product: after a
     product we refuse they named another one (a refused one is never shown as theirs: refused.py). items: the separate
-    products they named: two or more normally mean as many designs, unless they say how many themselves."""
+    products they named: two or more normally mean as many designs, unless they say how many themselves. first: these
+    topics are asked before the rest (the rest keep the team's order); skip: topics not asked at all (NEXT_QUESTION_V1;
+    both empty: the team's order, as before)."""
     *past, now = exchanges([*history, {"role": "user", "content": text}])
     repeat = repeat or now.only_line
     asked: dict[str, int] = {}
@@ -736,6 +745,10 @@ def plan(cfg: dict[str, Any], history: list[dict[str, Any]], text: str, notes: M
         again |= {"pieces", "designs"}
     for key in again:  # she may talk about these, but code doesn't bring them up
         settled.pop(key, None)
+    if skip:
+        todo = [key for key in todo if key not in skip]
+    if first:  # (sorted() keeps the team's order among the rest)
+        todo = sorted(todo, key=lambda key: first.index(key) if key in first else len(first))
     return Plan(settled, capped, todo[0] if todo else None, tuple(todo[1:]))
 
 
