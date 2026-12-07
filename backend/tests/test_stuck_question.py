@@ -46,6 +46,8 @@ def test_a_new_wording_of_a_known_question_is_recognised(sentence, topic):
 @pytest.mark.parametrize("sentence", [
     "Could you say it again?", "Could you repeat what you said?", "Is there anything else you'd like to know?",
     "“Dustbin नहीं चाहिए” से आपका मतलब क्या है, माफ़ कीजिए?", "कहिए, क्या पूछना था?",
+    "दिवाली तक standup pouch सौ ग्राम में?",  # she says back what she understood: no new question
+    "किसी और product के लिए pouches चाहिए हों, तो बताइए।",  # after a refused product: the product's own phrasings decide
     "Our design library has many options.",  # not a question
 ])
 def test_no_topic_is_made_up_for_other_questions(sentence):

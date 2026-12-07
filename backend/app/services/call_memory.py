@@ -171,7 +171,8 @@ _SUBJECTS: tuple[tuple[str, re.Pattern], ...] = (
                 rf"|{_B}(?:टाइप){_E}")),
     ("date", _rx(rf"{_B}(?:timeline|deadline|टाइमलाइन|डेडलाइन){_E}|{_B}(?:by\s+when|when)\s+(?:\S+\s+){{0,4}}?"
                 rf"(?:need|require|want)\b|{_B}कब\s+(?:तक\s+)?(?:\S+\s+){{0,2}}?(?:चाहिए|चाहिये|ज़रूरत|जरूरत){_E}")),
-    ("product", _rx(rf"{_B}(?:product|products|प्रोडक्ट){_E}")),
+    # (not the product: its own phrasings are broad, and after a refused product she rightly asks for another one:
+    # counting that would close the topic, tests/test_refused.py)
 )
 
 
@@ -188,7 +189,9 @@ def topics_asked(sentence: str) -> frozenset[str]:
     if not s or not _ASKS_WORD.search(s) or asks_anything_else(s):
         return frozenset()
     found = {key for key, t in TOPICS.items() if t.asks.search(s)} | {key for key, rx in _OFFERS.items() if rx.search(s)}
-    if not found:  # (it asks: _ASKS_WORD above) a wording none of the phrasings knows: by its subject (call 111)
+    # (it asks: _ASKS_WORD above) a wording none of the phrasings knows: by its subject (call 111); not when it states a
+    # number: that says back what she understood ("दिवाली तक standup pouch सौ ग्राम में?"), as below for pieces
+    if not found and not _NUMBER.search(s):
         found = _by_subject(s)
     if "supplier" in found:
         found -= {"company", "packaging_now"}  # "किस company की packaging use कर रहे हैं?"
