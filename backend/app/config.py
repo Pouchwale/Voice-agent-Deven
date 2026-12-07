@@ -205,9 +205,10 @@ class Settings(BaseSettings):
     # Off: as before.
     end_of_turn_v1: bool = False
     # Area 4 of the brief (next best question): her next question puts the ones that decide the lead first (product,
-    # quantity, timeline, then the team's order), and once their quantity is below the smallest order we make she asks
-    # no more detail questions (design, type, size, supplier...). Off: the team's order, as before. Changes what she
-    # asks, so it waits for test calls.
+    # the company name, quantity, timeline, then the rest of the team's order: the user's order, 7 Dec), and once their
+    # quantity is below the smallest order we make she asks no more detail questions (design, type, size, supplier...;
+    # the company name she still asks). Off: the team's order, as before. Changes what she asks, so it waits for test
+    # calls.
     next_question_v1: bool = False
     # SUPER S3-4: a reply stream that stops sending words for this many seconds after it began is given up (a stall
     # used to last until the AI client's 20 s read timeout: dead air on the call). 0 = off, as before. Changes when

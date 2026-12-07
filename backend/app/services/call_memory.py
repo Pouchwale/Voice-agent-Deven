@@ -605,8 +605,9 @@ async def read(history: list[dict[str, Any]], cfg: dict[str, Any], *, kind: Kind
 # ---------------------------------------------------------------- 2. the plan
 # NEXT_QUESTION_V1 (the brief's "dynamic next-best-question"): the topics that decide the lead (lead_engine: what they
 # need, whether the quantity meets our minimum, when) come before the rest of the team's order; and the detail topics a
-# lead below our smallest order no longer needs.
-DECIDING_FIRST = ("product", "pieces", "date")
+# lead below our smallest order no longer needs. The company name stays ahead of quantity and timeline, and is still
+# asked below our smallest order (the user's decision, 7 Dec 2026).
+DECIDING_FIRST = ("product", "company", "pieces", "date")
 DETAIL_TOPICS = frozenset({"design", "design_when", "type", "packaging_now", "supplier", "designs", "size", "date"})
 
 

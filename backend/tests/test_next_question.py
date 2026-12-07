@@ -1,8 +1,10 @@
 """NEXT_QUESTION_V1 (the brief's area 4, "dynamic next-best-question"; the user's go, 6 Dec: built switched off).
 
 Before (and with the switch off): she asks the team's qualification questions in the team's order, skipping what is
-already settled. On: the questions that decide the lead (product, quantity, timeline) come first, the rest keep the
-team's order; and once their whole order is below the smallest order we make she asks no more detail questions.
+already settled. On: the questions that decide the lead come first (product, the company name, quantity, timeline: the
+user's order, 7 Dec: "Company name before quantity and timeline"), the rest keep the team's order; and once their whole
+order is below the smallest order we make she asks no more detail questions, but still the company name ("still ask
+company name").
 """
 from __future__ import annotations
 
@@ -40,16 +42,23 @@ def test_off_by_default_the_team_order_is_kept(monkeypatch):
 def test_on_the_deciding_questions_come_first_and_the_rest_keep_the_team_order(monkeypatch):
     plan = _plan("chips के लिए pouch चाहिए", True, monkeypatch)
     got = _order(plan)
-    assert got[:2] == ["pieces", "date"]  # product is settled: quantity, then the timeline
+    assert got[:3] == ["company", "pieces", "date"]  # product is settled: the company name, quantity, the timeline
     off = _order(_plan("chips के लिए pouch चाहिए", False, monkeypatch))
     assert sorted(got) == sorted(off)  # the same questions, only reordered
-    rest = [k for k in off if k not in ("pieces", "date")]
-    assert got[2:] == rest
+    rest = [k for k in off if k not in ("company", "pieces", "date")]
+    assert got[3:] == rest
+
+
+def test_the_company_name_comes_before_quantity_and_timeline():
+    """The user's decision, 7 Dec 2026."""
+    order = call_memory.DECIDING_FIRST
+    assert order.index("company") < order.index("pieces") < order.index("date")
+    assert "company" not in call_memory.DETAIL_TOPICS  # ... and it is still asked below our smallest order
 
 
 def test_on_a_settled_deciding_topic_is_not_asked_again(monkeypatch):
     got = _order(_plan("chips के लिए 2000 pieces चाहिए", True, monkeypatch))
-    assert "pieces" not in got and got[0] == "date"
+    assert "pieces" not in got and got[:2] == ["company", "date"]
 
 
 def test_on_below_our_smallest_order_no_detail_questions(monkeypatch):
