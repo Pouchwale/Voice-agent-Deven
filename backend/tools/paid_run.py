@@ -328,13 +328,19 @@ def _env_text(dry: bool, model: str | None, env_file: str | None = None) -> str:
 
 
 def _settings_of(db: str | None) -> dict:
+    """The saved settings of the database COPY, upgraded and filled as the app (and heer_fact_check) reads them."""
+    import copy
+
     from app.defaults import DEFAULT_AGENT_SETTINGS
-    cfg = dict(DEFAULT_AGENT_SETTINGS)
+    from app.services.agent_config import upgrade_saved
+    cfg = copy.deepcopy(DEFAULT_AGENT_SETTINGS)
     if db:
         try:
             con = sqlite3.connect(f"file:{Path(db).as_posix()}?mode=ro", uri=True)
             row = con.execute("select data from agent_settings order by id limit 1").fetchone()
-            cfg.update(json.loads(row[0]) if row else {})
+            saved = json.loads(row[0]) if row else {}
+            upgrade_saved(saved)
+            cfg.update({k: v for k, v in saved.items() if k in DEFAULT_AGENT_SETTINGS})
         except sqlite3.Error:
             pass
     return cfg
@@ -499,12 +505,15 @@ def _tool_step(spec: dict, approved: Callable) -> dict:
         view.mkdir(parents=True, exist_ok=True)
     if hasattr(mod, "approved"):
         mod.approved = approved
-    if spec["dry"]:
-        cfg = _settings_of(spec.get("db"))
+    # llm_compare reads the saved settings from Heer (port 8100): every step reads the same database copy instead, so
+    # a run never touches the live backend and doesn't need Heer to be up (dry and real alike)
+    cfg = _settings_of(spec.get("db"))
 
-        def urlopen(url: Any, *args: Any, **kwargs: Any) -> Any:  # llm_compare reads the saved settings from 8100
-            return io.BytesIO(json.dumps(cfg, ensure_ascii=False).encode("utf-8"))
-        urllib.request.urlopen = urlopen  # type: ignore[assignment]
+    def urlopen(url: Any, *args: Any, **kwargs: Any) -> Any:
+        if "127.0.0.1:8100/api/settings" not in str(getattr(url, "full_url", url)):
+            raise NetworkRefused(f"paid_run: only the settings are served from the database copy ({url!r})")
+        return io.BytesIO(json.dumps(cfg, ensure_ascii=False).encode("utf-8"))
+    urllib.request.urlopen = urlopen  # type: ignore[assignment]
     sys.argv = [spec["module"], *spec["argv"]]
     mod.main()
     return {}
@@ -713,7 +722,19 @@ def _steps(run: Run, state: dict, state_file: Path, ctx: dict, folder: Path, dry
         spec = {"module": step.module, "argv": argv, "dry": dry, "model": ctx["model"] if "model" in run.needs else None,
                 "dir": str(folder), "step": step.name, "db": ctx["db"], "env_file": ctx.get("env_file"),
                 "run_id": state.get("run_id", run.name), "attempt": ctx["attempt"], "fake_fail": ctx["fake_fail"]}
-        used = _child(spec, python)
+        try:
+            used = _child(spec, python)
+        except KeyboardInterrupt:  # Ctrl+C: what the step's requests spent (its own log) is saved before stopping
+            used = {**_logged(folder / "requests.csv", spec), "exit": "interrupted",
+                    "stopped": "interrupted (Ctrl+C): continue with --resume"}
+            state["steps"][step.name] = {**used, "done": False}
+            if done:
+                earlier = state.setdefault("earlier", {"requests": 0, "tokens": 0, "usd": 0.0})
+                for k in earlier:
+                    earlier[k] = round(earlier[k] + done.get(k, 0), 4)
+            state["stopped"] = used["stopped"]
+            state_file.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+            raise
         used["done"] = used.get("exit") in (0, None) and not used.get("stopped")
         if done:  # (an earlier, stopped attempt of this step: what it used still counts)
             earlier = state.setdefault("earlier", {"requests": 0, "tokens": 0, "usd": 0.0})

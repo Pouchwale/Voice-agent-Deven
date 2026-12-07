@@ -166,3 +166,64 @@ def test_every_run_says_what_it_checks_and_what_it_does_not():
     a4 = paid_runs.BY_NAME["a4-model"]
     assert any("real phone calls" in x for x in a4["not_validated"])
     assert any("OPENAI_MODEL" in x and "stays" in x for x in a4["not_validated"])  # nothing is switched by the run
+
+
+def test_ctrl_c_mid_step_keeps_what_the_step_spent_for_the_resume(tmp_path, monkeypatch):
+    def interrupted(spec: dict, python: str) -> dict:
+        with open(paid_run.Path(spec["dir"]) / "requests.csv", "a", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, paid_run.REQUEST_FIELDS)
+            if f.tell() == 0:
+                w.writeheader()
+            w.writerow({**dict.fromkeys(paid_run.REQUEST_FIELDS, ""), "attempt": spec["attempt"], "step": spec["step"],
+                        "input_tokens": "1000", "output_tokens": "100", "usd": "0.30"})
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(paid_run, "_child", interrupted)
+    kw = dict(dry=False, approved_by="Asha", db=_db(tmp_path / "live.db"), model=None, proposal=None, labels_file=None,
+              spending_file=None, root=tmp_path / "runs")
+    with pytest.raises(KeyboardInterrupt):
+        paid_run.execute(paid_run.RUNS["a4-model"], budget_usd=1.0, resume=False, **kw)
+    state = json.loads(next((tmp_path / "runs").iterdir()).joinpath("state.json").read_text(encoding="utf-8"))
+    assert state["steps"]["fact-check"]["usd"] == 0.3 and "Ctrl+C" in state["stopped"]
+    seen: list[dict] = []
+    monkeypatch.setattr(paid_run, "_child", lambda spec, python: seen.append(spec) or
+                        {"requests": 1, "tokens": 10, "usd": 0.01, "exit": 0, "stopped": ""})
+    paid_run.execute(paid_run.RUNS["a4-model"], budget_usd=None, resume=True, **kw)
+    first = seen[0]["argv"]
+    assert first[first.index("--max-usd") + 1] == "0.63"  # 90% of ($1.00 - $0.30 spent before Ctrl+C)
+
+
+def test_the_live_env_is_read_in_memory_and_never_copied_or_logged(tmp_path):
+    """A real-mode step reads the .env given (as the tools do, through their own open()): the key reaches the tool in
+    memory; no file of the run holds it, no .env is copied, and only the non-secret LLM settings reach the step's
+    process environment."""
+    secret = "sk-proj-SENTINEL-never-on-disk-42"
+    env = tmp_path / "live" / ".env"
+    env.parent.mkdir()
+    env.write_text(f"OPENAI_API_KEY={secret}\nOPENAI_MODEL=gpt-4.1-mini\nLLM_REASONING_EFFORT=none\n", encoding="utf-8")
+    run = tmp_path / "run"
+    run.mkdir()
+    spec = {"module": "tests.paid_run_probe", "argv": ["env"], "dry": False, "model": "gpt-6-luna", "dir": str(run),
+            "step": "probe", "db": None, "env_file": str(env), "run_id": "t", "attempt": "a"}
+    assert paid_run._child(spec, sys.executable)["exit"] == 0
+    log = (run / "probe.log").read_text(encoding="utf-8")
+    assert "PROBE key read: True" in log and "PROBE model: gpt-6-luna" in log
+    assert "PROBE key in process env: False" in log and "PROBE effort env: none" in log
+    for f in run.rglob("*"):
+        if f.is_file():
+            assert secret not in f.read_text(encoding="utf-8", errors="ignore"), f
+            assert f.name != ".env", f
+
+
+def test_the_speed_test_reads_the_settings_from_the_database_copy_not_from_heer(tmp_path):
+    """A real run must not need (or touch) the live backend: llm_compare's settings come from the copy."""
+    db = _db(tmp_path / "live.db")
+    con = __import__("sqlite3").connect(db)
+    con.execute("update agent_settings set data = json_set(data, '$.company_name', 'Copy Pouch Co') where id = 1")
+    con.commit()
+    con.close()
+    spec = {"module": "tests.paid_run_probe", "argv": ["settings"], "dry": False, "model": None, "dir": str(tmp_path),
+            "step": "probe", "db": str(db), "env_file": None, "run_id": "t", "attempt": "a"}
+    assert paid_run._child(spec, sys.executable)["exit"] == 0
+    log = (tmp_path / "probe.log").read_text(encoding="utf-8")
+    assert "PROBE settings company: Copy Pouch Co" in log and "PROBE other url: NetworkRefused" in log
