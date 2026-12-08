@@ -457,6 +457,9 @@ def test_inbound_greeting_no_hello_wait(monkeypatch):
             s.user_speaking = False
         await _wait(lambda: len(t.audio) > 0, timeout=5, step=0.005)
         delay = time.monotonic() - t0
+        # the greeting's line is written just after its first sound: hang up only once it is (the last assert reads
+        # it; hanging up at the first sound lost that race on a slow machine every time, and on GitHub on 8 Dec)
+        await _wait(lambda: s._agent_turn_db_id is not None, timeout=5, step=0.005)
         await s.end("manual_hangup")
         await asyncio.wait_for(run, timeout=5)
         return delay
