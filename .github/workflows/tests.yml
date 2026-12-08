@@ -40,7 +40,16 @@ jobs:
       - name: Install
         run: python -m pip install -r requirements.txt pytest-rerunfailures
       - name: Tests
-        run: python -m pytest -q -p no:cacheprovider --reruns 1 --reruns-delay 2 --durations=15
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m pytest -q -p no:cacheprovider --reruns 1 --reruns-delay 2 --durations=15 -rfE 2>&1 | tee pytest-output.txt
+      # The log needs a GitHub sign-in to read; annotations don't (the public API lists them). So a failed run names its
+      # failed tests there, with nothing but the test ids.
+      - name: Name the failed tests
+        if: failure()
+        shell: bash
+        run: grep -E '^(FAILED|ERROR) ' pytest-output.txt | head -20 | cut -c1-240 | sed 's/^/::error title=Failed test::/' || true
 
   frontend:
     name: Dashboard type check and lint
