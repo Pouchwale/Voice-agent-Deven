@@ -16,6 +16,8 @@ call, sentence by sentence, before the text reaches the voice:
   taken out where it can be.
 - moq_reason: a reason for our minimum ("..., क्योंकि print quality अच्छी रहती है", call 99). We weren't given one, so the
   sentence is cut before it and only the minimum is said.
+- off_topic: a joke, shayari or riddle, offered or told (off_topic.tells_joke; call 117, 8 Dec 2026: "joke मार सकती हूँ:
+  पाउच ने दुकानवाले से कहा ..."). She talks only about packaging.
 - untraceable_number (Settings: guard_numbers_traceable): a number said as a price, a size, a thickness, a percentage, a
   weight or volume, or a number of days, weeks, months or years, that is in none of her facts for this call, the
   customer's words, the code's notes for this turn or what she has said before. The checks above need a rupee or a
@@ -30,6 +32,7 @@ import re
 from dataclasses import dataclass
 
 from . import no_smell
+from .off_topic import tells_joke
 from .numbers import SPOKEN_NUMBER, hindi_number, numbers_in, spoken_numbers, spoken_values, unglue
 from .shipping_price import _NUM_WORD
 
@@ -80,6 +83,8 @@ SAFE_LINES = {
     # "आठ हज़ार pieces का order note कर लिया" to a changed quantity: what they said is noted, no order is
     "noted": ("जी, note कर लिया।", "Right, I have noted that."),
     "smell": no_smell.SAFE,
+    # a joke, offered or told
+    "off_topic": ("मैं सिर्फ़ packaging के बारे में बात कर सकती हूँ।", "I can only talk about packaging."),
     # a size, thickness, weight or percentage that is in none of her facts (untraceable_number)
     "spec": ("Exact size और specifications हमारे expert आपके product के हिसाब से बता देंगे।",
              "Our expert will tell you the exact size and specifications for your product."),
@@ -271,6 +276,8 @@ def guard_sentence(sentence: str, *, kit_amount: int | None, english: bool = Fal
     if said != sentence:
         safe, other = guard_sentence(said, kit_amount=kit_amount, english=english, theirs=theirs, allowed=allowed)
         return safe, other or "smell"
+    if tells_joke(sentence):
+        return SAFE_LINES["off_topic"][1 if english else 0], "off_topic"
     kind = None
     reason = _MOQ_REASON.match(sentence.strip())
     if (reason and len(reason.group("said").split()) >= 3 and not sentence.rstrip().endswith("?")

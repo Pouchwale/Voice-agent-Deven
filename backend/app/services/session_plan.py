@@ -15,6 +15,7 @@ from .endings import (asked_no_calls, Ending, maybe_no, no_calls_if, not_now, no
 from .knowledge import moq_rule, special_types
 from .line_reader import products_said, worth_reading
 from .line_talk import cant_hear as didnt_get_it
+from .off_topic import asks_off_topic, off_topic_line
 from .order_size import order_so_far, OrderRead, suggested_types, types_named, types_refused
 from .prompts import hello_check, language_request, misheard_note, says_already_told, understood_note
 from .refused import Drug, just_heard, names_drug, new_product, refusal, refused_drug, rule_on, says_more_products
@@ -202,3 +203,11 @@ def refusal_reply(before: list[dict[str, Any]], text: str, drug: Drug | None, en
         if only_agrees(text) or is_backchannel(text) or nothing_more(text):
             return just_heard(text, hers[-1] if hers else "", english)
     return refusal(drug, hers, english)
+
+def off_topic_reply(before: list[dict[str, Any]], text: str, english: bool, company: str) -> str | None:
+    """Her whole answer to a line that asks her for a joke, food or money (off_topic.py): our own line, without the AI,
+    so a joke can't be told. None for every other line."""
+    if asks_off_topic(text) is None:
+        return None
+    hers = [str(m.get("content") or "") for m in before if m.get("role") == "assistant"]
+    return off_topic_line(hers, english, company)

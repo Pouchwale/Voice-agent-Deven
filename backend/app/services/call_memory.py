@@ -737,6 +737,10 @@ def plan(cfg: dict[str, Any], history: list[dict[str, Any]], text: str, notes: M
     if time_given:
         settled.setdefault("call_time", "")
 
+    # the pouch type is known: they told it, or went along with one she suggested (not: they don't know, or she only
+    # asked often enough)
+    type_known = ("type" in settled and "type" not in capped
+                  and not settled["type"].startswith("they don't know"))
     todo: list[str] = []
     for _, keys in questions_for(cfg):
         for key in keys:
@@ -746,6 +750,8 @@ def plan(cfg: dict[str, Any], history: list[dict[str, Any]], text: str, notes: M
                 continue  # only once they have said it isn't ready
             if key == "supplier" and (uses is None or uses.value != "yes"):
                 continue
+            if key == "size" and not type_known:
+                continue  # only once the pouch type is known (the user, call 114: "type नहीं पता, तो size कैसे बोलूँगा?")
             todo.append(key)
     again = may_come_up(text, refused, types)
     if repeat:

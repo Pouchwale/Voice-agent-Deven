@@ -84,6 +84,7 @@ from .knowledge import (BUSINESS_KEYS, exact_address, facts_text, moq_rule, samp
 from .phone_line import GIVE_UP_SEC, NEVER_SEC, PhoneLine
 from .refused import (NOTE as REFUSED_NOTE, Drug, just_heard, names_drug, new_product, refusal, refused_drug, refuses,
                       rule_on, says_more_products, says_no)
+from .off_topic import OFF_TOPIC_NOTE, asks_off_topic, off_topic_now
 from .reply_guard import SAFE_LINES, AllowedNumbers, allowed_numbers, guard_sentence
 from .shipping_price import fix_shipping_amount, kit_shipping_amount
 
@@ -115,11 +116,12 @@ from .session_asks import (PRINT_TECH_NOTE, WANTS_TO_SPEAK_WORDS, WHOLE_QUESTION
     pushes_back_on_team, says_a_time, under_minimum, unsure_of_the_type, wants_detail, wants_our_expert,
     wants_to_speak, with_our_name)
 from .session_plan import (Meant, Pressed, _CAN_YOU_HEAR, all_of_it, answer_kind, below_smallest_order, call_plan,
-    drug_refused, later_lines, nothing_to_ask, pressed, read_first, refusal_reply, their_products, told_already, wants_now)
+    drug_refused, later_lines, nothing_to_ask, off_topic_reply, pressed, read_first, refusal_reply, their_products,
+    told_already, wants_now)
 from .session_rules import (ANYTHING_ELSE_WORDS, _ABOUT_KIT, _ABOUT_NEXT_STEP, _BARE_THANKS, _CLOSES, _DAYS_SAID,
     _FOR_A_POUCH, _OFFERS_KIT, _OUR_TEAM, _REACHES_THEM, _ReplyRules, _SAID_NEXT_STEP, _SAMPLE, _SORRY, _WILL, _WOW,
     SAME_QUESTION, _asks, _when_said, _words_of, asked_often, breaks_refusal, call_ending, gives_next_step, no_wow,
-    not_needed, sorry_once)
+    not_needed, one_script, sorry_once)
 
 
 UNFINISHED_GRACE_SEC = 0.7  # extra wait for the customer to finish such a sentence

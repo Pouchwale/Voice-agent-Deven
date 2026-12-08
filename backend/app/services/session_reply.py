@@ -76,6 +76,9 @@ class ReplyMixin:
             wait = _s.TIME_AGREED_NOTE
         elif can_call and _s.wants_our_expert(text):
             wait = _s.EXPERT_CALL_NOTE
+        elif (not misheard and drug is None and _s.off_topic_now(self.history[:upto], text)
+              and not _s.ends_the_conversation(text, last) and not _s.hello_check(text)):
+            wait = _s.OFF_TOPIC_NOTE  # (call 117: after asking for a joke, food and money, they talked about their lunch)
         elif asked and not misheard:
             # the design / what-we-make answers come from the Knowledge base: with that section emptied, a person answers
             cfg = getattr(self, "cfg", None) or agent_config.DEFAULT_AGENT_SETTINGS
@@ -504,6 +507,9 @@ class ReplyMixin:
             # our own line is the whole reply: nothing has to be read or waited for
             own_line = drug is None and _s.pressed(self.history[:history_len], user_text, self._newer_notes or self.notes,
                                                 no_calls=self.no_calls, reads=self.ask_reads).alone
+            # a joke, food or money asked of her: our own line too (off_topic.py, call 117)
+            off_topic = drug is None and _s.asks_off_topic(user_text) is not None
+            own_line = own_line or off_topic
             # fillers match the reply's language: none in front of a one-off English reply (the clips are Hindi),
             # English ones ("Hmm", "Right") once the call is in English
             if (self.cfg.get("fillers_enabled", True) and (language_note is None or self.english) and not own_line
@@ -541,6 +547,11 @@ class ReplyMixin:
             ours = _s.refusal_reply(self.history[:history_len], user_text, rules.drug, rules.ending, rules.english)
             if ours:
                 _s.log.info("session %s: our own answer, we refuse packaging for %s", self.uuid, rules.drug.english)
+            elif off_topic:
+                ours = _s.off_topic_reply(self.history[:history_len], user_text, rules.english,
+                                          str(self.cfg.get("company_name") or ""))
+                _s.log.info("session %s: our own answer to a line that isn't about packaging", self.uuid)
+                self._drop_prefetch("off topic")
             if rules.english and not self.english:
                 tts.text_cfg = _s.english_text_cfg(tts.cfg)
             if rules.press.alone:  # (also when _check_asks has just found the third ask)
@@ -584,6 +595,7 @@ class ReplyMixin:
                 for sentence in (chunker.feed(speech) if speech else ()):
                     sentence, ended = _s.strip_end_token(sentence)
                     end_call |= ended
+                    sentence = _s.one_script(sentence)
                     sentence = self._no_long_numbers(sentence)
                     sentence = self._real_kit_price(sentence, user_text, spoken)
                     sentence = self._guard(sentence, spoken, turn, notes)
@@ -600,6 +612,7 @@ class ReplyMixin:
                         use_rest = await send(part)
             tail, ended = _s.strip_end_token(chunker.flush())
             end_call |= ended or _s.strip_end_token(raw)[1]
+            tail = _s.one_script(tail)
             tail = self._no_long_numbers(tail)
             tail = self._real_kit_price(tail, user_text, spoken)
             tail = self._guard(tail, spoken, turn, notes)

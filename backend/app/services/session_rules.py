@@ -284,3 +284,13 @@ def no_wow(sentence: str) -> str:
     if rest:
         return f"अच्छा, {rest}"
     return "अच्छा," if s.endswith(",") else "अच्छा।"  # "अरे वाह," is often the first piece of a longer sentence
+
+_GUJARATI = re.compile(r"[઀-૿]")
+
+def one_script(sentence: str) -> str:
+    """Hindi words in Devanagari only. Call 114 (8 Dec 2026): the model wrote one Gujarati word into a Hindi sentence ("જો
+    pouch flat रखना हो"), which the Hindi voice can't read. Gujarati letters stand in the same places of their Unicode
+    block as the Devanagari ones, so each becomes its Devanagari twin ("જો" -> "जो")."""
+    if not _GUJARATI.search(sentence):
+        return sentence
+    return _GUJARATI.sub(lambda m: chr(ord(m.group()) - 0x180), sentence)
