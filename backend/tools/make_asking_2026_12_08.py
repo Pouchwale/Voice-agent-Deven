@@ -11,7 +11,7 @@ Her written call flow told her to "suggest the right pouch" as soon as she knew 
 Reads the LIVE settings read-only (from --db: a copy, or the live file opened read-only), changes only what is named
 below and writes asking_2026_12_08.json with the changed keys. Every old text must be there exactly once, so it stops
 instead of overwriting newer wording: run it again right before saving. Saving is a separate step (one history entry
-per key, with undo). The fact check can try it first (tools/heer_fact_check.py --patch tools/asking_2026_12_08.json).
+per key, with undo). The real-AI fact check can try it first, with --patch and this file.
 
 Usage (from backend/):  .venv/Scripts/python.exe tools/make_asking_2026_12_08.py --db <database>
 """
