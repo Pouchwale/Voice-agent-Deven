@@ -28,10 +28,21 @@ settings = get_settings()
 FIELDS = ("settings_rev", "release", "release_kind", "git_sha", "code_sha256", "ai_model", "reasoning_effort",
           "stt_model", "voice", "voice_model", "caller_memory", "direction", "purpose", "prompt_sha256")
 EARLIER_KEPT = 10  # earlier scores kept on one call
+# Wave 4: the switches a test round turns on, one per round (SUPER.md "Test rounds"). The stamp names those that were
+# on when the call began, so a call is never counted in the wrong round (tools/speed_report.py shows them). Not in
+# FIELDS: calls made before 8 Dec 2026 have no such entry, and that is "not recorded", not "none".
+ROUND_SWITCHES = ("end_of_turn_v1", "early_reply_v2", "voice_gate_v1", "next_question_v1", "message_reading",
+                  "reading_asks", "reading_told", "reading_cant_hear", "reading_no_calls", "objection_policy",
+                  "ledger_policy", "reply_repair", "stt_keyterms", "stt_silence_check", "voice_rest_retry")
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def switches_on() -> list[str]:
+    """The round switches that are on now, by name (an empty list: none)."""
+    return sorted(name for name in ROUND_SWITCHES if getattr(settings, name, False) is True)
 
 
 def dial(cfg: dict[str, Any], revision: int, *, direction: str, purpose: str | None) -> dict[str, Any]:
@@ -44,7 +55,7 @@ def dial(cfg: dict[str, Any], revision: int, *, direction: str, purpose: str | N
             "reasoning_effort": (settings.llm_reasoning_effort or None) if thinks(model) else None,
             "stt_model": settings.sarvam_stt_model, "voice": voice, "voice_model": model_for(voice),
             "caller_memory": bool(cfg.get("caller_memory", True)), "direction": direction,
-            "purpose": purpose or direction}
+            "purpose": purpose or direction, "switches": switches_on()}
 
 
 def prompt_hash(prompt: str) -> str:
