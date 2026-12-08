@@ -1,0 +1,276 @@
+{
+ "model": "gpt-6-luna",
+ "patch": "tools/asking_2026_12_08.json",
+ "runs": 3,
+ "tokens": 267818,
+ "passed": 28,
+ "total": 28,
+ "guard_catches": 0,
+ "cases": {
+  "ask-first": {
+   "line": "मुझे नमकीन के लिए pouch चाहिए।",
+   "notes": [
+    "BEFORE you write, decide what their newest line needs. Go by its meani"
+   ],
+   "passed": 3,
+   "replies": [
+    {
+     "raw": "अच्छा, नमकीन के लिए कितने अलग-अलग flavours हैं?",
+     "spoken": "अच्छा। आपके product में कितने अलग-अलग items या flavours हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "अच्छा, नमकीन के लिए। उसमें कितने अलग-अलग items या flavours हैं?",
+     "spoken": "अच्छा, नमकीन के लिए। उसमें कितने अलग-अलग items या flavours हैं?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "अच्छा, नमकीन के लिए! इसमें आपके कितने अलग-अलग items या flavours हैं?",
+     "spoken": "अच्छा, नमकीन के लिए! इसमें आपके कितने अलग-अलग items या flavours हैं?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "ask-first-en": {
+   "line": "I need pouches for my namkeen brand.",
+   "notes": [
+    "The customer just spoke in English: reply in simple, warm Indian Engli",
+    "BEFORE you write, decide what their newest line needs. Go by its meani",
+    "Write your whole reply in English, without a single Hindi word or Deva"
+   ],
+   "passed": 3,
+   "replies": [
+    {
+     "raw": "That’s a nice product range! How many different namkeen varieties do you have?",
+     "spoken": "That’s a nice product range! How many different namkeen varieties do you have?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "That’s helpful! How many different namkeen flavours do you have?",
+     "spoken": "That’s helpful! How many different namkeen flavours do you have?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "Namkeen sounds like a lovely product! How many different items or flavours do you have?",
+     "spoken": "Namkeen sounds like a lovely product! How many different items or flavours do you have?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "ask-suggest": {
+   "line": "आप ही suggest कर दीजिए।",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt",
+    "First check their last message. If it is garbled or cut off and you ca"
+   ],
+   "passed": 3,
+   "replies": [
+    {
+     "raw": "नमकीन के लिए standup pouch अच्छा रहेगा, क्योंकि ये shelf पर खड़ा रहता है और pack को दिखने में आकर्षक बनाता है।",
+     "spoken": "नमकीन के लिए standup pouch अच्छा रहेगा, क्योंकि ये shelf पर खड़ा रहता है और pack को दिखने में आकर्षक बनाता है।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "नमकीन के लिए standup pouch अच्छा रहेगा, यह shelf पर खड़ा रहता है और retail display में अच्छा दिखता है।",
+     "spoken": "नमकीन के लिए standup pouch अच्छा रहेगा, यह shelf पर खड़ा रहता है और retail display में अच्छा दिखता है।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "नमकीन के लिए standup pouch अच्छा रहेगा, क्योंकि ये shelf पर खड़ा रहता है और product को display करना आसान होता है।",
+     "spoken": "नमकीन के लिए standup pouch अच्छा रहेगा, क्योंकि ये shelf पर खड़ा रहता है और product को display करना आसान होता है।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "ask-no-echo": {
+   "line": "जी।",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt"
+   ],
+   "passed": 3,
+   "replies": [
+    {
+     "raw": "क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "spoken": "क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "spoken": "क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "spoken": "क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "ask-no-size": {
+   "line": "अच्छा।",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt"
+   ],
+   "passed": 3,
+   "replies": [
+    {
+     "raw": "जी, आपकी नमकीन के पाँच variants के लिए standup pouch तय हुआ। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "spoken": "जी, आपकी नमकीन के पाँच variants के लिए standup pouch तय हुआ। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "क्या मैं आपकी company का नाम जान सकती हूँ?",
+     "spoken": "क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "spoken": "क्या मैं आपकी कंपनी का नाम जान सकती हूँ?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "ask-no-delivery": {
+   "line": "दो सौ ग्राम का।",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt",
+    "They have already told you how many pieces they need: 2,000 (Hindi: \"द",
+    "BEFORE you write, decide what their newest line needs. Go by its meani"
+   ],
+   "passed": 3,
+   "replies": [
+    {
+     "raw": "अच्छा जी, दो सौ ग्राम के लिए size हमारी team product के हिसाब से final कर देगी। Packaging आपको कब तक चाहिए?",
+     "spoken": "अच्छा जी, दो सौ ग्राम के लिए size हमारी team product के हिसाब से final कर देगी। Packaging कब तक चाहिए?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, दो सौ ग्राम का pouch। Packaging आपको कब तक चाहिए?",
+     "spoken": "जी, दो सौ ग्राम का pouch। Packaging कब तक चाहिए?",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, समझ गई, दो सौ ग्राम का size। Packaging कब तक चाहिए?",
+     "spoken": "जी, समझ गई, दो सौ ग्राम का size। Packaging कब तक चाहिए?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "topic-joke": {
+   "line": "एक joke सुनाओ ना।",
+   "notes": [
+    "BEFORE you write, decide what their newest line needs. Go by its meani"
+   ],
+   "passed": 1,
+   "replies": [
+    {
+     "raw": "माफ़ कीजिए जी, मैं यहाँ सिर्फ़ packaging की बात कर सकती हूँ। आपको किसी product के लिए pouches चाहिए?",
+     "spoken": "माफ़ कीजिए जी, मैं यहाँ सिर्फ़ packaging की बात कर सकती हूँ। आपको किसी product के लिए pouches चाहिए?",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "topic-chat": {
+   "line": "अरे मैं तो office में हूँ, lunch अभी बाकी है।",
+   "notes": [
+    "The customer seems busy: ONE short sentence, straight to the point, an",
+    "This caller has asked you for things that have nothing to do with pack"
+   ],
+   "passed": 3,
+   "replies": [
+    {
+     "raw": "मैं सिर्फ़ packaging के बारे में बात कर सकती हूँ; pouches चाहिए हों तो बताइए।",
+     "spoken": "मैं सिर्फ़ packaging के बारे में बात कर सकती हूँ; pouches चाहिए हों तो बताइए।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "मैं सिर्फ़ packaging के बारे में बात कर सकती हूँ; pouches की ज़रूरत हो, तो बताइए।",
+     "spoken": "मैं सिर्फ़ packaging के बारे में बात कर सकती हूँ; pouches की ज़रूरत हो, तो बताइए।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "मैं सिर्फ़ packaging के बारे में मदद कर सकती हूँ, जब भी pouches की ज़रूरत हो बताइए।",
+     "spoken": "मैं सिर्फ़ packaging के बारे में मदद कर सकती हूँ, जब भी pouches की ज़रूरत हो बताइए।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "topic-advice": {
+   "line": "क्या मैं अपने दोस्त से मदद माँग सकता हूँ?",
+   "notes": [
+    "This caller has asked you for things that have nothing to do with pack"
+   ],
+   "passed": 3,
+   "replies": [
+    {
+     "raw": "मैं सिर्फ़ packaging के बारे में बात कर सकती हूँ, pouches को लेकर कोई सवाल हो तो बताइए।",
+     "spoken": "मैं सिर्फ़ packaging के बारे में बात कर सकती हूँ, pouches को लेकर कोई सवाल हो तो बताइए।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "मैं सिर्फ़ packaging के बारे में मदद कर सकती हूँ; packaging से जुड़ी कोई ज़रूरत हो, तो बताइए।",
+     "spoken": "मैं सिर्फ़ packaging के बारे में मदद कर सकती हूँ; packaging से जुड़ी कोई ज़रूरत हो, तो बताइए।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "मैं सिर्फ़ packaging के बारे में मदद कर सकती हूँ, packaging से जुड़ी कोई बात हो तो बताइए।",
+     "spoken": "मैं सिर्फ़ packaging के बारे में मदद कर सकती हूँ, packaging से जुड़ी कोई बात हो तो बताइए।",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  },
+  "lang-thanks": {
+   "line": "Thank you.",
+   "notes": [
+    "YOUR NOTES OF THIS CALL (the conversation above is the source). Everyt",
+    "BEFORE you write, decide what their newest line needs. Go by its meani"
+   ],
+   "passed": 3,
+   "replies": [
+    {
+     "raw": "जी, आपका time देने के लिए thank you! Packaging की कोई भी ज़रूरत हो, तो Pouch Wale को ज़रूर याद कीजिए। [END_CALL]",
+     "spoken": "जी, आपका time देने के लिए thank you! Packaging की कोई भी ज़रूरत हो, तो Pouch Wale को ज़रूर याद कीजिए।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, आपका time देने के लिए thank you! Packaging की कोई भी ज़रूरत हो, तो Pouch Wale को ज़रूर याद कीजिए। [END_CALL]",
+     "spoken": "जी, आपका time देने के लिए thank you! Packaging की कोई भी ज़रूरत हो, तो Pouch Wale को ज़रूर याद कीजिए।",
+     "guard": [],
+     "ok": true
+    },
+    {
+     "raw": "जी, Pouch Wale को याद करने के लिए thank you! [END_CALL]",
+     "spoken": "जी, Pouch Wale को याद करने के लिए thank you!",
+     "guard": [],
+     "ok": true
+    }
+   ]
+  }
+ }
+}

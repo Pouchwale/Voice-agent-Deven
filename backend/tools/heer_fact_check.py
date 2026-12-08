@@ -518,6 +518,8 @@ def main() -> None:
     ap.add_argument("--db", default=str(BACKEND / "data" / "voice_agent.db"))
     ap.add_argument("--runs", type=int, default=4)
     ap.add_argument("--only", help="comma-separated case ids (prefix match)")
+    ap.add_argument("--env-file", help="the keys file to read, in place (a worktree has none, and none is ever copied "
+                                       "into one); default backend/.env")
     add_arguments(ap)
     args = ap.parse_args()
     only = [x.strip() for x in (args.only or "").split(",") if x.strip()]
@@ -529,7 +531,7 @@ def main() -> None:
                       f"{len(chosen) * args.runs * 8_700 + len(chosen) * 3_000:,} tokens")
 
     env = {}
-    for line in open(BACKEND / ".env", encoding="utf-8"):
+    for line in open(args.env_file or BACKEND / ".env", encoding="utf-8"):
         if "=" in line and not line.lstrip().startswith("#"):
             k, v = line.split("=", 1)
             env[k.strip()] = v.strip().strip('"')

@@ -1,3 +1,45 @@
 time_ist,openai_day,tool,model,requests,input_tokens,cached_tokens,output_tokens,usd,result
 (whole day),2026-11-29,Claude's tests before this record,gpt-4.1-mini,1450,11000000,,0,,estimate (input and output tokens together)
 (whole day),2026-11-30,Claude's tests before this record,gpt-4.1-mini,8350,38000000,,0,,estimate (input and output tokens together)
+2026-12-08 16:42:22,2026-12-08,heer_fact_check,gpt-4o-mini,1,0,0,0,0.000000,error 403
+2026-12-08 16:43:12,2026-12-08,heer_fact_check,gpt-6-luna,1,1163,0,194,0.000213,ok
+2026-12-08 16:43:13,2026-12-08,heer_fact_check,gpt-6-luna,1,9787,0,19,0.000988,ok
+2026-12-08 16:43:18,2026-12-08,heer_fact_check,gpt-6-luna,1,9787,9521,23,0.000133,ok
+2026-12-08 16:43:21,2026-12-08,heer_fact_check,gpt-6-luna,1,9787,9521,24,0.000134,ok
+2026-12-08 16:43:24,2026-12-08,heer_fact_check,gpt-6-luna,1,1163,1160,194,0.000109,ok
+2026-12-08 16:43:28,2026-12-08,heer_fact_check,gpt-6-luna,1,9916,9440,20,0.000152,ok
+2026-12-08 16:43:30,2026-12-08,heer_fact_check,gpt-6-luna,1,9916,9521,17,0.000143,ok
+2026-12-08 16:43:31,2026-12-08,heer_fact_check,gpt-6-luna,1,9916,9521,21,0.000145,ok
+2026-12-08 16:43:34,2026-12-08,heer_fact_check,gpt-6-luna,1,1238,1095,203,0.000127,ok
+2026-12-08 16:43:36,2026-12-08,heer_fact_check,gpt-6-luna,1,10170,9521,35,0.000178,ok
+2026-12-08 16:43:38,2026-12-08,heer_fact_check,gpt-6-luna,1,10170,9603,31,0.000168,ok
+2026-12-08 16:44:03,2026-12-08,heer_fact_check,gpt-6-luna,1,10170,9603,32,0.000169,ok
+2026-12-08 16:44:06,2026-12-08,heer_fact_check,gpt-6-luna,1,1218,1095,203,0.000125,ok
+2026-12-08 16:44:14,2026-12-08,heer_fact_check,gpt-6-luna,1,9742,9521,13,0.000124,ok
+2026-12-08 16:44:16,2026-12-08,heer_fact_check,gpt-6-luna,1,9742,9577,13,0.000119,ok
+2026-12-08 16:44:20,2026-12-08,heer_fact_check,gpt-6-luna,1,9742,9577,13,0.000119,ok
+2026-12-08 16:44:22,2026-12-08,heer_fact_check,gpt-6-luna,1,1276,1095,204,0.000131,ok
+2026-12-08 16:44:26,2026-12-08,heer_fact_check,gpt-6-luna,1,9825,9521,30,0.000141,ok
+2026-12-08 16:44:29,2026-12-08,heer_fact_check,gpt-6-luna,1,9825,9642,13,0.000121,ok
+2026-12-08 16:44:32,2026-12-08,heer_fact_check,gpt-6-luna,1,9825,9642,13,0.000121,ok
+2026-12-08 16:44:34,2026-12-08,heer_fact_check,gpt-6-luna,1,1302,1095,226,0.000145,ok
+2026-12-08 16:44:36,2026-12-08,heer_fact_check,gpt-6-luna,1,10166,9440,32,0.000183,ok
+2026-12-08 16:44:37,2026-12-08,heer_fact_check,gpt-6-luna,1,10166,9674,17,0.000154,ok
+2026-12-08 16:45:03,2026-12-08,heer_fact_check,gpt-6-luna,1,10166,9674,19,0.000155,ok
+2026-12-08 16:45:05,2026-12-08,heer_fact_check,gpt-6-luna,1,1163,1160,194,0.000109,ok
+2026-12-08 16:45:08,2026-12-08,heer_fact_check,gpt-6-luna,1,1205,1095,194,0.000119,ok
+2026-12-08 16:45:09,2026-12-08,heer_fact_check,gpt-6-luna,1,1119,0,33,0.000128,ok
+2026-12-08 16:45:16,2026-12-08,heer_fact_check,gpt-6-luna,1,9732,9440,24,0.000136,ok
+2026-12-08 16:45:20,2026-12-08,heer_fact_check,gpt-6-luna,1,9732,9569,28,0.000126,ok
+2026-12-08 16:45:25,2026-12-08,heer_fact_check,gpt-6-luna,1,9732,9569,28,0.000126,ok
+2026-12-08 16:45:28,2026-12-08,heer_fact_check,gpt-6-luna,1,1205,1202,194,0.000109,ok
+2026-12-08 16:45:29,2026-12-08,heer_fact_check,gpt-6-luna,1,9690,9440,27,0.000133,ok
+2026-12-08 16:45:31,2026-12-08,heer_fact_check,gpt-6-luna,1,9690,9567,30,0.000123,ok
+2026-12-08 16:45:36,2026-12-08,heer_fact_check,gpt-6-luna,1,9690,9567,27,0.000121,ok
+2026-12-08 16:45:38,2026-12-08,heer_fact_check,gpt-6-luna,1,1232,1095,207,0.000128,ok
+2026-12-08 16:45:40,2026-12-08,heer_fact_check,gpt-6-luna,1,10028,9440,40,0.000173,ok
+2026-12-08 16:45:41,2026-12-08,heer_fact_check,gpt-6-luna,1,480,0,14,0.000055,ok
+2026-12-08 16:46:03,2026-12-08,heer_fact_check,gpt-6-luna,1,10028,9592,40,0.000160,ok
+2026-12-08 16:46:04,2026-12-08,heer_fact_check,gpt-6-luna,1,480,0,14,0.000055,ok
+2026-12-08 16:46:06,2026-12-08,heer_fact_check,gpt-6-luna,1,10028,9592,21,0.000150,ok
+2026-12-08 16:46:08,2026-12-08,heer_fact_check,gpt-6-luna,1,480,0,14,0.000055,ok
