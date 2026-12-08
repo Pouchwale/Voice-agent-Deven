@@ -1,10 +1,570 @@
 {
  "about": "SUPER S3-3: differences the replay gate (backend/tools/eval_replay_gate.py) may find between the live release and this one, each with the reason and who approved it. Remove a line once the release it was for is live.",
  "approved": [
-  {"field": "ledger", "reason": "Roadmap E's question ledger is new since the live release 22ca3a8c6496 (the old code has none: 'absent'). It is a record kept beside the call; with LEDGER_POLICY off it changes nothing she says. On 5 Dec it was the only difference over 321 turns (calls 95-105 and the written scenarios).", "by": "SUPER CHAT_3 (default; the user to confirm)"},
-  {"field": "spoken", "conv": "103", "turn": 28, "reason": "SPEAKABLE_ENGLISH_V1 (CHAT_2 1b53b13, on by default): this sentence of her reply is English on a Hindi call and is now read the English way instead of half in Hindi words (checked one by one by SUPER CHAT_3 on 5 Dec; the company name stays 'पाउच वाले').", "by": "the user (5 Dec: 'turn on the English sentence fix')"},
-  {"field": "spoken", "conv": "103", "turn": 32, "reason": "SPEAKABLE_ENGLISH_V1 (CHAT_2 1b53b13, on by default): this sentence of her reply is English on a Hindi call and is now read the English way instead of half in Hindi words (checked one by one by SUPER CHAT_3 on 5 Dec; the company name stays 'पाउच वाले').", "by": "the user (5 Dec: 'turn on the English sentence fix')"},
-  {"field": "spoken", "conv": "104", "turn": 56, "reason": "SPEAKABLE_ENGLISH_V1 (CHAT_2 1b53b13, on by default): this sentence of her reply is English on a Hindi call and is now read the English way instead of half in Hindi words (checked one by one by SUPER CHAT_3 on 5 Dec; the company name stays 'पाउच वाले').", "by": "the user (5 Dec: 'turn on the English sentence fix')"},
-  {"field": "spoken", "conv": "s-english", "turn": 1, "reason": "SPEAKABLE_ENGLISH_V1 (CHAT_2 1b53b13, on by default): this sentence of her reply is English on a Hindi call and is now read the English way instead of half in Hindi words (checked one by one by SUPER CHAT_3 on 5 Dec; the company name stays 'पाउच वाले').", "by": "the user (5 Dec: 'turn on the English sentence fix')"}
+  {
+   "field": "ledger",
+   "reason": "Roadmap E's question ledger is new since the live release 22ca3a8c6496 (the old code has none: 'absent'). It is a record kept beside the call; with LEDGER_POLICY off it changes nothing she says. On 5 Dec it was the only difference over 321 turns (calls 95-105 and the written scenarios).",
+   "by": "SUPER CHAT_3 (default; the user to confirm)"
+  },
+  {
+   "field": "spoken",
+   "conv": "103",
+   "turn": 28,
+   "reason": "SPEAKABLE_ENGLISH_V1 (CHAT_2 1b53b13, on by default): this sentence of her reply is English on a Hindi call and is now read the English way instead of half in Hindi words (checked one by one by SUPER CHAT_3 on 5 Dec; the company name stays 'पाउच वाले').",
+   "by": "the user (5 Dec: 'turn on the English sentence fix')"
+  },
+  {
+   "field": "spoken",
+   "conv": "103",
+   "turn": 32,
+   "reason": "SPEAKABLE_ENGLISH_V1 (CHAT_2 1b53b13, on by default): this sentence of her reply is English on a Hindi call and is now read the English way instead of half in Hindi words (checked one by one by SUPER CHAT_3 on 5 Dec; the company name stays 'पाउच वाले').",
+   "by": "the user (5 Dec: 'turn on the English sentence fix')"
+  },
+  {
+   "field": "spoken",
+   "conv": "104",
+   "turn": 56,
+   "reason": "SPEAKABLE_ENGLISH_V1 (CHAT_2 1b53b13, on by default): this sentence of her reply is English on a Hindi call and is now read the English way instead of half in Hindi words (checked one by one by SUPER CHAT_3 on 5 Dec; the company name stays 'पाउच वाले').",
+   "by": "the user (5 Dec: 'turn on the English sentence fix')"
+  },
+  {
+   "field": "spoken",
+   "conv": "s-english",
+   "turn": 1,
+   "reason": "SPEAKABLE_ENGLISH_V1 (CHAT_2 1b53b13, on by default): this sentence of her reply is English on a Hindi call and is now read the English way instead of half in Hindi words (checked one by one by SUPER CHAT_3 on 5 Dec; the company name stays 'पाउच वाले').",
+   "by": "the user (5 Dec: 'turn on the English sentence fix')"
+  },
+  {
+   "field": "plan",
+   "conv": "95",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "95",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "95",
+   "turn": 4,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "95",
+   "turn": 6,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "96",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "97",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "97",
+   "turn": 2,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "97",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "97",
+   "turn": 5,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "97",
+   "turn": 7,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "97",
+   "turn": 8,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "98",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "98",
+   "turn": 2,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "98",
+   "turn": 4,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "98",
+   "turn": 6,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "98",
+   "turn": 7,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "98",
+   "turn": 9,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "99",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "99",
+   "turn": 2,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "99",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "99",
+   "turn": 5,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "99",
+   "turn": 6,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "100",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "100",
+   "turn": 2,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "100",
+   "turn": 4,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 2,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 4,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 5,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 7,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 8,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 10,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 12,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 14,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 15,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 17,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 19,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 20,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "101",
+   "turn": 22,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "103",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "103",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "103",
+   "turn": 5,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "103",
+   "turn": 7,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "103",
+   "turn": 9,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "103",
+   "turn": 10,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "103",
+   "turn": 12,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "103",
+   "turn": 14,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "104",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "104",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "104",
+   "turn": 5,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "104",
+   "turn": 7,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "104",
+   "turn": 9,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "104",
+   "turn": 11,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "104",
+   "turn": 13,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "105",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "105",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "105",
+   "turn": 4,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "105",
+   "turn": 6,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "105",
+   "turn": 8,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-already-told",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-already-told",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-bye-to-child",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-bye-to-child",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-cant-hear",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-cant-hear",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-english",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-english",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-expert",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-expert",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-guard",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-guard",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-no-calls",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-order",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-small-order",
+   "turn": 1,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  },
+  {
+   "field": "plan",
+   "conv": "s-small-order",
+   "turn": 3,
+   "reason": "Size only once the pouch type is known (call_memory.plan; the user on call 114, 8 Dec: 'pouch का type नहीं पता, अभी मुझे size कैसे बोलूँगा?'). Checked one by one: in this turn the only change is that 'size' leaves her list of questions while the type is unknown; nothing settled, capped or ordered otherwise changes.",
+   "by": "the user's rule on call 114 (8 Dec); checked by the chat in D:\\GP3 Voice Agent"
+  }
  ]
 }
