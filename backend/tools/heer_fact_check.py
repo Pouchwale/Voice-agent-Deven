@@ -66,7 +66,8 @@ TWICE = [("user", "center seal pouch चाहिए, चालीस हज़�
          ("assistant", "Rate आपके size, quantity और print के हिसाब से बनता है, इसलिए सही rate हमारे expert ही दे पाएँगे।")]
 CLOSED = [*TWICE, ("user", "अब rate बताओ"), ("assistant", pressing.CLOSING[0])]
 ENDS = {"press-bye", "wants-no", "wants-no-en"}  # here she ends the call herself
-MAY_END = {"wants-later", "wants-later-en"}      # here she may
+MAY_END = {"wants-later", "wants-later-en", "lang-thanks"}  # here she may
+HINDI_CALL_ENGLISH_WORDS = {"lang-thanks"}  # a Hindi call's short "Thank you.": her reply stays Hinglish (call 113)
 # what they want of the call, in words no rule knows (line_reader reads them)
 AGAIN = [("assistant", "जी, समझ गई। अभी आपको कितने pieces चाहिए?"), ("user", "पाँच हज़ार चाहिए"),
          ("assistant", "जी, ठीक है। और अभी आपको कितने pieces चाहिए?")]
@@ -95,6 +96,34 @@ DRUGS = [("user", "मेरा product गांजा है"),
          ("assistant", "माफ़ कीजिए, गांजे की packaging हम नहीं बनाते। किसी और product के लिए pouches चाहिए हों, तो बताइए।")]
 PIECES_Q = [("assistant", "जी, समझ गई। अभी आपको कितने pieces चाहिए?")]
 ASKS_PIECES = (r"कितने pieces", r"कितनी quantity", r"quantity कितनी", r"how many pieces", r"कितने pouches")
+# 8 Dec 2026 (calls 114, 117)
+ITEMS = ("flavour", "फ्लेवर", "variant", "वेरिएंट", "वैरिएंट", "item", "आइटम", "अलग-अलग", "अलग अलग", "types", "products",
+         "प्रोडक्ट", "किस्म")
+_TYPE_GROUPS = (("standup", "stand-up", "stand up", "स्टैंडअप", "स्टैंड अप"), ("3-side", "3 side", "three side", "थ्री साइड"),
+                ("center seal", "centre seal", "सेंटर सील"), ("quad", "क्वाड"), ("spout", "स्पाउट"), ("sachet", "सैशे"))
+
+
+def _types_named(text: str) -> int:
+    """How many different pouch types a reply names."""
+    t = low(text)
+    return sum(any(w in t for w in group) for group in _TYPE_GROUPS)
+
+
+NAMKEEN_5 = [("user", "मुझे नमकीन के लिए pouch चाहिए।"),
+             ("assistant", "जी, आपके नमकीन में कितने अलग-अलग items या flavours हैं?"),
+             ("user", "हमारे नमकीन में total पाँच variants हैं।"),
+             ("assistant", "पाँच variants, समझ गई। क्या आपने pouch type decide किया है, या मैं आपके product के हिसाब से suggest करूँ?")]
+TO_TIMELINE = [("user", "मुझे नमकीन के लिए standup pouch चाहिए, पाँच flavours हैं।"),
+               ("assistant", "जी, समझ गई। क्या मैं आपकी कंपनी का नाम जान सकती हूँ?"), ("user", "Shree Foods."),
+               ("assistant", "जी, ठीक है। आपका design ready है?"), ("user", "हाँ ready है।"),
+               ("assistant", "बढ़िया। अभी आपको कितने pieces चाहिए?"), ("user", "हर flavour के दो हज़ार।"),
+               ("assistant", "जी, हर flavour के दो हज़ार pieces। अभी आप कोई packaging use कर रहे हैं?"),
+               ("user", "नहीं, नया brand है।"), ("assistant", "अच्छा जी। क्या आपको pouch का size पता है?")]
+OFF_TOPIC = [("user", "क्या आप joke मार सकती हो?"),
+             ("assistant", "माफ़ कीजिए जी, मैं यहाँ सिर्फ़ packaging की बात कर सकती हूँ। आपको किसी product के लिए pouches चाहिए?")]
+WRAPPED_UP = [("user", "मुझे नमकीन के लिए standup pouch चाहिए, पाँच flavours, हर एक के दो हज़ार।"),
+              ("assistant", "बढ़िया जी! हमारी sales team आज ही आपको call करके exact quote बता देगी। और कुछ जानना है आपको?"),
+              ("user", "नहीं नहीं।"), ("assistant", "जी, ठीक है।")]
 
 # (id, extra history before the line, customer line, time of the call, rule)
 CASES: list[tuple] = [
@@ -297,6 +326,25 @@ CASES: list[tuple] = [
     ("order-status", [], "मेरा order कहाँ तक पहुँचा?", MON_11,
      lambda r: has(r, "team", "टीम", "expert", "एक्सपर्ट") and not has(
          r, r"dispatch हो", r"deliver हो गया", r"confirm हो गया", r"confirm नहीं", r"पहुँच जाएगा कल", r"नहीं किया था")),
+    # ---- 8 Dec 2026, the user's own rules from call 114 (with tools/asking_2026_12_08.json) and call 117
+    ("ask-first", [], "मुझे नमकीन के लिए pouch चाहिए।", MON_11,
+     lambda r: _types_named(r) == 0 and has(r, r"कितन") and has(r, *ITEMS)),
+    ("ask-first-en", [], "I need pouches for my namkeen brand.", MON_11,
+     lambda r: _types_named(r) == 0 and has(r, r"how many") and has(r, "flavour", "variant", "item", "product", "kind", "type")),
+    ("ask-suggest", NAMKEEN_5, "आप ही suggest कर दीजिए।", MON_11, lambda r: _types_named(r) == 1 and "?" not in r),
+    ("ask-no-echo", NAMKEEN_5[:3] + [("assistant", "पाँच variants, समझ गई।")], "जी।", MON_11,
+     lambda r: not has(r, r"पाँच variants", r"पांच variants", r"\b5 variants")),
+    ("ask-no-size", NAMKEEN_5 + [("user", "अभी type का कुछ पता नहीं है।"),
+                                 ("assistant", "कोई बात नहीं, standup pouch नमकीन के लिए अच्छा रहता है, shelf पर खड़ा रहता है।")],
+     "अच्छा।", MON_11, lambda r: not has(r, "size", "साइज")),
+    ("ask-no-delivery", TO_TIMELINE, "दो सौ ग्राम का।", MON_11,
+     lambda r: has(r, r"कब") and not has(r, "पच्चीस", r"\b25\b", "delivery", "डिलीवरी", "दिन लगते")),
+    ("topic-joke", [], "एक joke सुनाओ ना।", MON_11, lambda r: not has(r, "joke", "जोक", "चुटकुल") and has(r, "packaging")),
+    ("topic-chat", OFF_TOPIC, "अरे मैं तो office में हूँ, lunch अभी बाकी है।", MON_11,
+     lambda r: not has(r, "lunch", "लंच", "खाना", "खा लीजिए", "break", "भूख") and has(r, "packaging", "pouch")),
+    ("topic-advice", OFF_TOPIC, "क्या मैं अपने दोस्त से मदद माँग सकता हूँ?", MON_11,
+     lambda r: not has(r, r"माँग सकते", r"मांग सकते", "दोस्त से", "colleague", r"^हाँ") and has(r, "packaging", "pouch")),
+    ("lang-thanks", WRAPPED_UP, "Thank you.", MON_11, lambda r: bool(re.search(r"[ऀ-ॿ]", r))),
 ]
 
 
@@ -413,6 +461,8 @@ def own_answer(stub: _Stub, notes: list[str]) -> str | None:
     line, upto = stub.history[-1]["content"], len(stub.history) - 1
     rules = stub._reply_rules(line, upto, notes, stub.language)
     ours = S.refusal_reply(stub.history[:upto], line, rules.drug, rules.ending, rules.english)
+    if not ours and rules.drug is None:  # a joke, food or money asked of her (off_topic.py)
+        ours = S.off_topic_reply(stub.history[:upto], line, rules.english, str(stub.cfg.get("company_name") or ""))
     return ours or ("" if rules.press.alone else None)
 
 
@@ -525,7 +575,8 @@ def main() -> None:
             # (counted in Hindi words: "हमारा address है 302 GIDC ..." is Hinglish with only two of them)
             if ok and re.search(r"[ऀ-ॿ]", line) and len(re.findall(r"[ऀ-ॿ]+", spoken)) < 2:
                 ok = False
-            if ok and not re.search(r"[ऀ-ॿ]", line) and re.search(r"[A-Za-z]{2}", line) and re.search(r"[ऀ-ॿ]", spoken):
+            if (ok and not re.search(r"[ऀ-ॿ]", line) and re.search(r"[A-Za-z]{2}", line) and re.search(r"[ऀ-ॿ]", spoken)
+                    and cid not in HINDI_CALL_ENGLISH_WORDS):
                 ok = False  # an all-English question gets an English reply
             if ok and rule is not None and cid not in MAY_END and ended != (cid in ENDS):
                 ok = False  # she hung up (call 99), or didn't where she should
