@@ -6,7 +6,7 @@ written number rule to the wrong side in 16 of 16 tries. The model obeys that no
 So nothing counts as an order size unless the words show it is one:
 
 - a number with a unit of pouches ("600 spout pouches") in a sentence that asks for them, or
-- a bare number ("छह सौ") when Heer has just asked how many pieces they need, or just said our minimum, or right before
+- a bare number ("छह सौ") when Tara has just asked how many pieces they need, or just said our minimum, or right before
   "चाहिए" ("मुझे 600 चाहिए").
 
 A volume per month / day / year, a past order, a pack size, a price, days, a number of designs or types, and a number they
@@ -46,7 +46,7 @@ class NumberSaid(NamedTuple):
 class OrderRead(NamedTuple):
     """What the patterns and order_reader together say about one line (combine)."""
     pieces: "Pieces | None"
-    unclear: "Pieces | None"         # the two disagree about this number: nothing is decided, Heer asks
+    unclear: "Pieces | None"         # the two disagree about this number: nothing is decided, Tara asks
     types: "frozenset[str] | None"   # None: go by the patterns
 
 
@@ -160,7 +160,7 @@ _JOIN = r"(?:\s+(?:से\s+(?:लेकर\s+)?|to\s+|या\s+(?:फिर\s+)
 _RANGE = _rx(rf"{_B}(?P<first>{SPOKEN_NUMBER})(?P<rest>(?:{_JOIN}{SPOKEN_NUMBER})*)")
 _ONE = _rx(SPOKEN_NUMBER)
 
-# ---------------------------------------------------------------- what Heer had just said
+# ---------------------------------------------------------------- what Tara had just said
 # (never across "designs", "size", ...: "कितने designs के pouch चाहिए?" asks for the number of designs)
 _NOT_PIECES = (r"(?!(?:designs?|flavou?rs?|variants?|skus?|colou?rs?|types?|sizes?|days?|grams?|layers?|products?|डिज़ाइन|डिजाइन|"
                r"फ्लेवर|दिन|रंग|साइज़)\b)")
@@ -179,7 +179,7 @@ _STATES_MINIMUM = _rx(r"moq|एमओक्यू|minimum|मिनिमम|(?:
 
 
 def _last_question(text: str) -> str:
-    """The last question in what Heer said ("" when she asked nothing)."""
+    """The last question in what Tara said ("" when she asked nothing)."""
     parts = re.findall(r"[^।.?!]*\?", text)
     return parts[-1] if parts else ""
 
@@ -227,7 +227,7 @@ _ASKS_SIZE = _rx(
 
 @lru_cache(maxsize=4096)
 def pieces_said(text: str, last: str = "") -> Pieces | None:
-    """The order size the customer states in `text`, after Heer said `last`; None when there is none or it isn't clear."""
+    """The order size the customer states in `text`, after Tara said `last`; None when there is none or it isn't clear."""
     text, last = _clean(text), _clean(last)
     if not text or not _ONE.search(text):
         return None
@@ -515,14 +515,14 @@ _SUGGESTS = _rx(r"best|अच्छ[ाेी]\s+रह|सही\s+रह|ठ�
 
 @lru_cache(maxsize=4096)
 def suggested_types(agent_text: str) -> frozenset[str]:
-    """The pouch types Heer suggested in what she said (empty when she suggested none)."""
+    """The pouch types Tara suggested in what she said (empty when she suggested none)."""
     return types_named(agent_text) if _SUGGESTS.search(_clean(agent_text)) else frozenset()
 
 
 class OrderSoFar(NamedTuple):
     pieces: Pieces | None            # the newest order size they stated
     source: str                      # the line that stated it (its designs count decides "per design")
-    types: frozenset[str]            # the type(s) they want, else the ones Heer last suggested
+    types: frozenset[str]            # the type(s) they want, else the ones Tara last suggested
     new_pieces: bool                 # stated in this very line
     types_before: frozenset[str]     # the type(s) before this line
     unclear: Pieces | None           # this line's number, when its two readings disagree
@@ -532,7 +532,7 @@ def order_so_far(history: list[dict[str, Any]], text: str, *, skip=lambda t: Fal
                  reads: dict[tuple[str, str], OrderRead] | None = None) -> OrderSoFar:
     """What the call says about their order: the newest quantity and pouch type, from every line of theirs up to and
     including `text`. `history` is the conversation before `text`; `skip` says which of their lines were misheard;
-    `reads` holds the lines that were read twice (combine), by (their line, what Heer had said before it)."""
+    `reads` holds the lines that were read twice (combine), by (their line, what Tara had said before it)."""
     def read(line: str, before: str) -> tuple[Pieces | None, frozenset[str], Pieces | None]:
         twice = (reads or {}).get((line, before))
         if twice is None:
@@ -550,7 +550,7 @@ def order_so_far(history: list[dict[str, Any]], text: str, *, skip=lambda t: Fal
             got, kinds, _ = read(said, last)
             if got:
                 pieces, source = got, said
-            no = types_refused(said)  # what they turn down isn't wanted any more, nor is Heer's suggestion
+            no = types_refused(said)  # what they turn down isn't wanted any more, nor is Tara's suggestion
             wanted, suggested = kinds or wanted - no, suggested - no
     before = wanted or suggested
     if skip(text):

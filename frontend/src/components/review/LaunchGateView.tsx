@@ -41,7 +41,7 @@ export function LaunchGateView() {
     <div className="space-y-5">
       <PageHeader
         title="Launch gate"
-        description="What must be true before Heer calls real customers, each with its value from the stored calls of the last 30 days. A criterion no record supports says NOT MEASURED and is never counted as met."
+        description="What must be true before Tara calls real customers, each with its value from the stored calls of the last 30 days. A criterion no record supports says NOT MEASURED and is never counted as met."
         actions={
           <Link href="/review/scorecard" className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline [&_svg]:size-3.5">
             <ArrowLeft aria-hidden /> Scorecard

@@ -82,7 +82,7 @@ def test_after_an_off_topic_request_a_line_without_our_work_gets_the_note():
 
 
 def test_the_note_is_in_her_turn_notes_and_a_goodbye_still_wins():
-    greeting = _h("नमस्ते जी, मैं Pouch Wale से Heer बोल रही हूँ, बताइए?")
+    greeting = _h("नमस्ते जी, मैं Pouch Wale से Tara बोल रही हूँ, बताइए?")
     asked = [greeting, _c("क्या आप joke मार सकती हो?"), _h(LINE_1)]
     assert OFF_TOPIC_NOTE in _notes(CFG, asked, "मैं अभी company में हूँ, lunch बाकी है")
     assert OFF_TOPIC_NOTE in _notes(CFG, asked, "lunch हो गया आपका?")  # (a question of theirs off topic too)
@@ -149,7 +149,7 @@ def test_a_gujarati_word_becomes_devanagari():
 
 
 # ---------------------------------------------------------------- the size only once the pouch type is known
-ASKED_PRODUCT = [_h("नमस्ते, मैं Heer बोल रही हूँ। आप किस product के लिए packaging ढूंढ रहे हैं?")]
+ASKED_PRODUCT = [_h("नमस्ते, मैं Tara बोल रही हूँ। आप किस product के लिए packaging ढूंढ रहे हैं?")]
 
 
 def _asks(plan: call_memory.Plan) -> list[str]:

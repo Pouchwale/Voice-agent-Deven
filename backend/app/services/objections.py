@@ -1,6 +1,6 @@
 """Pushback and the team's own answer to it (SUPER S1-4), behind OBJECTION_POLICY (off).
 
-The team already writes how Heer answers pushback in the knowledge base ("Objection answers": one line per kind, "- Price
+The team already writes how Tara answers pushback in the knowledge base ("Objection answers": one line per kind, "- Price
 too high / what is the rate: ..."). Her prompt carries the whole section, and she has to notice by herself which line
 fits. Roadmap C's message reading now names the pushback a message raises (message_reading.OBJECTION_KINDS, each with
 the customer's words, checked by code). This module finds the team's line for that kind, by the words of its label, so a

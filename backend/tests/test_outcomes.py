@@ -1,6 +1,6 @@
 """Roadmap H-B (4 Dec 2026): what really happened with each lead after the calls, in an append-only ledger.
 
-No sales stage existed (no quote, sample, won, lost or value), so nothing could say whether a version of Heer sold
+No sales stage existed (no quote, sample, won, lost or value), so nothing could say whether a version of Tara sold
 more. A result has a stage, the day it happened, an optional value in rupees, a lost reason, a note and the name of
 whoever entered it; it is never edited (a correction is a new row), goes with its lead, and is tied to the conversation
 it followed. A sheet import is previewed, committed all or nothing, never creates leads and adds nothing the second

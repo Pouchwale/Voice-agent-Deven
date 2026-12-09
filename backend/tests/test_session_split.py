@@ -48,7 +48,7 @@ def _session_defines() -> set[str]:
 
 
 def _heer_imports() -> set[str]:
-    """Names session.py imports from Heer's own modules (`from .phone_line import GIVE_UP_SEC`); not module objects."""
+    """Names session.py imports from Tara's own modules (`from .phone_line import GIVE_UP_SEC`); not module objects."""
     tree = ast.parse((SERVICES / "session.py").read_text(encoding="utf-8"))
     return {a.asname or a.name for n in tree.body if isinstance(n, ast.ImportFrom) and n.level and n.module
             for a in n.names}

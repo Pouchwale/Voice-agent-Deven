@@ -1,4 +1,4 @@
-"""Keeping Heer up on this PC (audit 2026-12-02, T-1; WS4a of the P0 plan): the backend's side of the supervisor.
+"""Keeping Tara up on this PC (audit 2026-12-02, T-1; WS4a of the P0 plan): the backend's side of the supervisor.
 
 The supervisor itself (ops/heer-supervisor.ps1) is checked end to end, with real processes on a spare port, by
 ops/check-supervisor.py. Here: the note it leaves for the backend, the alert tool it runs when the backend can't send
@@ -134,8 +134,8 @@ def test_a_clean_start_drops_an_old_note(monkeypatch, since):
 # ---------------------------------------------------------------- tools/send_alert.py
 def test_the_alert_tool_sends_through_the_channels(monkeypatch, since, capsys):
     hook = Webhook(monkeypatch)
-    assert send_alert.main(["backend_down", "Heer's backend has failed to start 3 times in a row."]) == 0
-    assert hook.posts[0]["text"].startswith("[Heer] Heer's backend has failed to start 3 times in a row")
+    assert send_alert.main(["backend_down", "Tara's backend has failed to start 3 times in a row."]) == 0
+    assert hook.posts[0]["text"].startswith("[Tara] Tara's backend has failed to start 3 times in a row")
     assert "webhook: sent" in capsys.readouterr().out
     assert [r.kind for r in _rows(since)] == ["backend_down"]
 
@@ -190,8 +190,8 @@ def test_a_dry_run_of_the_install_changes_nothing(tmp_path):
     before = sorted(str(p) for p in root.rglob("*"))
     out = _powershell(f"& '{root / 'ops' / 'install-tasks.ps1'}' -WhatIf", timeout=120)
     assert out.returncode == 0, out.stdout + out.stderr
-    assert "would: register \\Heer\\Heer backend" in out.stdout and "would: register \\Heer\\Heer tunnel" in out.stdout
-    assert "-Part tunnel" in out.stdout and "would: start \\Heer\\Heer tunnel" in out.stdout
+    assert "would: register \\Tara\\Tara backend" in out.stdout and "would: register \\Tara\\Tara tunnel" in out.stdout
+    assert "-Part tunnel" in out.stdout and "would: start \\Tara\\Tara tunnel" in out.stdout
     assert sorted(str(p) for p in root.rglob("*")) == before  # nothing written, not even the sleep-settings backup
     undo = _powershell(f"& '{root / 'ops' / 'uninstall-tasks.ps1'}' -WhatIf", timeout=120)
     assert undo.returncode == 0 and "Done (dry run)" in undo.stdout, undo.stdout + undo.stderr

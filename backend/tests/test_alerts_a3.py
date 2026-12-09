@@ -74,7 +74,7 @@ def test_telegram_ntfy_and_whatsapp_deliver(monkeypatch):
     tg = next(r for r in net.requests if "api.telegram.org" in str(r.url))
     assert str(tg.url).endswith("/bot123:abc/sendMessage") and json.loads(tg.content)["chat_id"] == "-100200"
     push = next(r for r in net.requests if "ntfy.sh" in str(r.url))
-    assert push.headers["Title"].startswith("[Heer]") and "Test alert" in push.content.decode()
+    assert push.headers["Title"].startswith("[Tara]") and "Test alert" in push.content.decode()
     wa = [json.loads(r.content) for r in net.requests if "graph.facebook.com" in str(r.url)]
     assert [w["to"] for w in wa] == ["919876543210", "919812345678"] and wa[0]["type"] == "text"
 

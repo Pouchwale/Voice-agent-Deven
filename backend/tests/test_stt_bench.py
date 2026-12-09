@@ -63,7 +63,7 @@ def test_pick_writes_the_clips_and_a_private_labelling_page(tmp_path):
     assert (out / "clips" / "line01.wav").exists()
     sheet = (out / "sheet.html").read_text(encoding="utf-8")
     assert "PRIVATE" in sheet and "labels.json" in sheet and 'data-n="1"' in sheet
-    assert "<details><summary>what Heer heard</summary>" in sheet  # hidden until they open it: no copying
+    assert "<details><summary>what Tara heard</summary>" in sheet  # hidden until they open it: no copying
     vocab = json.loads((out / "lines.json").read_text(encoding="utf-8"))["vocabulary"]
     assert 0 < len(vocab) <= 50
 

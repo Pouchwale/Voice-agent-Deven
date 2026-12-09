@@ -133,7 +133,7 @@ DEFAULT_AGENT_SETTINGS: dict = {
         "shipping) as optional help, once."
     ),
     # Company facts, one section each: the Knowledge base page (services/knowledge.py says who reads which).
-    # Heer reads sections 1-7 and 9 on every call; anything not written there is never invented: she says
+    # Tara reads sections 1-7 and 9 on every call; anything not written there is never invented: she says
     # the team will cover it (see the deflection rule in the prompt). Empty sections are left out of her prompt.
     "kb_company": (
         "Company: Pouch Wale (website pouchwale.com), a packaging company near Ahmedabad, Gujarat, India. "
@@ -293,8 +293,8 @@ DEFAULT_AGENT_SETTINGS: dict = {
     "consent_valid_days": 7,
 
     # ---------------- our team's working days and hours (IST) ----------------
-    # When the sales team works (0 = Monday .. 6 = Sunday). Heer promises call-backs and quotes "today" inside these
-    # hours and "on the next working day" outside them (prompts.team_time_line); visits happen in them too. Heer
+    # When the sales team works (0 = Monday .. 6 = Sunday). Tara promises call-backs and quotes "today" inside these
+    # hours and "on the next working day" outside them (prompts.team_time_line); visits happen in them too. Tara
     # herself keeps calling (Calling window) and answering every day.
     "team_days": [0, 1, 2, 3, 4],
     "team_hours_start": "09:00",

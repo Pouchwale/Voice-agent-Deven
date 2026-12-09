@@ -63,7 +63,7 @@ def _variants(text: str) -> list[str]:
 
 
 def _her(*lines: str) -> list[dict]:
-    return [{"role": "assistant", "content": "नमस्ते जी। मैं Pouch Wale से, Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?"},
+    return [{"role": "assistant", "content": "नमस्ते जी। मैं Pouch Wale से, Tara बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?"},
             {"role": "user", "content": "हाँ जरूर।"}, *({"role": "assistant", "content": x} for x in lines)]
 
 

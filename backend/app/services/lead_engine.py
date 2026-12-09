@@ -18,7 +18,7 @@ Priorities, most urgent first:
 - close: not interested and no sign of buying, or nothing was learnt on a call that ended early.
 
 Measurement only: the result is stored beside the after-call AI's next action (call metrics "lead_engine") and changes
-nothing Heer says or what the dashboard decides.
+nothing Tara says or what the dashboard decides.
 """
 from __future__ import annotations
 

@@ -3,7 +3,7 @@
 ops/heer-supervisor.ps1 runs this when the backend itself can't send anything: it does not start, or the ngrok tunnel
 keeps failing. The backend reports its own restarts when it is up again (services/alerts.py).
 
-    python tools/send_alert.py backend_down "Heer's backend has failed to start 3 times in a row." --severity error
+    python tools/send_alert.py backend_down "Tara's backend has failed to start 3 times in a row." --severity error
 
 Prints how each channel went. Exit code 0: sent, or nothing to send through (no channel set, or ALERTS_ENABLED=false);
 1: every channel failed."""

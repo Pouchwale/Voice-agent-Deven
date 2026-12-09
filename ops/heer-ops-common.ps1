@@ -1,7 +1,7 @@
 # Shared by ops\install-tasks.ps1 and ops\uninstall-tasks.ps1 (dot-sourced: runs in the caller's scope, so Invoke-Step
 # sees the caller's -WhatIf). Keep this file ASCII: Windows PowerShell 5.1 reads a file without a byte-order mark as ANSI.
 
-$TaskPath = "\Heer\"
+$TaskPath = "\Tara\"
 $Parts = @("backend", "tunnel", "dashboard")
 $PowerBackupName = "power-before-heer.json"
 
@@ -22,7 +22,7 @@ function Get-HeerPaths([string]$Root) {
     return $paths
 }
 
-function Get-TaskName([string]$Part) { return "Heer $Part" }
+function Get-TaskName([string]$Part) { return "Tara $Part" }
 
 function Test-Admin {
     $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
@@ -33,7 +33,7 @@ function Invoke-Step([string]$Text, [scriptblock]$Action) {
     if ($WhatIf) { Write-Host "  would: $Text" } else { Write-Host "  $Text"; & $Action }
 }
 
-# The sleep settings Heer needs on mains power: 0 = never sleep, never hibernate, do nothing when the lid closes.
+# The sleep settings Tara needs on mains power: 0 = never sleep, never hibernate, do nothing when the lid closes.
 function Get-SleepSettings {
     $list = @(
         @{ Sub = "SUB_SLEEP"; Setting = "STANDBYIDLE"; What = "sleep after (mains power)" },

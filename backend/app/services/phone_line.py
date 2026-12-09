@@ -1,6 +1,6 @@
 """Is the customer's sound still reaching us?
 
-On call 100 (2026-12-01) this PC's Wi-Fi failed in the middle of a call, and nothing came from the phone any more. To Heer
+On call 100 (2026-12-01) this PC's Wi-Fi failed in the middle of a call, and nothing came from the phone any more. To Tara
 that looked like a customer who says nothing: she asked whether they could hear her, said goodbye into a dead line, and
 the call was saved as "Customer hung up". Plivo's own record says that our audio stream had stopped (code 4010), and the
 customer had been telling her that her voice wasn't clear.

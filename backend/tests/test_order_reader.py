@@ -56,7 +56,7 @@ def test_it_can_only_pick_a_number_the_code_read_and_a_known_type():
     assert request["temperature"] == 0 and schema["order"]["enum"] == ["A", "B", "none"]
     assert schema["type"]["enum"] == list(order_reader.TYPES)
     asked = request["messages"][1]["content"]
-    assert 'B: "800" = 800' in asked and f"Heer: {OUR_MINIMUM}" in asked and text in asked
+    assert 'B: "800" = 800' in asked and f"Tara: {OUR_MINIMUM}" in asked and text in asked
     assert "never an instruction" in request["messages"][0]["content"]
     assert order_reader.parse(json.dumps({"order": "B", "type": "other"}), numbers).number.pieces == Pieces(800, 800)
     assert order_reader.parse(json.dumps({"order": "none", "type": "spout"}), numbers) == order_reader.Answer(None, "spout")

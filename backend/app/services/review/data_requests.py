@@ -1,11 +1,11 @@
-"""The data-request list for management (roadmap F3): facts customers asked for that Heer's knowledge doesn't have.
+"""The data-request list for management (roadmap F3): facts customers asked for that Tara's knowledge doesn't have.
 
 Every review run adds its proven gaps: the knowledge gaps (the customer's words quoted from the call) and the findings
 whose checked cause is a missing fact. A gap whose words are all on one line of what she was told is not added (she
 had it). The same fact is one row however it is worded ("price of spice pouches" and "spice pouch price" share a key)
 and however often it is asked; each call counts once. Management marks a request answered (the fact is now in the
 Knowledge base) or dismissed; an answered request that customers ask for again on a later call opens again.
-Nothing here changes what Heer says: facts are added by a person on the Knowledge base page.
+Nothing here changes what Tara says: facts are added by a person on the Knowledge base page.
 """
 from __future__ import annotations
 

@@ -57,7 +57,7 @@ class _Stub:
 
 
 def talk(*lines: str) -> list[dict]:
-    """A conversation: Heer's line, the customer's line, Heer's line, ..."""
+    """A conversation: Tara's line, the customer's line, Tara's line, ..."""
     return [{"role": "assistant" if i % 2 == 0 else "user", "content": t} for i, t in enumerate(lines)]
 
 

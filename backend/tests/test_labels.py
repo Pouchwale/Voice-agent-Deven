@@ -39,7 +39,7 @@ def _call(lines: list[tuple[str, str]], *, metrics: dict | None = None) -> tuple
         return call, ids
 
 
-CONV = [("agent", "नमस्ते, मैं हीर बोल रही हूँ।"), ("user", "हाँ बोलिए, rate क्या है?"),
+CONV = [("agent", "नमस्ते, मैं तारा बोल रही हूँ।"), ("user", "हाँ बोलिए, rate क्या है?"),
         ("agent", "कितने pieces चाहिए?"), ("user", "मैंने बताया ना 2000, बहुत महंगा है आपका")]
 TICKED = {"asks": True, "tells": False, "told": False, "cant_hear": False, "line_check": False, "no_calls": False,
           "budget": False, "objections": [], "role": "unknown"}

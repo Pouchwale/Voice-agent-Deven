@@ -1,5 +1,5 @@
 <#
-Deploys Heer safely (audit 2026-12-02, T-5; WS4b of the P0 plan): no edited folder ever runs live, and no call is cut.
+Deploys Tara safely (audit 2026-12-02, T-5; WS4b of the P0 plan): no edited folder ever runs live, and no call is cut.
 
   powershell -NoProfile -ExecutionPolicy Bypass -File ops\deploy.ps1 -Source D:\Heer-dev-ws4b -DryRun   # build + check only
   powershell -NoProfile -ExecutionPolicy Bypass -File ops\deploy.ps1 -Source D:\Heer-dev-ws4b           # deploy it
@@ -93,7 +93,7 @@ if ($Release) {
     Write-Host "Deploying the existing release $id"
 } else {
     $Source = (Resolve-Path -LiteralPath $Source).Path.TrimEnd("\")
-    if (-not (Test-Path -LiteralPath (Join-Path $Source "backend\app\main.py"))) { throw "$Source does not hold Heer's code." }
+    if (-not (Test-Path -LiteralPath (Join-Path $Source "backend\app\main.py"))) { throw "$Source does not hold Tara's code." }
     $prevEncoding = $null
     try { $prevEncoding = [Console]::OutputEncoding; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
     try {
@@ -263,7 +263,7 @@ if (-not $health.ok) {
 }
 if (-not $health.data.supervised) {
     throw ("The backend on port $Port was not started by the supervisor (a start-all.bat window?): a restart would " +
-           "leave Heer down. Install the supervisor tasks ($Live\ops\install-tasks.ps1), then deploy again. Nothing was changed.")
+           "leave Tara down. Install the supervisor tasks ($Live\ops\install-tasks.ps1), then deploy again. Nothing was changed.")
 }
 $oldId = "$($health.data.release)"
 Write-Host "Live: $oldId. Pausing new calls for release $id"

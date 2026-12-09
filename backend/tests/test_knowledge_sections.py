@@ -1,6 +1,6 @@
 """The Knowledge base page (2026-11-29): the single "knowledge_base" box became 12 sections (13 since 2026-12-01), one setting each.
 
-What must hold: the move loses nothing and never runs twice; each section reaches only the AI it is meant for (Heer,
+What must hold: the move loses nothing and never runs twice; each section reaches only the AI it is meant for (Tara,
 the after-call lead scoring, or none); Settings' reset no longer touches the company facts; the history can be shown
 per page; an old change to the single box is refused clearly instead of silently "undone"; and an old open Settings
 tab can't silently lose a knowledge edit."""

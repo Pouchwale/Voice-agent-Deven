@@ -1,7 +1,7 @@
 """Offline real-audio bench (roadmap B6): the call recordings replayed through the live code's hearing rules.
 
 Free: no network, no key, no paid request. It reads a COPY of the database (SQLite backup from a read-only
-connection) and the recordings (stereo 8 kHz: the customer left, Heer right), and changes nothing.
+connection) and the recordings (stereo 8 kHz: the customer left, Tara right), and changes nothing.
 
 For every phone call with a recording, the customer's audio is fed frame by frame (20 ms) into a replay object that
 borrows the session's own measuring methods (CallSession._voice_level, _voice_level_v2, _voice_behind, ...), and at
@@ -10,11 +10,11 @@ every customer line the call logged it asks services/final_gate.decide, the very
   "discarded", or for calls before those were kept, the drops a copy of the backend log recorded) is decided
   again, with the gate the call ran (noise_gate_v2 once the call kept its drops, the older one before) and with
   today's gate, and compared with what the call did;
-- barge-in: while Heer's voice plays, the customer's energy voice detection starting and lasting a second, loud
+- barge-in: while Tara's voice plays, the customer's energy voice detection starting and lasting a second, loud
   enough by _too_far_to_barge, would cut her off (the backup rule; the live call also stops her on a partial
   transcript, which a recording doesn't have): compared with her turns the call marked as cut off;
 - end of turn: for every answered line, the time from the customer's last voiced frame to the transcript, and to
-  Heer's first sound after it.
+  Tara's first sound after it.
 
 Without --out it prints counts only (never a name, a number or a word of a customer). With --out it also writes, into
 that folder, the per-line details (words included: keep the folder private) and a listening sheet (listening.html,
@@ -48,7 +48,7 @@ from typing import Any
 BACKEND = Path(__file__).resolve().parents[1]
 RATE = 8000
 FRAME = 160            # 20 ms
-AGENT_VOICED = 400     # Heer's own channel: a frame louder than this is her voice
+AGENT_VOICED = 400     # Tara's own channel: a frame louder than this is her voice
 AGENT_GAP = 0.3        # her voice with gaps up to this long is one stretch
 BARGE_HOLD = 1.0       # the backup barge-in: the customer still talking this long after starting
 CLIP_BEFORE, CLIP_AFTER = 2.5, 0.3
@@ -118,7 +118,7 @@ def frame_rms(x: Any) -> Any:
 
 
 def agent_stretches(agent_rms: Any) -> list[tuple[float, float]]:
-    """When Heer's voice played: (start, end) seconds."""
+    """When Tara's voice played: (start, end) seconds."""
     out: list[list[float]] = []
     for i, r in enumerate(agent_rms):
         if r <= AGENT_VOICED:

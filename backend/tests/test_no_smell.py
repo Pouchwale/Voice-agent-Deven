@@ -1,4 +1,4 @@
-"""Heer never talks about smell (the user, 2026-11-30: "remove the aroma").
+"""Tara never talks about smell (the user, 2026-11-30: "remove the aroma").
 
 It was never in the Knowledge base: her built-in instructions had it as a reason for a pouch, and she said "aroma" in 16
 lines of 10 real calls. The first sentences below are from them."""

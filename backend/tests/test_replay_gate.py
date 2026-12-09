@@ -156,7 +156,7 @@ def test_what_she_says_is_compared_and_never_printed(tmp_path, monkeypatch, caps
     from app.defaults import DEFAULT_AGENT_SETTINGS
     from app.services import sarvam
 
-    cfg = {**DEFAULT_AGENT_SETTINGS, "voice": "aparna_hi_customer", "language_code": "hi-IN"}  # (Heer's voice)
+    cfg = {**DEFAULT_AGENT_SETTINGS, "voice": "aparna_hi_customer", "language_code": "hi-IN"}  # (Tara's voice)
     reply = "Got it! I will schedule a call for you tomorrow between 9 to 5. ठीक है, कितने पीस चाहिए?"  # (call 23)
     monkeypatch.setattr(sarvam.settings, "speakable_english_v1", False)
     off = g._spoken(g.Finder(), reply, cfg)

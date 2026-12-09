@@ -690,7 +690,7 @@ class CallSession(HearingMixin, TurnsMixin, ReplyMixin, VoiceMixin, LifeMixin):
         self._facts_numbers: AllowedNumbers | None = None  # the numbers in her facts for this call (N-3, _guard)
         self.kept_going = 0  # times the call went on when it would have ended without the customer wanting it
         self._last_line = False  # the last words before a hang-up nobody can stop (time is up): not cut off
-        # lines whose number was read twice (_check_order), by (their line, what Heer had said before it)
+        # lines whose number was read twice (_check_order), by (their line, what Tara had said before it)
         self.order_reads: dict[tuple[str, str], OrderRead] = {}
         # her lines that are ready in a calm take (steady_voice), and how many this call has used
         self.steady: dict[str, bytes] = {}

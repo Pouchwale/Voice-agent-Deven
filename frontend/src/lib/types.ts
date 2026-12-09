@@ -457,7 +457,7 @@ export interface AgentSettings {
   /** On: only leads with a recorded consent no older than consent_valid_days are phoned. */
   require_consent?: boolean;
   consent_valid_days?: number;
-  /** When our sales team works (0 = Monday .. 6 = Sunday): Heer promises call-backs "today" or "next working day". */
+  /** When our sales team works (0 = Monday .. 6 = Sunday): Tara promises call-backs "today" or "next working day". */
   team_days: number[];
   team_hours_start: string; // "HH:MM" IST
   team_hours_end: string;
@@ -1018,7 +1018,7 @@ export interface SettingsChangeEntry {
 export interface KnowledgeSection {
   key: KnowledgeKey;
   title: string;
-  /** Who reads it: Heer on every call, only the after-call lead scoring, or no AI (team reference). */
+  /** Who reads it: Tara on every call, only the after-call lead scoring, or no AI (team reference). */
   audience: "heer" | "scoring" | "team";
   /** Question numbers of the "Data We Need (Round 2)" Word file this section answers. */
   word_refs: string[];

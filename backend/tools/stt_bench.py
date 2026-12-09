@@ -164,13 +164,13 @@ def write_sheet(out: Path, lines: list[dict]) -> None:
     rows = "\n".join(
         f'<tr><td>{x["n"]}</td><td><audio controls preload="none" src="clips/{x["clip"]}"></audio></td>'
         f'<td><textarea data-n="{x["n"]}" rows="2" placeholder="exactly what they said, in any script"></textarea>'
-        f'<details><summary>what Heer heard</summary>{html.escape(x["heard_live"])}</details></td></tr>'
+        f'<details><summary>what Tara heard</summary>{html.escape(x["heard_live"])}</details></td></tr>'
         for x in lines)
     (out / "sheet.html").write_text(f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>STT labels (PRIVATE)</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:1100px;margin:24px auto;padding:0 12px}}td{{padding:6px;vertical-align:top;
 border-bottom:1px solid #ddd}}textarea{{width:520px}}details{{color:#666;font-size:13px}}</style></head><body>
 <h1>What did the customer really say?</h1><p>PRIVATE: real customer audio. Play each line and write exactly what was said
-(numbers as digits). Open "what Heer heard" only after writing. Your words are kept in this browser; press Download when
+(numbers as digits). Open "what Tara heard" only after writing. Your words are kept in this browser; press Download when
 done and send the file.</p><table>{rows}</table><button id="dl">Download labels.json</button>
 <script>
 const key='stt-bench-labels';const saved=JSON.parse(localStorage.getItem(key)||'{{}}');

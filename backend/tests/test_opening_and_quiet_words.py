@@ -40,7 +40,7 @@ def _opening(monkeypatch, phone: str, events, *, direction: str = "inbound", rep
     async def scenario():
         llm = ScriptedLLM(list(replies))
         s, t = await _session(phone, llm, monkeypatch, **cfg)
-        s.direction, s.greeting_text = direction, "नमस्ते जी! Pouch Wale से Heer बोल रही हूँ, बताइए?"
+        s.direction, s.greeting_text = direction, "नमस्ते जी! Pouch Wale से Tara बोल रही हूँ, बताइए?"
         s.greeting_pcm = tone(greeting_ms, t.out_rate)
         run = asyncio.create_task(s.run())
         await _wait(lambda: s.greeting_playing)

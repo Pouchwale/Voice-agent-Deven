@@ -200,7 +200,7 @@ async def _link_blocker() -> str | None:
         return None
     if code.upper() == TUNNEL_OFFLINE:
         log.error("phone call refused: the tunnel for %s is not running (%s)", base, code)
-        alerts.alert("tunnel_offline", f"{NO_TUNNEL} Phone calls can't connect, inbound callers can't reach Heer.",
+        alerts.alert("tunnel_offline", f"{NO_TUNNEL} Phone calls can't connect, inbound callers can't reach Tara.",
                      key="tunnel_offline")
         return NO_TUNNEL  # never remembered: the next attempt asks again
     if status != 200:

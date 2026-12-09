@@ -1,7 +1,7 @@
 """The customer decides when a call ends (services/endings.py).
 
 Call 99 (2026-11-30): "Ma'am कितनी बार बताऊँ मुझे 2000 piece की quantity चाहिए।" got "disturb करने के लिए sorry ..." and a hang-up.
-Of the 35 calls Heer had ended herself, about half had no customer who wanted to stop. The lines below are from them."""
+Of the 35 calls Tara had ended herself, about half had no customer who wanted to stop. The lines below are from them."""
 from __future__ import annotations
 
 import asyncio
@@ -269,7 +269,7 @@ def test_when_to_call_them_is_asked(last, when):
 
 def test_call_me_tomorrow_after_the_greeting_means_not_now():
     """It was taken for the answer to "when should we call?": after their "ठीक है" she went on with her questions."""
-    hello = _h("नमस्ते Rahul जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?")
+    hello = _h("नमस्ते Rahul जी! मैं Pouch Wale से Tara बोल रही हूँ। क्या मैं आपसे 2 मिनट बात कर सकती हूँ?")
     call = [hello, _c("कल शाम को call करना"), _h("जी ज़रूर, कल शाम को call करेंगे।")]
     assert put_off(call) and not_now(call, "ठीक है")
 

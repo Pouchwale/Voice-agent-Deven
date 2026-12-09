@@ -4,7 +4,7 @@ in chat on 2026-11-30) as one JSON patch: tools/kb_fill_2026_11_30.json.
 It starts from the LIVE texts (read-only from the database), so every line the team already has stays exactly as it is;
 only the lines the answers change are replaced, and the new facts are added. The patch is saved through the API
 (PUT /api/settings, actor "Claude (asked in chat)"), so it appears in the Knowledge base page's history with Undo,
-and the real-model fact check (tools/heer_fact_check.py) tests Heer with it before that.
+and the real-model fact check (tools/heer_fact_check.py) tests Tara with it before that.
 
 Usage: .venv/Scripts/python.exe tools/make_kb_fill_2026_11_30.py [path to a database copy]
 """
@@ -173,16 +173,16 @@ calling = [
     "Lead source: our lead numbers come from enquiries on our Instagram and Facebook pages.",
     "Speed: call a new enquiry immediately, or within 2 hours.",
     "Which lists first: fresh enquiries.",
-    "Working days: the team works Monday to Friday (Settings -> Team working hours). Heer keeps calling and answering "
+    "Working days: the team works Monday to Friday (Settings -> Team working hours). Tara keeps calling and answering "
     "every day (campaign hours: Settings -> Campaign window).",
     "Tries: 4 per number (new campaigns start with Max attempts = 4).",
-    "Voicemail: leave a message (not built yet: Heer can't detect a voicemail).",
+    "Voicemail: leave a message (not built yet: Tara can't detect a voicemail).",
     'Caller ID: our number shows "Pouch Wale" on the buyer\'s phone.',
     '"Don\'t call me": after the call the lead is marked Do-Not-Call automatically, and we never call them again.',
     'Deletion requests: calls where a customer asked us to delete their recording or number get a red "Deletion '
     'request" flag on the Calls page; a person decides.',
     "Hot leads: a hot lead stays hot for about a week with no contact.",
-    "Team scoring: the team plans to score Heer's calls every Monday, Wednesday and Friday.",
+    "Team scoring: the team plans to score Tara's calls every Monday, Wednesday and Friday.",
 ]
 
 # ---------------------------------------------------------------- the question list (1.6, settled in chat)

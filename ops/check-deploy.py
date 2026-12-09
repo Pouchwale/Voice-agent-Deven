@@ -1,7 +1,7 @@
 """Rehearses ops/deploy.ps1 and ops/rollback.ps1 end to end with real processes (WS4b of the P0 plan: the plan's 4b
 tests, and its acceptance "a deploy-and-rollback rehearsal with a call in progress cuts no call").
 
-Never touches the live Heer: port 8102 (live is 8100) and 3102 (live dashboard 3100); one throwaway folder holds the
+Never touches the live Tara: port 8102 (live is 8100) and 3102 (live dashboard 3100); one throwaway folder holds the
 source (a git copy of the code), the releases, the live junction and the data folder (a fresh database, a keys file
 without keys); outbound internet is blocked for everything it starts; alerts go to a listener on 127.0.0.1. Checks:
   1. a dry run builds and checks a release and changes nothing live;

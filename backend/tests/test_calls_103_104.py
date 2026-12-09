@@ -172,8 +172,8 @@ def test_our_name_is_put_in_front_when_it_is_missing():
         assert with_our_name(said, "Pouch Wale", False) == said
     assert with_our_name(bare, "", False) == bare  # (no company name in Settings)
     # her own name: ours comes right after it
-    assert with_our_name("मैं Heer हूँ।", "Pouch Wale", False, agent="Heer") == "मैं Heer हूँ, Pouch Wale से।"
-    assert with_our_name("I'm Heer.", "Pouch Wale", True, agent="Heer") == "I'm Heer, from Pouch Wale."
+    assert with_our_name("मैं Tara हूँ।", "Pouch Wale", False, agent="Tara") == "मैं Tara हूँ, Pouch Wale से।"
+    assert with_our_name("I'm Tara.", "Pouch Wale", True, agent="Tara") == "I'm Tara, from Pouch Wale."
     # after "जी Madam," there is no second "जी"
     assert with_our_name("हम एक packaging company हैं।", "Pouch Wale", False, True).startswith("हम Pouch Wale हैं।")
 

@@ -1,4 +1,4 @@
-"""Heer never talks about smell (the user, 2026-11-30: "remove the aroma").
+"""Tara never talks about smell (the user, 2026-11-30: "remove the aroma").
 
 "Aroma" was never in the Knowledge base. It was one of the reasons for a pouch in her built-in instructions, and she said
 it in 16 lines of 10 real calls ("freshness और aroma को बनाए रखता है", call 99). Now:

@@ -432,7 +432,7 @@ def _drain_ended(ctx: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _restarted(ctx: dict[str, Any]) -> dict[str, Any] | None:
-    return _entry(f"Restarted Heer for an update (it was running release {_dict(ctx['response']).get('release')})")
+    return _entry(f"Restarted Tara for an update (it was running release {_dict(ctx['response']).get('release')})")
 
 
 def _call_hung_up(ctx: dict[str, Any]) -> dict[str, Any] | None:
@@ -564,7 +564,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("POST", "/api/admin/drain", "calls", "admin.drain", "Paused new calls for an update", _drain_started,
          body=True),
     Spec("DELETE", "/api/admin/drain", "calls", "admin.resume", "Allowed new calls again", _drain_ended),
-    Spec("POST", "/api/admin/restart", "calls", "admin.restart", "Restarted Heer for an update", _restarted),
+    Spec("POST", "/api/admin/restart", "calls", "admin.restart", "Restarted Tara for an update", _restarted),
 )
 
 

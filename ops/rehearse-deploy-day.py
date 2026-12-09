@@ -1,7 +1,7 @@
 """Deploy day, rehearsed end to end on copies (W3-3.5): the live release, then the new one with a call in progress, then
 the rollback, each step timed, against a COPY of the live database.
 
-Never touches the live Heer: its own ports (8302, dashboard 3302), a throwaway folder on the drive of the node_modules
+Never touches the live Tara: its own ports (8302, dashboard 3302), a throwaway folder on the drive of the node_modules
 it builds with, a copy of the database (SQLite backup, read-only on the original), a keys file without keys, outbound
 internet blocked for everything it starts, alerts to a listener on 127.0.0.1. The old release is a detached git
 worktree of its commit (removed afterwards); the new one is any checkout (default: the integration).
@@ -10,7 +10,7 @@ worktree of its commit (removed afterwards); the new one is any checkout (defaul
   3. the deploy, with a call in progress: new calls pause, it waits for the call, the backend restarts on the new
      release; the database is migrated (new columns, a backup copy first) and every row is still there;
   4. rollback.ps1: the old release runs again on the same, migrated database: it reads every row, and writes;
-  5. how long Heer did not answer at each switch (health polled every 0.5 s).
+  5. how long Tara did not answer at each switch (health polled every 0.5 s).
 
     <python> ops/rehearse-deploy-day.py [--old 22ca3a8c6496] [--new D:\\Heer-dev-super-int] [--ops <folder with the
         deploy scripts to rehearse, default this one>] [--db <live database>] [--node-modules <...>] [--keep]
@@ -250,7 +250,7 @@ def main() -> int:
                     made.returncode == 0 and draining and waited and proc.returncode == 0 and h and not h["draining"]
                     and after == expected and new_cols and backups and calls_ok and not unclean,
                     t1 - t0, f"paused new calls after {t_drain - t0:.0f} s; waited for the call; switched "
-                             f"{t1 - t_call_end:.0f} s after it ended; Heer did not answer for {down:.1f} s; rows "
+                             f"{t1 - t_call_end:.0f} s after it ended; Tara did not answer for {down:.1f} s; rows "
                              f"{after}; database backup {backups[-1] if backups else 'none'}"):
             show(out, 30)
             return 1
@@ -270,7 +270,7 @@ def main() -> int:
         if not step("4. rollback: the old release runs again on the migrated database, reads every page and writes",
                     r.returncode == 0 and h and back == after and all(s == 200 for s in reads)
                     and status in (200, 201) and integrity == "ok", took,
-                    f"Heer did not answer for {down:.1f} s; rows {back}; reads {reads}; new lead {status}; "
+                    f"Tara did not answer for {down:.1f} s; rows {back}; reads {reads}; new lead {status}; "
                     f"integrity {integrity}"):
             show(r.stdout + r.stderr, 30)
         cd.kill_tree(sup.pid)

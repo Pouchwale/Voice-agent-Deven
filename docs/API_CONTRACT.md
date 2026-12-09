@@ -155,7 +155,7 @@ interface AgentSettings {
   // The Knowledge base page's 13 sections (GET /api/settings/knowledge-sections). Until 2026-11-29 the company facts
   // were one `knowledge_base` text; a PUT that still sends it gets 422 ("moved to the Knowledge base page").
   kb_company: string; kb_products: string; kb_moq_orders: string; kb_delivery: string; kb_sample_kit: string;
-  kb_product_details: string;      // "Product: name" lines with details below; Heer gets only products that have some
+  kb_product_details: string;      // "Product: name" lines with details below; Tara gets only products that have some
   kb_design: string; kb_next_steps: string; objection_handling: string; kb_boundaries: string;
   interest_rules: string;          // Lead scoring: read only by the after-call analysis
   kb_calling_rules: string; kb_team_notes: string;   // team reference: no AI reads these
@@ -172,7 +172,7 @@ interface AgentSettings {
   call_days: number[];             // days calls may go out, 0 = Monday .. 6 = Sunday, at least one; default all 7
   require_consent: boolean;        // on: only leads with consent_at no older than consent_valid_days; default false
   consent_valid_days: number;      // 1-365, default 7
-  // when our sales team works (IST): Heer promises call-backs and quotes "today" inside these, else the next working
+  // when our sales team works (IST): Tara promises call-backs and quotes "today" inside these, else the next working
   // day (worked out per call by code); she herself still calls (window above) and answers every day
   team_days: number[];             // 0 = Monday .. 6 = Sunday, at least one; default [0,1,2,3,4]
   team_hours_start: string; team_hours_end: string;   // "HH:MM", end after start; default 09:00-18:00
@@ -261,9 +261,9 @@ interface Voice { id: string; name: string; gender: "female" | "male"; }
 - `GET /api/admin/drain` → `{ draining: boolean; since: string | null; reason: string | null; active_calls: number;
   calls: { uuid; direction; channel; status; started_at }[] }`
 - `POST /api/admin/drain` body `{ reason?: string }` → the same. From now on: campaigns wait (no attempt used), Call now and
-  browser tests get 409 "Heer is being updated: new calls are paused for a few minutes. Try again shortly.", inbound
+  browser tests get 409 "Tara is being updated: new calls are paused for a few minutes. Try again shortly.", inbound
   callers hear the unavailable message (or the busy tone, as for inbound-off) and are listed as missed calls
-  (`end_reason "inbound_off"`, summary "Missed inbound call — Heer was being updated ..."). Calls in progress go on.
+  (`end_reason "inbound_off"`, summary "Missed inbound call — Tara was being updated ..."). Calls in progress go on.
 - `DELETE /api/admin/drain` → the same (calls allowed again).
 - `POST /api/admin/restart` → `{ ok: true; release; supervised }`, only while drained with no call in progress (409
   otherwise) and when the supervisor started this backend (409 otherwise: nothing would start it again; `?unsupervised=true`
@@ -523,7 +523,7 @@ interface InboundSetup {
 - `GET /api/settings/labels` → `Record<string, string>`: what each setting is called on the Settings page.
 - `GET /api/settings/knowledge-sections` → `{ key, title, audience: "heer" | "scoring" | "team", word_refs: string[],
   hint, note, prompt_title }[]`: the Knowledge base page's 13 sections in order (backend `services/knowledge.py`).
-  Heer reads the "heer" sections on every call (empty ones are left out); "scoring" only the after-call analysis;
+  Tara reads the "heer" sections on every call (empty ones are left out); "scoring" only the after-call analysis;
   "team" no AI. `POST /api/settings/reset` (Settings) leaves all 12 unchanged.
 
 ### Who made a change: the `X-Actor` header

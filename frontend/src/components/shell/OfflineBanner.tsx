@@ -20,7 +20,7 @@ function readLastUp(): Date | null {
   }
 }
 
-/** Shows when GET /api/health fails: "Heer is down since HH:MM" (W3-3.3), the time this browser last heard from the
+/** Shows when GET /api/health fails: "Tara is down since HH:MM" (W3-3.3), the time this browser last heard from the
  *  backend, else when it first failed to. Polls every 10s so it clears itself when the backend returns. */
 export function OfflineBanner() {
   const [since, setSince] = useState<Date | null>(null);
@@ -47,7 +47,7 @@ export function OfflineBanner() {
     <div role="alert" className="flex flex-wrap items-center gap-3 bg-navy px-4 py-2 text-white sm:px-6">
       <WifiOff className="size-4 shrink-0" aria-hidden />
       <p className="min-w-0 flex-1 text-[13px]">
-        <span className="font-semibold">{sinceText ? `Heer is down since ${sinceText}.` : "Heer is down."}</span> Phone
+        <span className="font-semibold">{sinceText ? `Tara is down since ${sinceText}.` : "Tara is down."}</span> Phone
         calls can&apos;t be made or answered until her backend (<code className="font-mono text-xs">{API_BASE}</code>)
         answers again. This page may be out of date; retrying every 10 seconds.
       </p>

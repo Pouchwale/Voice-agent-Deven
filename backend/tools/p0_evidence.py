@@ -197,7 +197,7 @@ def evaluate(call: dict, turns: list[dict], lines: list[tuple[datetime, str]], a
     said = [t for t in turns if t["role"] in ("user", "agent")]
     if call.get("end_reason") == "agent_ended" and said:
         tail = " | ".join(f"{t['role']}: {str(t['text'])[-70:]}" for t in said[-3:])  # her question, their answer, her goodbye
-        add("Who ended the call", "rule", PASS if scenario == "S8" else CHECK, f"Heer ended it after: {tail}")
+        add("Who ended the call", "rule", PASS if scenario == "S8" else CHECK, f"Tara ended it after: {tail}")
     else:
         add("Who ended the call", "rule", PASS if call.get("end_reason") in ("user_hangup", "manual_hangup") else CHECK,
             f"end_reason {call.get('end_reason')}")

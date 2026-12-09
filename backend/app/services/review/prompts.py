@@ -12,7 +12,7 @@ from ..pressing import CLOSING, GOODBYE, SHORT
 from .causes import CAUSE_HELP, CAUSES
 from .lessons import lessons_text
 
-# How much of the company facts the call judge sees: all of Heer's Knowledge base sections. They were 10,475 characters
+# How much of the company facts the call judge sees: all of Tara's Knowledge base sections. They were 10,475 characters
 # on 2026-12-01 and Product details will add to them. A lower cap would cut off the last section, her boundaries.
 KNOWLEDGE_CAP = 30000
 # The agent's built-in instructions, for the judge: all of them (roadmap F3; it was 9,000, 41% of the 21,489 characters
@@ -56,7 +56,7 @@ FIELD_RULES: dict[str, tuple[str, ...]] = {
     "inbound_purpose": ("edit", "append"),
     "objection_handling": ("edit", "append"),
     "qualification_questions": ("replace",),
-    # the Knowledge base sections Heer reads: rewording only (edit), never a new fact; Lead scoring and the team's
+    # the Knowledge base sections Tara reads: rewording only (edit), never a new fact; Lead scoring and the team's
     # sections are never changed by the review agent
     **{key: ("edit",) for key in BUSINESS_KEYS},
 }

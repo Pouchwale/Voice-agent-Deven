@@ -3,7 +3,7 @@
 Values come from the scorecard (services/scorecard.py) over the finished calls of the period, test and real calls
 together (until real customers are called every call is a rehearsal; the count of each is shown), the alerts table,
 the newest call's version stamp, the evaluation-set registry and the sign-offs in ops/launch-gate.json. A criterion no
-record supports is NOT MEASURED, which is never "met". Read-only: nothing here changes what Heer does.
+record supports is NOT MEASURED, which is never "met". Read-only: nothing here changes what Tara does.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ NM = scorecard.NM
 REPO = Path(__file__).resolve().parents[3]
 SIGNOFFS = REPO / "ops" / "launch-gate.json"
 MANIFEST = REPO / "backend" / "datasets" / "manifest.json"
-# OpenAI's published shutdown of the model Heer used on 1 Dec 2026 (memory: A4, "OpenAI model shutdown").
+# OpenAI's published shutdown of the model Tara used on 1 Dec 2026 (memory: A4, "OpenAI model shutdown").
 RETIRING = {"gpt-4.1-mini": date(2027, 1, 14)}
 # The brief's goals (SUPER S3-6), in ms: speech end -> first audio
 P50_GOAL_MS, P95_GOAL_MS = 1000, 1800

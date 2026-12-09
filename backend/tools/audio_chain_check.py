@@ -2,8 +2,8 @@
 
     python tools/audio_chain_check.py <folder with copies of data/recordings/*.wav> [--json out.json]
 
-Per recording: sample rate and channels (L = customer, R = Heer), the share of customer samples that are mu-law levels (100%
-means the customer track is the phone's mu-law stream decoded and stored untouched: no gain, no resample), Heer's peak, how
+Per recording: sample rate and channels (L = customer, R = Tara), the share of customer samples that are mu-law levels (100%
+means the customer track is the phone's mu-law stream decoded and stored untouched: no gain, no resample), Tara's peak, how
 many of her samples reach 32,700 and how many of those are flat tops (two or more in a row = real clipping), and the median
 loudness of her voiced 20 ms frames (the scale of audio.V4_VOICE_LEVEL). Map: audit-2026-12-02/super/s2/audio-chain.md.
 """

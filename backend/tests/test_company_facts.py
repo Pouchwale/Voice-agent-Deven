@@ -9,7 +9,7 @@ from app.services.prompts import static_system_prompt
 
 
 def test_knowledge_has_the_teams_facts():
-    kb = render_business_knowledge(DEFAULT_AGENT_SETTINGS)  # every Knowledge base section Heer reads
+    kb = render_business_knowledge(DEFAULT_AGENT_SETTINGS)  # every Knowledge base section Tara reads
     assert "1,000 pieces" in kb and "PER PIECE" in kb and "NEVER per kg" in kb
     assert "₹199" in kb and "pouchwale.com" in kb and "[FILL IN]" not in kb
     assert "- Coffee, tea: quad seal bag" in kb and "- Beverages, juices: spout pouch" in kb

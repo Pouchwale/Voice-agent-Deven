@@ -1,4 +1,4 @@
-"""What the PC itself must do for Heer (W3-3.3): read by ops/heer-supervisor.ps1 on this PC."""
+"""What the PC itself must do for Tara (W3-3.3): read by ops/heer-supervisor.ps1 on this PC."""
 from __future__ import annotations
 
 from fastapi import APIRouter

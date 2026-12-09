@@ -1,6 +1,6 @@
 """S2-1 (SUPER CHAT_2): the audio chain of a phone call, hop by hop, proven on real frames.
 
-The frames are 2 s of Heer's own voice cut from a stored call recording (tests/data/heer_voice_8k.wav: the agent track only,
+The frames are 2 s of Tara's own voice cut from a stored call recording (tests/data/heer_voice_8k.wav: the agent track only,
 at a moment the customer track was all zeros, so no customer audio is in the repo). Map: audit-2026-12-02/super/s2/audio-chain.md.
 
 Phone call:  Plivo / Vobiz  --mu-law 8 kHz, 20 ms frames-->  telephony.media_stream  --the same mu-law bytes-->

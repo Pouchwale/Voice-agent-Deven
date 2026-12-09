@@ -1,4 +1,4 @@
-"""The head's answers to "Data We Need (Round 2)" (2026-11-30) and what makes Heer and the review agent follow them.
+"""The head's answers to "Data We Need (Round 2)" (2026-11-30) and what makes Tara and the review agent follow them.
 
 What must hold:
 - Questions the Knowledge base now answers (where we are, delivery days, export, colours, the whole sample kit) are no
@@ -10,7 +10,7 @@ What must hold:
   over the whole call) makes the lead Do-Not-Call, and the activity log says why.
 - The reply guard: no rupee amount but the kit's charge, no discount, no order claimed as confirmed.
 - Settings: the team's working days / hours are validated; version 10 upgrades untouched version-9 texts only.
-- The review agent judges each call by what Heer was told on THAT call, quotes the rule or fact it breaks (checked by
+- The review agent judges each call by what Tara was told on THAT call, quotes the rule or fact it breaks (checked by
   code), checks the lead score against the rules, and lists the facts customers asked for that we don't have.
 """
 from __future__ import annotations

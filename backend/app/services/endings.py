@@ -1,7 +1,7 @@
-"""The customer decides when a call ends, never Heer.
+"""The customer decides when a call ends, never Tara.
 
 Call 99 (2026-11-30): a customer placing an order was told "disturb करने के लिए sorry ... Pouch Wale को ज़रूर याद कीजिए" and
-cut off. It was not the only one: of the 35 calls Heer had ended herself, about half had no customer who wanted to stop
+cut off. It was not the only one: of the 35 calls Tara had ended herself, about half had no customer who wanted to stop
 ("2 minutes" = wait, "अच्छा बढ़िया", "yes yes" to the WhatsApp number), and some ended on a question of her own. A rule in
 the prompt was not enough, so the model only proposes a goodbye and this code decides, from the customer's words:
 
@@ -77,7 +77,7 @@ _BYE = _rx(rf"{_B}(?:bye|goodbye|good\s?night|take\s+care|बाय|बाई\s+
 # they turn back to her after it: "bye बेटा, पानी की bottle ले ली ना? अच्छा bye। हाँ sorry, आप बोलिए" was said to a child
 # (a blind practice call ended on it)
 _BACK_TO_HER = _rx(
-    rf"{_B}(?:हाँ|हां|हा|हम्म|जी|sorry|सॉरी|आप|अब|तो|फिर|आगे|madam|मैडम|मैम|heer|हीर)\s*[,।.!]?\s*(?:(?:जी|आप|अब|आगे)\s*,?\s*){{0,2}}"
+    rf"{_B}(?:हाँ|हां|हा|हम्म|जी|sorry|सॉरी|आप|अब|तो|फिर|आगे|madam|मैडम|मैम|tara|तारा)\s*[,।.!]?\s*(?:(?:जी|आप|अब|आगे)\s*,?\s*){{0,2}}"
     rf"(?:बोलो|बोलिए|बोलिये|बताओ|बताइए|बताइये|कहिए){_E}|{_B}(?:कह|बोल|बता|पूछ)\s+(?:रहे|रही|रहीं)\s+(?:थे|थी|थीं){_E}"
     r"|\b(?:go\s+(?:ahead|on)|tell\s+me|you\s+were\s+(?:saying|asking)|where\s+were\s+we)\b")
 BYE_WORDS = 8  # a bye in a longer line may be for somebody else: the AI reads that one (end_reader)

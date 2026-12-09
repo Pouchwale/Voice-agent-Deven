@@ -12,7 +12,7 @@ BACKEND = Path(__file__).resolve().parents[1]  # (like the real tools: paid_run 
 
 
 def main() -> None:
-    if sys.argv[1:] == ["settings"]:  # what llm_compare does: the saved settings from Heer's API
+    if sys.argv[1:] == ["settings"]:  # what llm_compare does: the saved settings from Tara's API
         import json
         import urllib.request
         cfg = json.load(urllib.request.urlopen("http://127.0.0.1:8100/api/settings", timeout=5))

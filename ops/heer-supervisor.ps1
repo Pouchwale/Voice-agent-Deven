@@ -1,5 +1,5 @@
 <#
-Heer supervisor: keeps one part of Heer running on this PC (audit 2026-12-02, T-1; WS4a of the P0 plan).
+Tara supervisor: keeps one part of Tara running on this PC (audit 2026-12-02, T-1; WS4a of the P0 plan).
 
   -Part backend   the FastAPI backend (uvicorn) on -Port (8100). Healthy = GET /api/health answers 200.
   -Part tunnel    the ngrok tunnel to -Port, started exactly like start-tunnel.ps1 (same URL, same traffic policy).
@@ -308,7 +308,7 @@ function Send-Alert([string]$Kind, [string]$Text, [string]$Severity = "error") {
     }
 }
 
-$what = @{ backend = "Heer's backend"; tunnel = "The ngrok tunnel"; dashboard = "Heer's dashboard" }[$Part]
+$what = @{ backend = "Tara's backend"; tunnel = "The ngrok tunnel"; dashboard = "Tara's dashboard" }[$Part]
 $failedStarts = 0   # starts in a row that never became healthy
 $delayIndex = 0
 $lastBusy = $null
@@ -394,7 +394,7 @@ try {
             if ($failedStarts -ge 3) {
                 if ($Part -eq "backend") { $impact = "Phone calls can't be made or answered until it starts." }
                 elseif ($Part -eq "dashboard") { $impact = "The dashboard can't be opened; calls are not affected." }
-                else { $impact = "Phone calls can't connect and inbound callers can't reach Heer until it starts." }
+                else { $impact = "Phone calls can't connect and inbound callers can't reach Tara until it starts." }
                 $text = ("{0} is down since {4} and has failed to start {1} times in a row (last time {2}). The " +
                          "supervisor keeps trying every 30 s. {3} The logs folder in the data folder has the details.") -f `
                          $what, $failedStarts, $why, $impact, $script:DownSince.ToString("HH:mm")

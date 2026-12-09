@@ -130,7 +130,7 @@ def test_on_a_call_a_thank_you_for_the_minimum_goes_on(monkeypatch):
 
 
 def test_they_will_contact_us_with_the_design():
-    assert will_contact_us("बहुत बढ़िया Heer। अभी तो मैं designer से design लेकर आपसे contact करूँगी, thanks।")
+    assert will_contact_us("बहुत बढ़िया Tara। अभी तो मैं designer से design लेकर आपसे contact करूँगी, thanks।")
     assert will_contact_us("मैं कल design लेकर आपको call करूँगा")
     assert not will_contact_us("मैं आपको design भेज दूँगा") and not will_contact_us("वो समूह में पूछकर ही बता पाऊँगी")
 
@@ -318,7 +318,7 @@ def test_a_name_or_a_phrase_is_not_english(said):
 
 @pytest.mark.parametrize("said", [
     "I am looking for spices pouches", "Is there any sales person", "uh we are using spout pouches.", "What is the price",
-    "I don’t know the size", "Please go ahead madam", "Hi Heer, this is Rosanne.", "Let's go with center seal pouch."])
+    "I don’t know the size", "Please go ahead madam", "Hi Tara, this is Rosanne.", "Let's go with center seal pouch."])
 def test_an_english_sentence_is_english(said):
     assert spoke_english(said)
 

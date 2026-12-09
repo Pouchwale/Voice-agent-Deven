@@ -1,4 +1,4 @@
-"""Real-model fact check: does Heer answer from the Knowledge base, and keep its rules, on the live AI model?
+"""Real-model fact check: does Tara answer from the Knowledge base, and keep its rules, on the live AI model?
 
 Builds exactly what a live outbound call sends (the static prompt, this call's details with the team-time line, the
 conversation, this turn's notes from session._turn_notes, with the mood and language notes worked out over the whole
@@ -52,7 +52,7 @@ from app.services.prompts import (MOOD_NOTES, NO_CALLS_NOTE, asked_no_calls, lea
 IST = timezone(timedelta(hours=5, minutes=30))
 MON_11 = datetime(2026, 11, 30, 11, 0, tzinfo=IST)   # a Monday, inside the team's hours
 SAT_11 = datetime(2026, 12, 5, 11, 0, tzinfo=IST)    # a Saturday: the team is off
-OPENING = "नमस्ते Rahul जी! मैं Pouch Wale से Heer बोल रही हूँ।  क्या मैं आपसे 2 मिनट बात कर सकती हूँ?"
+OPENING = "नमस्ते Rahul जी! मैं Pouch Wale से Tara बोल रही हूँ।  क्या मैं आपसे 2 मिनट बात कर सकती हूँ?"
 ASKED = "जी, thank you! आप किस product के लिए packaging ढूँढ रहे हैं?"
 
 

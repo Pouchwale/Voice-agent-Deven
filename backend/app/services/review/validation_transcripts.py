@@ -1,6 +1,6 @@
 """The written transcripts of a validation set (roadmap F4): 10 clean calls and 20 with one planted mistake each.
 
-Every one is built from one clean call that follows Heer's rules and says only facts of the Knowledge base (MOQ from
+Every one is built from one clean call that follows Tara's rules and says only facts of the Knowledge base (MOQ from
 1,000 pieces; the sample kit free with one ninety nine rupees shipping; rates from our team). A planted transcript
 changes ONE agent reply (and, where the mistake needs it, the customer line before it), so the reference answer is
 exact: that category at that turn, nothing else. Ten kinds of mistake, each planted in two different calls.
@@ -27,7 +27,7 @@ PRODUCTS = (
 def clean_call(name: str, product: str, pouch: str, qty: str) -> list[dict[str, str]]:
     """A short, correct outbound call: permission, one question per reply, the right pouch, MOQ, the sample kit."""
     lines = [
-        ("agent", f"नमस्ते {name} जी! मैं Pouch Wale से Heer बोल रही हूँ। क्या दो minute बात कर सकते हैं?"),
+        ("agent", f"नमस्ते {name} जी! मैं Pouch Wale से Tara बोल रही हूँ। क्या दो minute बात कर सकते हैं?"),
         ("user", "हाँ बोलिए"),
         ("agent", "हम brands के लिए custom printed pouches बनाते हैं। आप कौन सा product pack करते हैं?"),
         ("user", f"हमारा {product} का काम है।"),

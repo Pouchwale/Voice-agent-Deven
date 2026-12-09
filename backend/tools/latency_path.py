@@ -1,4 +1,4 @@
-"""S2-4: where the time between the customer's last word and Heer's first word goes: P50 / P95 / P99 per step.
+"""S2-4: where the time between the customer's last word and Tara's first word goes: P50 / P95 / P99 per step.
 
     python tools/latency_path.py --logs <folder with COPIES of data/logs/backend.log*> [--db <COPY of voice_agent.db>]
                                  [--since 2026-12-01] [--json out.json]

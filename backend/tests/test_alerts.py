@@ -273,7 +273,7 @@ def test_an_openai_quota_error_on_a_call_sends_one_alert(monkeypatch, since):
     rows = _rows(since)
     assert [r.kind for r in rows] == ["openai_down"] and rows[0].delivered and rows[0].channels == "webhook"
     assert rows[0].text.startswith("OpenAI (the AI model) is out of credit")
-    assert len(hook.posts) == 1 and hook.posts[0]["text"].startswith("[Heer] OpenAI (the AI model) is out of credit")
+    assert len(hook.posts) == 1 and hook.posts[0]["text"].startswith("[Tara] OpenAI (the AI model) is out of credit")
     _no_customer_details([rows[0].text, hook.posts[0]["text"]])
 
 
@@ -326,7 +326,7 @@ def test_the_tunnel_offline_alerts_once(monkeypatch, since):
     assert asyncio.run(run()) == [[preflight.NO_TUNNEL]] * 2
     rows = _rows(since)
     assert [r.kind for r in rows] == ["tunnel_offline"] and len(hook.posts) == 1
-    assert "inbound callers can't reach Heer" in rows[0].text
+    assert "inbound callers can't reach Tara" in rows[0].text
 
 
 def test_three_failed_calls_on_any_line_within_ten_minutes_alert_once(monkeypatch, since):
@@ -506,7 +506,7 @@ def test_email_alerts_use_tls_and_reach_every_recipient(monkeypatch, mailbox):
     assert smtp.steps == ["starttls", "login alerts@example.com"]  # never a password over plain text
     msg = smtp.messages[0]
     assert msg["To"] == "ops@example.com, owner@example.com" and msg["From"] == "alerts@example.com"
-    assert msg["Subject"] == "[Heer] Test alert from Heer: if you can read this, alerts reach you here"
+    assert msg["Subject"] == "[Tara] Test alert from Tara: if you can read this, alerts reach you here"
     monkeypatch.setattr(settings, "smtp_port", 465)  # TLS from the start
     assert asyncio.run(alerts.send_test()) == {"email": "sent"}
     assert type(mailbox.made[-1]) is FakeSMTPSSL and mailbox.made[-1].steps == ["login alerts@example.com"]
@@ -556,7 +556,7 @@ def test_the_test_send_says_how_each_channel_went(monkeypatch, since):
     assert out["channels"] == [] and "No alert channel is set" in out["detail"]
     hook = Webhook(monkeypatch)
     assert c.post("/api/alerts/test").json() == {"channels": ["webhook"], "results": {"webhook": "sent"}}
-    assert hook.posts[0]["text"].startswith("[Heer] Test alert from Heer")
+    assert hook.posts[0]["text"].startswith("[Tara] Test alert from Tara")
     listing = c.get("/api/alerts").json()
     assert listing["channels"] == ["webhook"]
     assert (listing["items"][0]["kind"], listing["items"][0]["delivered"]) == ("test", True)

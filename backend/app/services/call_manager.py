@@ -69,8 +69,8 @@ RESTART_SUMMARY = "Call dropped (server restarted) — call back"
 OFFLINE_SUMMARY = "Missed while the agent was offline — call back"
 SUPERSEDED_SUMMARY = "Cancelled: the customer called us at the same moment"
 # While an update drains the backend (audit T-5): what Call now / a browser test says, and the missed call's summary.
-DRAIN_MESSAGE = "Heer is being updated: new calls are paused for a few minutes. Try again shortly."
-DRAIN_SUMMARY = "Missed inbound call — Heer was being updated (new calls were paused for a few minutes)"
+DRAIN_MESSAGE = "Tara is being updated: new calls are paused for a few minutes. Try again shortly."
+DRAIN_SUMMARY = "Missed inbound call — Tara was being updated (new calls were paused for a few minutes)"
 RATE_LIMIT_SUMMARY = (f"Missed inbound call — rejected: more than {INBOUND_RATE_LIMIT} calls from this number "
                       "in 10 minutes")
 _UNAVAILABLE_SUMMARY = {

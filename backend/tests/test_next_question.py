@@ -18,7 +18,7 @@ from app.services.session_plan import below_smallest_order, call_plan
 MOQ_TEXT = ("MOQ: 1,000 pieces per design.\n- 500 to 999 pieces of a design: we can do it.\n"
             "Types with their own minimum: sachet, spout pouch\n- 1,000 pieces or fewer: our expert decides.")
 CFG = {**DEFAULT_AGENT_SETTINGS, "kb_moq_orders": MOQ_TEXT}
-HELLO = [{"role": "assistant", "content": "नमस्ते, मैं Heer बोल रही हूँ। आप किस product के लिए packaging ढूंढ रहे हैं?"}]
+HELLO = [{"role": "assistant", "content": "नमस्ते, मैं Tara बोल रही हूँ। आप किस product के लिए packaging ढूंढ रहे हैं?"}]
 
 
 def _plan(text: str, on: bool, monkeypatch, cfg=CFG) -> call_memory.Plan:

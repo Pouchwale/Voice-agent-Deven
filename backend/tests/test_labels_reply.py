@@ -8,7 +8,7 @@ from app.services import labels, objection_scoring
 from .test_labels import TICKED, _call
 from .test_outcomes import api  # noqa: F401
 
-CONV = [("agent", "नमस्ते, मैं हीर बोल रही हूँ।"), ("user", "आपका rate बहुत ज़्यादा है"),
+CONV = [("agent", "नमस्ते, मैं तारा बोल रही हूँ।"), ("user", "आपका rate बहुत ज़्यादा है"),
         ("agent", "जी, समझ सकती हूँ। rate quality के हिसाब से है।"), ("agent", "आपको कितने pieces चाहिए?"),
         ("user", "देखते हैं"), ("user", "हमारा supplier पहले से है")]
 PRICE = {**TICKED, "asks": False, "objections": ["price"]}

@@ -7,8 +7,8 @@ between two rounds: the one switch that round is testing.
 ## Before the round
 
 1. The round is written in `SUPER.md` under "Test rounds" (which switch is on, who calls, when).
-2. Start Heer ("Start Heer" on the desktop). Open the dashboard and check that no campaign is running.
-3. Call Heer's number (an inbound call), or use "Call now" on a test lead. Use the same way in every round.
+2. Start Tara ("Start Tara" on the desktop). Open the dashboard and check that no campaign is running.
+3. Call Tara's number (an inbound call), or use "Call now" on a test lead. Use the same way in every round.
 
 ## The lines
 

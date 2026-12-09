@@ -32,15 +32,15 @@ class KbSection:
     word_refs: tuple[str, ...]
     hint: str                # what to write here (shown on the card)
     note: str = ""           # an honest caveat shown on the card
-    prompt_title: str = ""   # heading in Heer's prompt when it differs from the title
+    prompt_title: str = ""   # heading in Tara's prompt when it differs from the title
 
 
 KB_SECTIONS: tuple[KbSection, ...] = (
     KbSection("kb_company", "Company", HEER, ("3.9", "3.10", "2.3"),
-              "Who we are: our name and the intro Heer says, where we are and visits, years in business, proof "
+              "Who we are: our name and the intro Tara says, where we are and visits, years in business, proof "
               "points and why customers choose us, our one-line pitch. Keep the label \"Exact address:\" at the start "
-              "of the address line: Heer gives it (the sentence in quotes, if there is one) whenever a caller asks where we are.",
-              note="Questions about years in business, clients or machines still go to our expert: Heer answers "
+              "of the address line: Tara gives it (the sentence in quotes, if there is one) whenever a caller asks where we are.",
+              note="Questions about years in business, clients or machines still go to our expert: Tara answers "
                    "only what this section says."),
     KbSection("kb_products", "Products", HEER, ("3.1", "3.2", "3.3"),
               "Pouch types we make and don't make, add-ons and finishes, materials, printing, and which pouch suits "
@@ -50,19 +50,19 @@ KB_SECTIONS: tuple[KbSection, ...] = (
               "of makhana needs a much bigger pouch than 500 g of tea), the pouch, layers and shelf life that suit it, "
               "and what its customers usually ask. Start each product with its own line, \"Product: Makhana\", and write "
               "its details on the lines below.",
-              note="Heer reads only the products that have details, so she never fills a gap herself. The review agent "
+              note="Tara reads only the products that have details, so she never fills a gap herself. The review agent "
                    "also sees which products have none.",
               prompt_title="Product details (use only those of the customer's own product, never another product's)"),
     KbSection("kb_moq_orders", "MOQ & orders", HEER, ("3.4", "3.14", "1.3"),
               "MOQ rules (per design or per order, below the MOQ), price rules and one-time charges, help for "
-              "first-time buyers, and what Heer says to someone who needs fewer pieces. Keep the two numbers in this "
-              "form, because Heer's code compares the caller's number with them: a line \"MOQ: 1,000 pieces per "
+              "first-time buyers, and what Tara says to someone who needs fewer pieces. Keep the two numbers in this "
+              "form, because Tara's code compares the caller's number with them: a line \"MOQ: 1,000 pieces per "
               "design\" and the range we accept, \"500 to 999 pieces\". Keep these two too: a line \"Types with their "
               "own minimum: sachet, spout pouch, ...\" and, below it, \"1,000 pieces or fewer\"."),
     KbSection("kb_delivery", "Delivery & capacity", HEER, ("3.5", "3.13"),
               "Delivery time (first order, repeat, urgent), monthly capacity and the largest order, where we "
               "deliver, export and freight.",
-              note="Questions about capacity or rush orders still go to our expert: Heer answers only what this "
+              note="Questions about capacity or rush orders still go to our expert: Tara answers only what this "
                    "section says."),
     KbSection("kb_sample_kit", "Sample kit", HEER, ("3.6", "4.4"),
               "What is in the kit, its shipping charge, how customers pay and how long it takes, any limit, and what "
@@ -72,25 +72,25 @@ KB_SECTIONS: tuple[KbSection, ...] = (
               "formats and proofs."),
     KbSection("kb_next_steps", "Quotes & next steps", HEER, ("3.8", "3.12", "4.1", "4.2", "4.3", "4.6"),
               "How fast quotes go out and what the team needs for one, call-backs, what we send on WhatsApp, talking "
-              "to a person, order-status and complaint calls, and the one next step Heer should aim for. Our team's "
-              "working days and hours are set in Settings -> Team working hours: Heer is told them on every call."),
+              "to a person, order-status and complaint calls, and the one next step Tara should aim for. Our team's "
+              "working days and hours are set in Settings -> Team working hours: Tara is told them on every call."),
     KbSection("objection_handling", "Objection answers", HEER, ("3.11", "2.3"),
-              "How Heer answers pushback: price, MOQ, an existing supplier, 'I'll think about it', and the best "
+              "How Tara answers pushback: price, MOQ, an existing supplier, 'I'll think about it', and the best "
               "answers your sales team uses."),
     KbSection("kb_boundaries", "Boundaries", HEER, ("5.1", "5.2", "5.3", "5.4", "5.5", "5.8", "5.9"),
-              "Products we refuse, promises Heer must never make, saying she is an AI, the answer to 'where did you "
-              "get my number?', 'don't call me', live ads and offers, languages. Heer's built-in safety rules always "
+              "Products we refuse, promises Tara must never make, saying she is an AI, the answer to 'where did you "
+              "get my number?', 'don't call me', live ads and offers, languages. Tara's built-in safety rules always "
               "apply on top of these.",
               prompt_title="Boundaries (always follow these)"),
     KbSection("interest_rules", "Lead scoring", SCORING, ("1.1", "1.2", "1.3", "1.4", "1.5", "1.7", "1.8"),
-              "When a lead is hot, warm or cold. The questions Heer asks on the call (1.6) are in Settings -> "
+              "When a lead is hot, warm or cold. The questions Tara asks on the call (1.6) are in Settings -> "
               "Qualification questions."),
     KbSection("kb_calling_rules", "Calling & data rules", TEAM, ("4.5", "5.2", "5.6", "5.7"),
               "Team process: where lead numbers come from and consent, the DND check, recordings, the calling plan, "
               "and how sales records what happened to each lead. The calling hours the dialer uses are set in "
               "Settings."),
     KbSection("kb_team_notes", "Team notes", TEAM, ("2.1", "2.2", "2.4-2.7"),
-              "Anything the team wants to keep here, such as where the enquiry sheet or customer list is kept. Heer "
+              "Anything the team wants to keep here, such as where the enquiry sheet or customer list is kept. Tara "
               "never reads this."),
 )
 
@@ -98,16 +98,16 @@ KB_KEYS: tuple[str, ...] = tuple(s.key for s in KB_SECTIONS)
 BY_KEY: dict[str, KbSection] = {s.key: s for s in KB_SECTIONS}
 # The new keys of 2026-11-29 (objection_handling and interest_rules existed before and keep their names).
 NEW_KB_KEYS: tuple[str, ...] = tuple(k for k in KB_KEYS if k.startswith("kb_"))
-# Heer's business knowledge, in prompt order (the objection answers have their own block in the prompt).
+# Tara's business knowledge, in prompt order (the objection answers have their own block in the prompt).
 BUSINESS_KEYS: tuple[str, ...] = tuple(s.key for s in KB_SECTIONS if s.audience == HEER and s.key != "objection_handling")
 # The settings key that held all facts in one box before the split (kept only to read old saved rows).
 OLD_KEY = "knowledge_base"
 
 # A typed line that starts with "# " would open a new top-level section of the prompt (and the call-review agent
-# splits the prompt on such lines): it is shown to Heer as a sub-sub-heading instead.
+# splits the prompt on such lines): it is shown to Tara as a sub-sub-heading instead.
 _TOP_HEADING = re.compile(r"(?m)^#(?=\s)")
 # The exact address is given whenever a caller asks where we are (the user, 2026-12-02; until then only on a second
-# ask). The line is kept out of Heer's prompt and session._turn_notes hands it to her with the words to use
+# ask). The line is kept out of Tara's prompt and session._turn_notes hands it to her with the words to use
 # (exact_address), so she doesn't bring it up on her own. The call-review agent sees it, to judge the answer.
 _ADDRESS_LINE = re.compile(r"(?im)^[ \t]*exact address[ \t]*:[ \t]*(.*?)[ \t]*$")
 
@@ -153,14 +153,14 @@ def product_details(text: str) -> tuple[str, list[str]]:
 
 
 def heer_text(cfg: dict[str, Any], key: str) -> str:
-    """What Heer gets of one of her sections: without the exact address, and without products that have no details."""
+    """What Tara gets of one of her sections: without the exact address, and without products that have no details."""
     text = _without_address(section_text(cfg, key))
     return product_details(text)[0] if key == "kb_product_details" else text
 
 
 def render_business_knowledge(cfg: dict[str, Any], *, for_agent: bool = True) -> str:
-    """Heer's business knowledge: each non-empty section of hers as "## title" + its text, in page order.
-    for_agent=False (the call-review agent) keeps the "Exact address:" line that Heer only gets when they ask where we are, and
+    """Tara's business knowledge: each non-empty section of hers as "## title" + its text, in page order.
+    for_agent=False (the call-review agent) keeps the "Exact address:" line that Tara only gets when they ask where we are, and
     names the products that have no details yet."""
     parts = []
     for key in BUSINESS_KEYS:
@@ -218,7 +218,7 @@ def special_types(cfg: dict[str, Any]) -> tuple[frozenset[str], int] | None:
 
 
 def exact_address(cfg: dict[str, Any]) -> str:
-    """The "Exact address:" line of Heer's sections (normally Company), without its label; "" when there is none."""
+    """The "Exact address:" line of Tara's sections (normally Company), without its label; "" when there is none."""
     for key in BUSINESS_KEYS:
         m = _ADDRESS_LINE.search(section_text(cfg, key))
         if m and m.group(1).strip():
@@ -227,7 +227,7 @@ def exact_address(cfg: dict[str, Any]) -> str:
 
 
 def sample_kit_text(cfg: dict[str, Any]) -> str:
-    """Where the sample kit's shipping charge is written: the Sample kit section, else anywhere in Heer's facts."""
+    """Where the sample kit's shipping charge is written: the Sample kit section, else anywhere in Tara's facts."""
     return section_text(cfg, "kb_sample_kit") or render_business_knowledge(cfg)
 
 
@@ -242,7 +242,7 @@ SCRIPT_KEYS: tuple[str, ...] = (
 
 
 def facts_text(cfg: dict[str, Any]) -> str:
-    """Audit N-3: everything Heer was given to say on this call: the Knowledge base sections she reads (as she gets them)
+    """Audit N-3: everything Tara was given to say on this call: the Knowledge base sections she reads (as she gets them)
     and her script lines (SCRIPT_KEYS). A number she says as a price, a size, a percentage, a weight or a time span must
     come from here, the customer's words or the code's notes for that turn (reply_guard.allowed_numbers). The sections
     only the team or the lead scoring read don't count."""

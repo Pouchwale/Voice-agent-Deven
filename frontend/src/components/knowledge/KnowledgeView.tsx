@@ -62,11 +62,11 @@ const ICONS: Record<KnowledgeKey, LucideIcon> = {
 
 const AUDIENCE: Record<Audience, { group: string; badge: string; color: ChipColor; field: string; empty: string }> = {
   heer: {
-    group: "Heer reads on every call",
-    badge: "Heer reads this",
+    group: "Tara reads on every call",
+    badge: "Tara reads this",
     color: "primary",
-    field: "What Heer knows",
-    empty: "Empty: Heer says our expert will cover this.",
+    field: "What Tara knows",
+    empty: "Empty: Tara says our expert will cover this.",
   },
   scoring: {
     group: "After-call lead scoring",
@@ -157,7 +157,7 @@ export function KnowledgeView() {
   const errorCount = Object.keys(errors).length;
   const byKey = useMemo(() => new Map((sections ?? []).map((s) => [s.key, s])), [sections]);
   const titleOf = (k: KnowledgeKey) => byKey.get(k)?.title ?? k;
-  // What Heer reads before every reply: her sections and the objection answers.
+  // What Tara reads before every reply: her sections and the objection answers.
   const heerChars = useMemo(
     () => (form && sections ? sections.filter((s) => s.audience === "heer").reduce((n, s) => n + form[s.key].trim().length, 0) : 0),
     [form, sections],
@@ -254,7 +254,7 @@ export function KnowledgeView() {
       });
       await mutate(res, { revalidate: false });
       void mutateGlobal(keys.isSettingsHistory);
-      toast({ tone: "success", title: "Knowledge base saved", description: "Heer uses it from the next call." });
+      toast({ tone: "success", title: "Knowledge base saved", description: "Tara uses it from the next call." });
     } catch (err) {
       toast({ tone: "error", title: "Couldn't save the knowledge base", description: errorMessage(err) });
     } finally {
@@ -311,7 +311,7 @@ export function KnowledgeView() {
     <div ref={rootRef}>
       <PageHeader
         title="Knowledge base"
-        description={`Everything Heer knows about ${company}, in ${KNOWLEDGE_KEYS.length} sections. Changes apply from the next call.`}
+        description={`Everything Tara knows about ${company}, in ${KNOWLEDGE_KEYS.length} sections. Changes apply from the next call.`}
         actions={
           <Button variant="primary" icon={<Save />} onClick={askToSave} loading={saving} disabled={!dirty}>
             Save
@@ -338,8 +338,8 @@ export function KnowledgeView() {
             <>
               <section className="rounded-xl border border-line bg-white p-4 text-[13px] sm:p-5" aria-label="Who reads what">
                 <p>
-                  <span className="font-semibold">Heer reads {formatNumber(heerChars)} characters of this before every reply.</span>{" "}
-                  Sections marked <span className="font-semibold">Heer reads this</span> are her facts on every call;{" "}
+                  <span className="font-semibold">Tara reads {formatNumber(heerChars)} characters of this before every reply.</span>{" "}
+                  Sections marked <span className="font-semibold">Tara reads this</span> are her facts on every call;{" "}
                   <span className="font-semibold">Lead scoring</span> is read only when a call is scored after it ends;{" "}
                   <span className="font-semibold">Team only</span> sections reach no AI. The numbers on each section are the questions
                   of the &ldquo;Data We Need (Round 2)&rdquo; file it answers.
@@ -448,7 +448,7 @@ export function KnowledgeView() {
         busy={saving}
       >
         <p>
-          You are about to change {pluralize(changed.length, "section")} of the knowledge base. Heer uses them from the next call, and the
+          You are about to change {pluralize(changed.length, "section")} of the knowledge base. Tara uses them from the next call, and the
           change is recorded with your name.
         </p>
         <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Sections that will change">

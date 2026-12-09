@@ -17,7 +17,7 @@ from dataclasses import dataclass
 import httpx
 
 NAMES = {"openai": "OpenAI (the AI model)", "sarvam_tts": "Sarvam (the voice)",
-         "sarvam_stt": "Sarvam (speech recognition)", "plivo": "Plivo", "vobiz": "Vobiz", "internal": "Heer's own code"}
+         "sarvam_stt": "Sarvam (speech recognition)", "plivo": "Plivo", "vobiz": "Vobiz", "internal": "Tara's own code"}
 _WHAT = {"quota": "is out of credit", "auth": "rejected our API key", "rate_limit": "is limiting our requests",
          "timeout": "did not answer in time", "server": "had a server error", "network": "could not be reached",
          "refused": "refused the request", "unknown": "failed"}

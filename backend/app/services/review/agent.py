@@ -1018,7 +1018,7 @@ def _finish(run_id: int, report: dict[str, Any] | None, suggestions: list[dict[s
 
 def editable_fields(cfg: dict[str, Any]) -> dict[str, Any]:
     """The settings the batch reviewer may suggest changes to, with their current values. A Knowledge base section
-    that gives Heer nothing (empty, or only names of products) is left out: only rewording (edit) is allowed there,
+    that gives Tara nothing (empty, or only names of products) is left out: only rewording (edit) is allowed there,
     and there is nothing to reword."""
     return {f: cfg.get(f) for f in FIELD_RULES if not (f in KB_KEYS and not heer_text(cfg, f))}
 

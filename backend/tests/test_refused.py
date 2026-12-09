@@ -287,7 +287,7 @@ def test_they_can_end_the_call_but_get_no_call_back():
     ("मैं आपको कल call करूँगी।", False, True), ("Our team will call you today.", False, True),
     # what she may say
     (NO_1, False, False), (NO_2, False, False), (NO_3, False, False), ("Sorry, we don't make packaging for ganja.", False, False),
-    ("ठीक है, गांजा नहीं, मखाना।", False, False), ("मैं Heer, Pouch Wale से बोल रही हूँ।", False, False),
+    ("ठीक है, गांजा नहीं, मखाना।", False, False), ("मैं Tara, Pouch Wale से बोल रही हूँ।", False, False),
     ("आप किस product के लिए packaging देख रहे हैं?", False, False), ("जी, sorry, हम आपको दोबारा call नहीं करेंगे।", False, False),
     ("हम custom printed pouches बनाते हैं, जैसे namkeen और spices के packets होते हैं।", False, False), (GOODBYE, False, False),
     ("माफ़ कीजिए, आवाज़ थोड़ी cut हो गई, एक बार फिर बोलेंगे?", False, False)])
@@ -406,10 +406,10 @@ def test_a_mishearing_is_put_right(monkeypatch):
 
 def test_the_ai_answers_a_question_about_us_and_nothing_else(monkeypatch):
     s, calls, said = _call(monkeypatch, "+919481102004", [
-        "मैं Heer, Pouch Wale से बोल रही हूँ। वैसे vacuum pouch भी अच्छा रहेगा। हमारी team आपको call करेगी।",
+        "मैं Tara, Pouch Wale से बोल रही हूँ। वैसे vacuum pouch भी अच्छा रहेगा। हमारी team आपको call करेगी।",
         "हमारी team आपको call करके सब बता देगी।"],
         [FIRST, "आपका नाम क्या है?", "आपकी company कहाँ है?"])
-    assert said == [NO_1, f"मैं Heer, Pouch Wale से बोल रही हूँ। {NO_2}", NO_3]
+    assert said == [NO_1, f"मैं Tara, Pouch Wale से बोल रही हूँ। {NO_2}", NO_3]
     assert len(calls) == 2 and all(any(m["content"] == NOTE.format(drug="ganja") for m in c) for c in calls)
     assert [e["kind"] for e in s.guard_events] == ["refused_product"] * 2
 
@@ -429,9 +429,9 @@ def test_the_customer_ends_it(monkeypatch):
 
 def test_the_ai_may_say_it_too_and_ask_which_other_product(monkeypatch):
     s, calls, said = _call(monkeypatch, "+919481102011", [
-        "मैं Heer हूँ। गांजे की packaging हम नहीं बनाते। Zipper pouch ले लीजिए।", "जी, आ रही है। आपका दूसरा product क्या है?"],
-        [FIRST, "आपका नाम क्या है?", "Hello? आवाज़ आ रही है?"], agent_name="Heer")
-    assert said == [NO_1, "मैं Heer हूँ, Pouch Wale से। गांजे की packaging हम नहीं बनाते।", "जी, आ रही है। आपका दूसरा product क्या है?"]
+        "मैं Tara हूँ। गांजे की packaging हम नहीं बनाते। Zipper pouch ले लीजिए।", "जी, आ रही है। आपका दूसरा product क्या है?"],
+        [FIRST, "आपका नाम क्या है?", "Hello? आवाज़ आ रही है?"], agent_name="Tara")
+    assert said == [NO_1, "मैं Tara हूँ, Pouch Wale से। गांजे की packaging हम नहीं बनाते।", "जी, आ रही है। आपका दूसरा product क्या है?"]
     assert [(e["kind"], e["spoken"]) for e in s.guard_events] == [("refused_product", "")]
 
 

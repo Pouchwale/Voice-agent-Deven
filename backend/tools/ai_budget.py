@@ -1,6 +1,6 @@
 """Every paid request of a test goes through here: OpenAI's and Sarvam's (the user, 2026-12-01: tell me before, mind the
 rate limits, keep a record; 2026-12-03: no paid test without asking). On 29 and 30 November the tests sent about 9,800
-requests (49 million tokens) without a running total, and the account that Heer's live calls also use ran out of credit.
+requests (49 million tokens) without a running total, and the account that Tara's live calls also use ran out of credit.
 
 - No limit, no request: a tool must be started with the limits the user approved (OpenAI: --max-requests and --max-usd;
   Sarvam: --max-requests with --max-audio-min for speech recognition and --max-chars for the voice). Without them it
@@ -408,7 +408,7 @@ def report(log: Path | None = None) -> str:
             d[2] += float(row["usd"] or 0)
             if row["result"].startswith("estimate"):
                 estimated.add(row["openai_day"])
-    lines = ["OpenAI test requests by OpenAI day (5:30 am to 5:30 am India time). Not Heer's own calls, scoring or reviews."]
+    lines = ["OpenAI test requests by OpenAI day (5:30 am to 5:30 am India time). Not Tara's own calls, scoring or reviews."]
     for day, (n, tokens, usd) in sorted(days.items()):
         about = "about " if day in estimated else ""
         money = "cost: see OpenAI's Costs page" if day in estimated and not usd else f"${usd:.3f} (estimate)"

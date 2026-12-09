@@ -1,7 +1,7 @@
 """Every request to the AI carries settings its model takes (roadmap A4, 3 Dec 2026).
 
-OpenAI turns off gpt-4.1-mini, Heer's model, and every other gpt-4 model on 14 Jan 2027. The replacements think before
-they answer: they refuse `max_tokens` and a `temperature`, and think at "medium" unless told otherwise. Heer sent both
+OpenAI turns off gpt-4.1-mini, Tara's model, and every other gpt-4 model on 14 Jan 2027. The replacements think before
+they answer: they refuse `max_tokens` and a `temperature`, and think at "medium" unless told otherwise. Tara sent both
 with every request, so naming a new model in backend/.env would have failed every reply of every call. Nothing here
 reaches OpenAI: the client is a fake that keeps what it was asked."""
 from __future__ import annotations
@@ -54,7 +54,7 @@ def test_a_thinking_model_gets_its_own_names_and_does_not_think_on_a_call(monkey
     assert request_settings(9, effort="none") == {"model": NEXT, "max_completion_tokens": 9, "reasoning_effort": "none"}
 
 
-# ---------------------------------------------------------------- every request Heer sends
+# ---------------------------------------------------------------- every request Tara sends
 class FakeAI:
     """Stands in for the OpenAI client: keeps each request's keyword arguments and answers like the API."""
 
@@ -82,7 +82,7 @@ class _Stream:
 
 
 def _requests(monkeypatch) -> dict[str, dict]:
-    """The request each part of Heer that asks the AI would send right now, by its name."""
+    """The request each part of Tara that asks the AI would send right now, by its name."""
     fake = FakeAI()
     monkeypatch.setattr(llm, "client", lambda: fake)
     monkeypatch.setattr(settings_router, "client", lambda: fake)

@@ -246,7 +246,7 @@ function LineCard({ line, task, who, onSaved, onPlay }: { line: LabelLine; task:
 
   return (
     <Card>
-      {line.before ? <p className="text-mixed mb-1 text-[12px] text-muted">Heer: {line.before}</p> : null}
+      {line.before ? <p className="text-mixed mb-1 text-[12px] text-muted">Tara: {line.before}</p> : null}
       <p className="text-mixed text-[14px]">
         <span className="mr-2 text-[12px] text-muted">Line {line.n}</span>
         {line.text}
@@ -256,7 +256,7 @@ function LineCard({ line, task, who, onSaved, onPlay }: { line: LabelLine; task:
           </button>
         ) : null}
       </p>
-      {line.after ? <p className="text-mixed mt-1 text-[12px] text-muted">Heer replied: {line.after}</p> : null}
+      {line.after ? <p className="text-mixed mt-1 text-[12px] text-muted">Tara replied: {line.after}</p> : null}
       <label className="mt-2 flex flex-col gap-1 text-[12px] text-muted">
         Really said (only if the line above is wrong)
         <TextInput value={text} onChange={(e) => setSaid(e.target.value)} placeholder={line.text} maxLength={1000} />

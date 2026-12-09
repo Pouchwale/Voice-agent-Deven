@@ -1,6 +1,6 @@
 """She takes in everything a message says before she answers it (the user, 2026-12-01): "i have run a spices brand called
 Chiltur and in that i have chilli and turmeric items" names the brand, the product and two items, so probably two pouches.
-Heer asked for the company name next."""
+Tara asked for the company name next."""
 from __future__ import annotations
 
 import asyncio

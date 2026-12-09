@@ -1,4 +1,4 @@
-"""Call 100 (2026-12-01): this PC's Wi-Fi failed during the call. Nothing reached Heer any more, and she took it for a silent
+"""Call 100 (2026-12-01): this PC's Wi-Fi failed during the call. Nothing reached Tara any more, and she took it for a silent
 customer: "can you hear me?", a goodbye, and the call was saved as "Customer hung up". Plivo's own record says that our
 audio stream had stopped. The call was saved 18 s too long and never scored, and the request to hang up, which failed
 too, wasn't tried again."""

@@ -198,7 +198,7 @@ function RunBody({ run }: { run: ReviewRunDetail }) {
             <Link href="/knowledge" className="font-medium text-primary hover:underline">
               Knowledge base
             </Link>{" "}
-            page; until then Heer passes these questions to our team.
+            page; until then Tara passes these questions to our team.
           </p>
         </Block>
       ) : null}

@@ -230,7 +230,7 @@ class NetworkRefused(OSError):
     pass
 
 
-SERVICE_PORTS = frozenset({8100, 3100, 8000, 3000, 4040})  # Heer live, the other project, ngrok
+SERVICE_PORTS = frozenset({8100, 3100, 8000, 3000, 4040})  # Tara live, the other project, ngrok
 
 
 def _port(port: Any) -> int | None:
@@ -505,8 +505,8 @@ def _tool_step(spec: dict, approved: Callable) -> dict:
         view.mkdir(parents=True, exist_ok=True)
     if hasattr(mod, "approved"):
         mod.approved = approved
-    # llm_compare reads the saved settings from Heer (port 8100): every step reads the same database copy instead, so
-    # a run never touches the live backend and doesn't need Heer to be up (dry and real alike)
+    # llm_compare reads the saved settings from Tara (port 8100): every step reads the same database copy instead, so
+    # a run never touches the live backend and doesn't need Tara to be up (dry and real alike)
     cfg = _settings_of(spec.get("db"))
 
     def urlopen(url: Any, *args: Any, **kwargs: Any) -> Any:

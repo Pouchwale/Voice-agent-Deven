@@ -1,6 +1,6 @@
 """The settings an AI request carries, in the names its model takes (roadmap A4, 3 Dec 2026).
 
-OpenAI turns off gpt-4.1-mini, Heer's model, and every other gpt-4 model on 14 Jan 2027. The models that replace them
+OpenAI turns off gpt-4.1-mini, Tara's model, and every other gpt-4 model on 14 Jan 2027. The models that replace them
 (gpt-5 and later, and the o-series) think before they answer: they refuse `max_tokens` and a `temperature`, take
 `max_completion_tokens` instead, and think at "medium" unless told otherwise, which would put a pause before every reply
 on a call. Every request to the AI takes its settings from here, for the model named in OPENAI_MODEL, so switching the

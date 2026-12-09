@@ -1,4 +1,4 @@
-"""W3-3.3: when the PC must stay awake for Heer (dialer.keep_awake, GET /api/ops/awake; ops/heer-supervisor.ps1 holds
+"""W3-3.3: when the PC must stay awake for Tara (dialer.keep_awake, GET /api/ops/awake; ops/heer-supervisor.ps1 holds
 Windows awake while it says yes). The PC slept ~60 of 140 calling hours in late November (memory: pc-sleep-stops-calls)."""
 from __future__ import annotations
 

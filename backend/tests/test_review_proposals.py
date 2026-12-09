@@ -1,10 +1,10 @@
 """Roadmap G2 (4 Dec 2026): a governed path from a finding to a rule.
 
-No finding changes what Heer says until a named person approves it (two for a fact) and a test proves it (the gate:
+No finding changes what Tara says until a named person approves it (two for a fact) and a test proves it (the gate:
 the case fails on the old settings and passes on the new, with no regressions), or a named person overrides the test
 with a reason. Applied with history and undo, tagged with its proposal; lessons and code tickets are never applied.
 The audit's probes (R-3: "1,000" -> "300" accepted; change #19 with no name; one click to the live prompt) become
-passing tests. The AI model is never asked: a scripted reply function stands in for Heer."""
+passing tests. The AI model is never asked: a scripted reply function stands in for Tara."""
 from __future__ import annotations
 
 import pytest
@@ -39,7 +39,7 @@ def clean_props(fresh):
 
 
 def _reply_fn(rule_fixes: bool = True, flaky: int = 0):
-    """Heer re-asks the quantity unless the learned rule is there; `flaky` replies on the new settings still re-ask."""
+    """Tara re-asks the quantity unless the learned rule is there; `flaky` replies on the new settings still re-ask."""
     left = {"n": flaky}
 
     def reply(cfg, history, line):

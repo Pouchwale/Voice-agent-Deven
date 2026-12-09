@@ -1,6 +1,6 @@
 """Checks ops/heer-supervisor.ps1 with real processes on a spare port (WS4a of the P0 plan: the plan's 4a tests).
 
-Never touches the live Heer: port 8101 (live is 8100), a throwaway data folder (database, logs, recordings), a copy
+Never touches the live Tara: port 8101 (live is 8100), a throwaway data folder (database, logs, recordings), a copy
 of the code without backend/.env (it refuses to run where one exists), outbound internet blocked for everything it
 starts, and the alert channel is a small listener on 127.0.0.1. It checks that:
   1. the supervisor starts the backend and it answers /api/health;

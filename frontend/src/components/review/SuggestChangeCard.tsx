@@ -16,7 +16,7 @@ import { useRefreshReview } from "./SuggestionCard";
 const TICKET = "__ticket__";
 
 /** Roadmap G2: feedback on one call becomes a proposal. It goes through the same checks, named approvals and test as
- *  a review's suggestion (Call review page, Proposals); nothing changes for Heer from here. A ticket for the developers
+ *  a review's suggestion (Call review page, Proposals); nothing changes for Tara from here. A ticket for the developers
  *  is never applied. Her quoted words, when given, become the test's first case (the call up to that reply). */
 export function SuggestChangeCard({ callUuid }: { callUuid: string }) {
   const toast = useToast();
@@ -69,7 +69,7 @@ export function SuggestChangeCard({ callUuid }: { callUuid: string }) {
       <CardHeader
         icon={<Lightbulb className="mt-0.5 size-5 text-primary" aria-hidden />}
         title="Suggest a change"
-        subtitle="Something Heer should say or do differently after this call. It becomes a proposal: checked, approved by name and tested before it reaches Heer."
+        subtitle="Something Tara should say or do differently after this call. It becomes a proposal: checked, approved by name and tested before it reaches Tara."
         actions={
           open ? null : (
             <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>

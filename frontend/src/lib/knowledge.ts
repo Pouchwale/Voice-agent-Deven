@@ -31,5 +31,5 @@ export function isKnowledgeKey(key: string): key is KnowledgeKey {
 
 /** Same limit as the backend (settings_rules: 12,000 characters per text setting). */
 export const SECTION_MAX = 12_000;
-/** Above this many characters in all of Heer's sections together, the page says replies may slow down a little. */
+/** Above this many characters in all of Tara's sections together, the page says replies may slow down a little. */
 export const HEER_SOFT_MAX = 12_000;

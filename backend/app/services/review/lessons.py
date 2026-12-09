@@ -1,6 +1,6 @@
 """Lessons: how the team lead finds what is wrong with a call, written down for the call-review agent.
 
-They come from the team lead's own messages about Heer's calls (2 November to 1 December 2026). Each one is a rule for every
+They come from the team lead's own messages about Tara's calls (2 November to 1 December 2026). Each one is a rule for every
 call, not for the sentence it came from. Nothing here learns on its own: a person adds or changes a lesson, and
 tests/test_review_lessons.py keeps each one tied to a kind of finding that our code checks.
 """

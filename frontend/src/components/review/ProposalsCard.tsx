@@ -25,7 +25,7 @@ const STATUS_LABEL: Record<ChangeProposal["status"], string> = {
   done: "Ticket done",
 };
 
-/** Roadmap G2: every change on its way to Heer, with its checks, named approvals, test (or a named override with a
+/** Roadmap G2: every change on its way to Tara, with its checks, named approvals, test (or a named override with a
  *  reason), apply and undo. The name+CONFIRM popup stays on Settings and the Knowledge base (decision 8): here, a name. */
 export function ProposalsCard() {
   const { data } = useSWR<ChangeProposal[]>(keys.proposals());
@@ -36,7 +36,7 @@ export function ProposalsCard() {
     <Card>
       <CardHeader
         title={`Proposals (${open.length} open)`}
-        subtitle="Nothing reaches Heer until a named person approves it (two for a fact) and its test passes: the case fails on today's settings and passes on the new ones. A failed or missing test can be overridden by a named person with a reason."
+        subtitle="Nothing reaches Tara until a named person approves it (two for a fact) and its test passes: the case fails on today's settings and passes on the new ones. A failed or missing test can be overridden by a named person with a reason."
       />
       <label className="mb-3 flex max-w-xs flex-col gap-1 text-[12px] text-muted">
         Your name

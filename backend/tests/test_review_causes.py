@@ -1,4 +1,4 @@
-"""Roadmap F3 (4 Dec 2026): a checked cause on every finding of the review agent, the judge sees all of Heer's
+"""Roadmap F3 (4 Dec 2026): a checked cause on every finding of the review agent, the judge sees all of Tara's
 built-in rules, and the facts customers asked for go to a deduplicated data-request list for management.
 
 The 2 Dec audit found: no cause on findings (28 of 32 "wrong information" findings had neither proof field), 0 of 5
@@ -32,7 +32,7 @@ LOCAL = ("127.0.0.1", 50000)
 
 def _pack(customer: str = "ठीक है, और delivery कितने दिन में?",
           agent: str = "Delivery usually 25 दिन में होती है artwork approval के बाद।"):
-    turns = [{"role": "agent", "text": "नमस्ते राहुल जी! मैं Pouch Wale से Heer बोल रही हूँ।", "offset_ms": 0},
+    turns = [{"role": "agent", "text": "नमस्ते राहुल जी! मैं Pouch Wale से Tara बोल रही हूँ।", "offset_ms": 0},
              {"role": "user", "text": "हाँ बोलिए", "offset_ms": 4000},
              {"role": "agent", "text": "जी, हमारा MOQ 1000 pieces per design है।", "offset_ms": 6000},
              {"role": "user", "text": customer, "offset_ms": 10000},

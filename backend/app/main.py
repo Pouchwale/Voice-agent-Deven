@@ -185,7 +185,7 @@ async def lifespan(app: FastAPI):
         log.warning("Not ready for phone calls: %s", "; ".join(missing))
     if not stopped_cleanly:  # a closed terminal, a crash, the PC switched off (audit T-1, P-4)
         alerts.alert("unclean_restart",
-                     "Heer's backend has started again after stopping without a clean shutdown"
+                     "Tara's backend has started again after stopping without a clean shutdown"
                      + (f" (last sign of life in the log: {last_seen})" if last_seen else "")
                      + ". Calls could not be made or answered in between. "
                      + (supervisor_note or "If nobody restarted it on purpose, check the PC (sleep, power, the "

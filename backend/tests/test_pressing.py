@@ -180,8 +180,8 @@ def test_the_request_reads_them_all_at_once():
     assert schema["strict"] and schema["schema"]["required"] == ["1", "2"] and req["temperature"] == 0
     assert schema["schema"]["properties"]["1"]["items"]["enum"] == [RATE, DATE, SEND]
     system, talk = (m["content"] for m in req["messages"])
-    assert talk.split("\n") == ["Heer: नमस्ते!", f"Customer: {maybe}", f"Heer: {EXPERT}", "Customer: और कुछ", "Heer: जी।",
-                                f"Customer [1]: {maybe}", "Heer: जी।", "Customer [2]: rate का बोलो ना"]
+    assert talk.split("\n") == ["Tara: नमस्ते!", f"Customer: {maybe}", f"Tara: {EXPERT}", "Customer: और कुछ", "Tara: जी।",
+                                f"Customer [1]: {maybe}", "Tara: जी।", "Customer [2]: rate का बोलो ना"]
     assert "When you are not sure, leave it out." in system and req["max_tokens"] <= 60
     long = [x for n in range(60) for x in (_c(str(n)), _h("जी।"))]
     assert len(_request(long, "x", ["x"])["messages"][1]["content"].split("\n")) == ask_reader.MAX_MESSAGES

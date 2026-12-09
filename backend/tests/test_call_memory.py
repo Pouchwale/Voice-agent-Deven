@@ -1,4 +1,4 @@
-"""Heer never asks again for something the customer has told her or agreed to (services/call_memory.py).
+"""Tara never asks again for something the customer has told her or agreed to (services/call_memory.py).
 
 Call 99 (2026-11-30): she suggested a quad seal bag, the customer agreed, and she asked for the pouch type again; she
 asked for the quantity nine times. The wrong readings below are ones the model really gave on calls 90-99."""
@@ -38,7 +38,7 @@ HEER, THEM = "assistant", "user"
 
 
 def _call(*lines: str) -> list[dict]:
-    """"H: ..." is Heer, "C: ..." the customer."""
+    """"H: ..." is Tara, "C: ..." the customer."""
     return [{"role": HEER if x.startswith("H:") else THEM, "content": x[2:].strip()} for x in lines]
 
 

@@ -28,7 +28,7 @@ def _ps(script: str, *args: str, cwd: Path = REPO) -> str:
 def test_install_tasks_dry_run_starts_as_the_runbook_says():
     out = _ps(r"ops\install-tasks.ps1", "-WhatIf", "-NoPower")
     assert "Cannot bind argument" not in out, out[-800:]
-    assert f"Heer supervision for {REPO}" in out and "(dry run: nothing is changed)" in out, out[-800:]
+    assert f"Tara supervision for {REPO}" in out and "(dry run: nothing is changed)" in out, out[-800:]
 
 
 def test_uninstall_tasks_dry_run_starts_as_the_runbook_says():

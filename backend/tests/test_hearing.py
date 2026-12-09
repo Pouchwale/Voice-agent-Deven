@@ -1,6 +1,6 @@
-"""Pouch names that speech recognition wrote wrong are put right before Heer reads the line (services/hearing.py).
+"""Pouch names that speech recognition wrote wrong are put right before Tara reads the line (services/hearing.py).
 
-Call 99 (2026-11-30): the customer said "quad seal" seven times and Heer never understood it. Replaying the recording
+Call 99 (2026-11-30): the customer said "quad seal" seven times and Tara never understood it. Replaying the recording
 without key terms gave "cord seal", "code seal", "cord fill", "corduroy pouch", "Godrej pouch", "center filled pouch"."""
 from __future__ import annotations
 

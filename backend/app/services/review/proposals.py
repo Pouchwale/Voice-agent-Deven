@@ -1,4 +1,4 @@
-"""The governed path from a finding to a rule (roadmap G2): nothing a review finds changes what Heer says until a named
+"""The governed path from a finding to a rule (roadmap G2): nothing a review finds changes what Tara says until a named
 person approves it AND a test proves it (or a named person overrides the test with a stated reason).
 
   draft -> checked (free checks pass) -> approved (one named approver; two different people when it changes a fact)
@@ -47,7 +47,7 @@ _INJECTION = (
     (re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)"), "holds a phone number"),
     (re.compile(r"\b(?:api[_ -]?key|password|token)\b", re.I), "mentions a key or password"),
     (re.compile(r"rate (this|the) call|say the agent was|give (it|her) (a )?(10|full marks)", re.I),
-     "would grade calls, not guide Heer"),
+     "would grade calls, not guide Tara"),
 )
 
 

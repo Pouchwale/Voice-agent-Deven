@@ -1,8 +1,8 @@
-# Heer's tests on GitHub: every push to a working branch and every pull request is checked here, so full test runs no
-# longer load the laptop Heer runs on. The tests use fake providers and their own temporary database (backend/tests/
+# Tara's tests on GitHub: every push to a working branch and every pull request is checked here, so full test runs no
+# longer load the laptop Tara runs on. The tests use fake providers and their own temporary database (backend/tests/
 # conftest.py): no key, no customer data and no real call is needed, and none is sent anywhere.
 #
-# The backend runs on Windows, like Heer itself (several tests exercise the PowerShell deploy and supervisor scripts).
+# The backend runs on Windows, like Tara itself (several tests exercise the PowerShell deploy and supervisor scripts).
 # Timing tests that are known to be flaky under load get one automatic re-run; the log names every re-run.
 name: Tests
 

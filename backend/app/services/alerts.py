@@ -104,7 +104,7 @@ def alert(kind: str, text: str, *, key: str | None = None, severity: str = "erro
 
 async def send_test() -> dict[str, str]:
     """A test alert through every channel, waited for (Settings / API: check the set-up)."""
-    return await _deliver("test", "info", "Test alert from Heer: if you can read this, alerts reach you here.")
+    return await _deliver("test", "info", "Test alert from Tara: if you can read this, alerts reach you here.")
 
 
 async def send_now(kind: str, text: str, severity: str = "error") -> dict[str, str] | None:
@@ -144,9 +144,9 @@ async def _deliver(kind: str, severity: str, text: str, hold: tuple[str, float] 
 
 def _compose(kind: str, text: str) -> tuple[str, str]:
     title = text.split(". ")[0].strip().rstrip(".")
-    subject = f"[Heer] {title if len(title) <= 90 else title[:89] + '…'}"
+    subject = f"[Tara] {title if len(title) <= 90 else title[:89] + '…'}"
     when = datetime.now(IST).strftime("%d %b %Y, %H:%M IST")
-    body = f"{text}\n\nWhen: {when}\nKind: {kind}\nFrom: Heer backend on {socket.gethostname()}"
+    body = f"{text}\n\nWhen: {when}\nKind: {kind}\nFrom: Tara backend on {socket.gethostname()}"
     return subject, body
 
 
@@ -193,7 +193,7 @@ async def _send_ntfy(text: str) -> None:
     title, _, body = text.partition("\n")
     async with _http() as client:
         resp = await client.post(settings.alert_ntfy_url, content=(body or title).encode("utf-8"),
-                                 headers={"Title": title.encode("ascii", "ignore").decode()[:200] or "Heer"})
+                                 headers={"Title": title.encode("ascii", "ignore").decode()[:200] or "Tara"})
         resp.raise_for_status()
 
 
@@ -252,7 +252,7 @@ async def heartbeat_once() -> str | None:
     _heartbeat["fails"] += 1
     log.warning("outside check %d failed: %s", _heartbeat["fails"], problem)
     if _heartbeat["fails"] == TUNNEL_FAILS_TO_ALERT:
-        alert("tunnel_down", f"Heer can't be reached from outside: {problem}. Customers' calls can't reach it. Check "
+        alert("tunnel_down", f"Tara can't be reached from outside: {problem}. Customers' calls can't reach it. Check "
               "that the PC is awake and the tunnel runs (ops/RUNBOOK-restart.md).", key="tunnel_down")
     return problem
 

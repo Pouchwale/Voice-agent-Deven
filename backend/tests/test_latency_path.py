@@ -1,4 +1,4 @@
-"""S2-4 (SUPER CHAT_2): tools/latency_path.py, P50 / P95 / P99 of each step from the customer's last word to Heer's first
+"""S2-4 (SUPER CHAT_2): tools/latency_path.py, P50 / P95 / P99 of each step from the customer's last word to Tara's first
 sound, from log copies and the saved speech traces. A step with no data says NOT MEASURED."""
 from __future__ import annotations
 

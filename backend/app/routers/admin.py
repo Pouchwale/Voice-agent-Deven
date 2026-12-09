@@ -39,7 +39,7 @@ class DrainBody(BaseModel):
 def _local_only(request: Request) -> None:
     client = request.client.host if request.client else None
     if not is_direct_local(client, {k.lower(): v for k, v in request.headers.items()}):
-        raise HTTPException(403, "Only from the computer Heer runs on")
+        raise HTTPException(403, "Only from the computer Tara runs on")
 
 
 @router.get("/drain")

@@ -237,7 +237,7 @@ def test_a_drain_pauses_new_calls_and_waits_for_the_live_one_to_end_normally(cli
         db.commit()
         cid = camp.id
     try:
-        # a live call: dialed, answered, the media stream open and Heer talking
+        # a live call: dialed, answered, the media stream open and Tara talking
         r = client.post("/api/calls", json={"lead_id": talking["id"]})
         assert r.status_code == 201, r.text
         uuid = r.json()["uuid"]
@@ -317,7 +317,7 @@ def test_a_drain_pauses_new_calls_and_waits_for_the_live_one_to_end_normally(cli
         assert client.post("/api/calls", json={"lead_id": waiting["id"]}).status_code == 201
         _wait(lambda: _activity("admin.resume") != [])
         assert any("deploy of release test-1" in s for s in _activity("admin.drain"))
-        assert any(s.startswith("Restarted Heer for an update") for s in _activity("admin.restart"))
+        assert any(s.startswith("Restarted Tara for an update") for s in _activity("admin.restart"))
     finally:
         with SessionLocal() as db:
             db.execute(update(Campaign).where(Campaign.id == cid).values(status="paused"))
@@ -373,7 +373,7 @@ def test_the_admin_controls_answer_only_on_this_computer(client, monkeypatch):
     monkeypatch.setattr(security.settings, "dashboard_password", "pw-for-test")
     for method, path in paths:
         r = client.request(method, path, headers={**tunnel, "Authorization": "Bearer pw-for-test"})
-        assert r.status_code == 403 and r.json()["detail"] == "Only from the computer Heer runs on", (method, path)
+        assert r.status_code == 403 and r.json()["detail"] == "Only from the computer Tara runs on", (method, path)
     assert client.get("/api/leads?limit=1", headers={**tunnel, "Authorization": "Bearer pw-for-test"}).status_code == 200
     assert manager.draining is None and client.exits == []
 

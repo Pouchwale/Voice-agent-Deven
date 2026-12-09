@@ -27,7 +27,7 @@ EARLIER = (Earlier("product", "namkeen", "c1", 2), Earlier("company", "Shree Foo
            Earlier("size", "250 gram", "c1", 6), Earlier("design", "ready", "c1", 7),
            Earlier("date", "next week", "c1", 8))
 NOTES = EMPTY._replace(earlier=EARLIER)
-HELLO = [{"role": "assistant", "content": "नमस्ते जी, Pouch Wale से Heer बोल रही हूँ, बताइए?"}]
+HELLO = [{"role": "assistant", "content": "नमस्ते जी, Pouch Wale से Tara बोल रही हूँ, बताइए?"}]
 
 
 def _plan(text: str, before=None, notes=NOTES):

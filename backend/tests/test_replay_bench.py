@@ -110,9 +110,9 @@ def _voice(sec: float, amp: int) -> np.ndarray:
 
 
 def _recording(path: Path) -> None:
-    """20 s, the customer left, Heer right: Heer 0-1.5 s, and the customer cuts in loudly at 0.3-1.4 s; the customer
+    """20 s, the customer left, Tara right: Tara 0-1.5 s, and the customer cuts in loudly at 0.3-1.4 s; the customer
     answers 2-4 s (loud voice), a whisper 8-9.5 s (below the voiced level: near-silent), loud noise with no pitch
-    13-14 s; Heer again 5-7 s, and 15-17 s, when the customer cuts in at 15.5-16.8 s: not loud enough before anyone
+    13-14 s; Tara again 5-7 s, and 15-17 s, when the customer cuts in at 15.5-16.8 s: not loud enough before anyone
     knew their voice (first_barge_level), loud enough for this customer (near_field_ratio of their answer)."""
     cust, agent = np.zeros(20 * RATE), np.zeros(20 * RATE)
     agent[0:int(1.5 * RATE)] = _voice(1.5, 5000)
@@ -206,7 +206,7 @@ def test_the_bench_replays_every_line_and_writes_the_listening_sheet(tmp_path, m
     # (the energy detector heard her from the cut-in on: its pause to 2 s was too short to end that speech)
     assert [w[2] for w in windows if w[0] == UUID_OLD][0] == pytest.approx(0.5, abs=0.1)
     assert by_call[1]["barge_replayed"] == by_call[1]["barge_logged"] == 2  # she was cut off at 0.3 s and 15.5 s
-    # the end of turn: the customer stopped at 4.0 s, the transcript came at 4.5 s, Heer spoke at 5.0 s
+    # the end of turn: the customer stopped at 4.0 s, the transcript came at 4.5 s, Tara spoke at 5.0 s
     first = lines[0]
     assert abs(first["final_after_ms"] - 500) <= 40 and abs(first["heard_after_ms"] - 1000) <= 40
     # B5's estimate: the line sounds complete; the energy detector's end of speech + 0.3 s would release it

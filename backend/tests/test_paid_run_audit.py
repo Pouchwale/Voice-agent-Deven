@@ -31,7 +31,7 @@ def test_the_network_block_also_stops_asyncio_and_lookups_by_name():
     with paid_run.no_network():
         assert asyncio.run(probe("192.0.2.1")) == "NetworkRefused"       # an address: no name lookup
         assert asyncio.run(probe("api.openai.com")) == "NetworkRefused"  # a name
-        assert asyncio.run(probe("127.0.0.1", 8100)) == "NetworkRefused"  # Heer live
+        assert asyncio.run(probe("127.0.0.1", 8100)) == "NetworkRefused"  # Tara live
         with pytest.raises(paid_run.NetworkRefused):
             socket.getaddrinfo("api.openai.com", 443)
     assert socket.getaddrinfo.__name__ == "getaddrinfo"

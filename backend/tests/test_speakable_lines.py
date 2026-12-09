@@ -1,4 +1,4 @@
-"""S2-5 (SUPER CHAT_2): how Heer says numbers, units, prices and English packaging words inside Hindi sentences, on a
+"""S2-5 (SUPER CHAT_2): how Tara says numbers, units, prices and English packaging words inside Hindi sentences, on a
 table of her real reply sentences from stored calls (call ids in the table), with the live voice (aparna_hi_customer)
 and the shipped pronunciation fixes. Audit: audit-2026-12-02/super/s2/speakable.md."""
 from __future__ import annotations

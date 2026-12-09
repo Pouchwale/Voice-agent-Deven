@@ -1,6 +1,6 @@
 """What a customer says about the phone line itself, and never about packaging: "I can't hear you", "yes, I can hear you".
 
-Call 100 (2026-12-01): the user told Heer that her voice wasn't clear. She couldn't hear it (our line was down), but the
+Call 100 (2026-12-01): the user told Tara that her voice wasn't clear. She couldn't hear it (our line was down), but the
 code would have taken "आपकी आवाज़ clear नहीं आ रही है" for an answer too: after the product question she went on to the
 company name, and after "company का नाम?" the name counted as told and was never asked again. The same day, on call 101,
 "क्या?" to "pouch का size पता है?" lost that question. And after her "मेरी आवाज़ आ रही है?", a "हाँ जी, आ रही है" answered

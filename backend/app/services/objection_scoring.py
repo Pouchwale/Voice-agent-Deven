@@ -1,6 +1,6 @@
 """How well the message reading names the customer's pushback, scored against the team's labels (SUPER, CHAT_2's
 request to CHAT_1, 5 Dec 2026). Free: pure code over results that already exist; nothing is sent anywhere and nothing
-Heer says changes (OBJECTION_POLICY stays off; this only measures whether it may go on).
+Tara says changes (OBJECTION_POLICY stays off; this only measures whether it may go on).
 
 Inputs, one item per customer line:
     {"call": 123, "turn_id": 456, "text": "the customer's line",
@@ -15,7 +15,7 @@ What a line counts as:
 A line's pushback is a SET of kinds on both sides, so a line with two objections counts each kind once, and a kind the
 reading repeats is one prediction. Per call, a kind raised on several lines counts once (the "calls" view).
 
-Budget and the decision-maker are not pushback kinds in Heer: the reading reports them as `budget_words` and `role`,
+Budget and the decision-maker are not pushback kinds in Tara: the reading reports them as `budget_words` and `role`,
 the team ticks "budget" and picks a role. They are scored here too, as their own rows.
 
 Whether her reply handled the pushback well needs a person: on the labelling page a line with pushback shows her reply

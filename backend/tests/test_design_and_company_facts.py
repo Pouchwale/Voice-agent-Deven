@@ -59,7 +59,7 @@ def test_a_question_about_our_company_gets_the_intro_note():
 
 
 def test_the_shipped_facts():
-    kb = render_business_knowledge(DEFAULT_AGENT_SETTINGS)  # every Knowledge base section Heer reads
+    kb = render_business_knowledge(DEFAULT_AGENT_SETTINGS)  # every Knowledge base section Tara reads
     assert DEFAULT_AGENT_SETTINGS["company_name"] == "Pouch Wale"
     assert "near Ahmedabad, Gujarat" in kb and "गुजरात में अहमदाबाद के पास" in kb
     assert "Hybrid LED technology" in kb and "don't name any other printing method" in kb

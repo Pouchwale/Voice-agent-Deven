@@ -188,7 +188,7 @@ export function ConversationSection({ form, set, errors }: SectionProps) {
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
-/** When our sales team works: Heer promises call-backs and quotes "today" inside these hours and "on the next working
+/** When our sales team works: Tara promises call-backs and quotes "today" inside these hours and "on the next working
  * day" outside them, and tells callers visits are in these hours. She herself still calls and answers every day. */
 export function TeamHoursSection({ form, set, errors }: SectionProps) {
   const toggle = (day: number) =>
@@ -200,7 +200,7 @@ export function TeamHoursSection({ form, set, errors }: SectionProps) {
     <SettingsSection
       id="team-hours"
       title="Team working hours"
-      subtitle="When our sales team works (IST). Heer promises call-backs and quotes “today” inside these hours and “on the next working day” outside them. She herself keeps calling and answering every day."
+      subtitle="When our sales team works (IST). Tara promises call-backs and quotes “today” inside these hours and “on the next working day” outside them. She herself keeps calling and answering every day."
       icon={<CalendarClock />}
       tone="subtle"
     >

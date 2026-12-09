@@ -1,4 +1,4 @@
-r"""The replay regression gate (SUPER S3-3): what Heer's code decides on every customer turn, before vs after a change.
+r"""The replay regression gate (SUPER S3-3): what Tara's code decides on every customer turn, before vs after a change.
 
 Free: no AI, no speech, no network, no key. The replays are scripted: the customer's lines and her replies are the
 stored ones (calls 95-105, read from a COPY of the database) plus the written conversations in

@@ -380,7 +380,7 @@ class CallStateRecord(Base):
 
 
 class DataRequest(Base):
-    """A fact customers asked for that Heer's knowledge doesn't have, for management to supply (roadmap F3,
+    """A fact customers asked for that Tara's knowledge doesn't have, for management to supply (roadmap F3,
     services/review/data_requests.py). One row per fact, however many calls and reviews asked for it."""
 
     __tablename__ = "data_requests"
@@ -478,7 +478,7 @@ class FindingFeedback(Base):
 
 
 class ChangeProposal(Base):
-    """A change to what Heer is told, on its governed path (roadmap G2, services/review/proposals.py): drafted from a
+    """A change to what Tara is told, on its governed path (roadmap G2, services/review/proposals.py): drafted from a
     finding, a review suggestion, feedback on a call or a data answer; free checks; a named approver (two for a fact);
     the paid gate (or an override with a reason); applied with history and undo. Lessons and code tickets are never
     applied by the system."""

@@ -1,5 +1,5 @@
 <#
-Installs Heer's supervision on this PC (audit 2026-12-02, T-1; WS4a of the P0 plan, decision D2).
+Installs Tara's supervision on this PC (audit 2026-12-02, T-1; WS4a of the P0 plan, decision D2).
 
 Run it in an ELEVATED Windows PowerShell ("Run as administrator"), with the person responsible for this PC:
   powershell -NoProfile -ExecutionPolicy Bypass -File ops\install-tasks.ps1 -WhatIf   # shows every step, changes nothing
@@ -8,7 +8,7 @@ Run it in an ELEVATED Windows PowerShell ("Run as administrator"), with the pers
   1. Sleep: saves the current values in backend\data\power-before-heer.json (written once, never overwritten), then
      on mains power sets "sleep after" and "hibernate after" to never and, on a laptop, "when the lid is closed" to
      do nothing. Battery settings are not touched. -NoPower skips this step.
-  2. Task Scheduler tasks \Heer\Heer backend, \Heer\Heer tunnel and \Heer\Heer dashboard run ops\heer-supervisor.ps1
+  2. Task Scheduler tasks \Tara\Tara backend, \Tara\Tara tunnel and \Tara\Tara dashboard run ops\heer-supervisor.ps1
      at start-up (before anyone logs in) and at log-on, as this Windows account without storing its password (S4U).
      Windows restarts a task that fails, every minute. The dashboard task only when this folder has a built dashboard
      (a release made by ops\deploy.ps1 has one).
@@ -33,7 +33,7 @@ $ErrorActionPreference = "Stop"
 if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
 . (Join-Path $PSScriptRoot "heer-ops-common.ps1")
 
-Write-Host "Heer supervision for $Root$(if ($WhatIf) { ' (dry run: nothing is changed)' })"
+Write-Host "Tara supervision for $Root$(if ($WhatIf) { ' (dry run: nothing is changed)' })"
 if (-not $WhatIf -and -not (Test-Admin)) {
     throw "Run this in an elevated Windows PowerShell (right-click > Run as administrator), or add -WhatIf for a dry run."
 }
@@ -84,7 +84,7 @@ if ($NoPower) {
         $saved += [ordered]@{ sub = $s.Sub; setting = $s.Setting; what = $s.What; ac = $now }
     }
     if (Test-Path $backup) {
-        Write-Host "  the values from before Heer are already saved in $backup (kept as they are)"
+        Write-Host "  the values from before Tara are already saved in $backup (kept as they are)"
     } else {
         $json = [ordered]@{ saved_at = (Get-Date).ToString("s"); scheme = $scheme; values = $saved } | ConvertTo-Json -Depth 4
         Invoke-Step "save them in $backup" {
@@ -114,7 +114,7 @@ foreach ($part in $Parts) {
     Invoke-Step "register $TaskPath$name at start-up and log-on: powershell.exe $arguments" {
         Register-ScheduledTask -TaskPath $TaskPath -TaskName $name -Action $action -Trigger $triggers -Principal $principal `
             -Settings $taskSettings -Force `
-            -Description "Keeps Heer's $part running (ops\heer-supervisor.ps1). Remove with ops\uninstall-tasks.ps1." | Out-Null
+            -Description "Keeps Tara's $part running (ops\heer-supervisor.ps1). Remove with ops\uninstall-tasks.ps1." | Out-Null
     }
 }
 
@@ -124,7 +124,7 @@ $listening = Get-NetTCPConnection -LocalPort 8100, 3100 -State Listen -ErrorActi
 $tunnelWindow = @(Get-CimInstance Win32_Process -Filter "Name = 'ngrok.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -match 'http 8100\b' })
 if ($listening -or $tunnelWindow.Count) {
-    Write-Host "  Parts of Heer already run in start-all.bat windows. Close those windows when no call is"
+    Write-Host "  Parts of Tara already run in start-all.bat windows. Close those windows when no call is"
     Write-Host "  in progress: the supervisors take over within 30 seconds."
 }
 foreach ($part in $Parts) {
@@ -133,4 +133,4 @@ foreach ($part in $Parts) {
 }
 $logs = Join-Path $dataDir "logs"
 Write-Host "Done$(if ($WhatIf) { ' (dry run)' }). Logs: $logs\supervisor-<part>.log (backend, tunnel, dashboard)."
-Write-Host "Check: Task Scheduler > Task Scheduler Library > Heer. Undo: ops\uninstall-tasks.ps1"
+Write-Host "Check: Task Scheduler > Task Scheduler Library > Tara. Undo: ops\uninstall-tasks.ps1"
