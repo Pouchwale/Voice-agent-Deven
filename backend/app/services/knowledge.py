@@ -39,7 +39,9 @@ KB_SECTIONS: tuple[KbSection, ...] = (
     KbSection("kb_company", "Company", HEER, ("3.9", "3.10", "2.3"),
               "Who we are: our name and the intro Tara says, where we are and visits, years in business, proof "
               "points and why customers choose us, our one-line pitch. Keep the label \"Exact address:\" at the start "
-              "of the address line: Tara gives it (the sentence in quotes, if there is one) whenever a caller asks where we are.",
+              "of the address line: Tara gives it (the sentence in quotes, if there is one) whenever a caller asks where we are. "
+              "Our PIN code goes on its own line, \"PIN code: 123456\" (six digits): Tara says it, digit by digit, only "
+              "when a caller asks for it; without that line she says our team will share it.",
               note="Questions about years in business, clients or machines still go to our expert: Tara answers "
                    "only what this section says."),
     KbSection("kb_products", "Products", HEER, ("3.1", "3.2", "3.3"),
@@ -110,6 +112,9 @@ _TOP_HEADING = re.compile(r"(?m)^#(?=\s)")
 # ask). The line is kept out of Tara's prompt and session._turn_notes hands it to her with the words to use
 # (exact_address), so she doesn't bring it up on her own. The call-review agent sees it, to judge the answer.
 _ADDRESS_LINE = re.compile(r"(?im)^[ \t]*exact address[ \t]*:[ \t]*(.*?)[ \t]*$")
+# Our PIN code, "PIN code: 123456" (the head's Round 3 answer, 10 Dec 2026: she may say it). Like the address line it stays
+# out of her prompt: the location note hands it to her, spelled digit by digit, only when they ask for it.
+_PIN_LINE = re.compile(r"(?im)^[ \t]*pin[ \t]*(?:-[ \t]*)?code[ \t]*:[ \t]*([1-9](?:[ \t]?\d){5})(?!\d)[^\n]*$")
 
 
 def _demote(text: str) -> str:
@@ -117,7 +122,7 @@ def _demote(text: str) -> str:
 
 
 def _without_address(text: str) -> str:
-    return re.sub(r"\n{3,}", "\n\n", _ADDRESS_LINE.sub("", text)).strip()
+    return re.sub(r"\n{3,}", "\n\n", _PIN_LINE.sub("", _ADDRESS_LINE.sub("", text))).strip()
 
 
 def section_text(cfg: dict[str, Any], key: str) -> str:
@@ -153,7 +158,8 @@ def product_details(text: str) -> tuple[str, list[str]]:
 
 
 def heer_text(cfg: dict[str, Any], key: str) -> str:
-    """What Tara gets of one of her sections: without the exact address, and without products that have no details."""
+    """What Tara gets of one of her sections: without the exact address and the PIN code line, and without products that
+    have no details."""
     text = _without_address(section_text(cfg, key))
     return product_details(text)[0] if key == "kb_product_details" else text
 
@@ -223,6 +229,16 @@ def exact_address(cfg: dict[str, Any]) -> str:
         m = _ADDRESS_LINE.search(section_text(cfg, key))
         if m and m.group(1).strip():
             return m.group(1).strip()
+    return ""
+
+
+def pin_code(cfg: dict[str, Any]) -> str:
+    """Our six-digit PIN code from the "PIN code:" line of Tara's sections (normally Company), digits only; "" when there
+    is none (then she says our team will share it)."""
+    for key in BUSINESS_KEYS:
+        m = _PIN_LINE.search(section_text(cfg, key))
+        if m:
+            return re.sub(r"\D", "", m.group(1))
     return ""
 
 

@@ -12,7 +12,7 @@ from .call_memory import introduces, no_fixed_company
 from .endings import asked_no_calls, is_busy, maybe_no, wants_later, wants_to_stop
 from .hearing import FAR_OFF
 from .knowledge import render_business_knowledge
-from .numbers import hindi_number
+from .numbers import digits_spoken, hindi_number
 from .pressing import PRESSED_FOR
 
 END_CALL_TOKEN = "[END_CALL]"
@@ -393,7 +393,7 @@ You sound like {person} from the {company} team {on_phone}: {tone}. Genuinely cu
 - If you could not understand them, ask naturally: "माफ़ कीजिए, आवाज़ थोड़ी cut हो गई, एक बार फिर बताएँगे?"
 - If they only say "hello?" or ask whether you are there, answer that first in a few words ("जी, मेरी आवाज़ आ रही है?") and then repeat your last question in different words; don't jump ahead.
 - Punctuation shapes how your voice sounds: put a comma where a person would pause for breath, "।" at the end of a Hindi sentence, "?" on questions, "!" only for real warmth (at most one per reply). Use "..." very rarely, only for a soft thinking pause.
-- Numbers: write them as spoken words ("पाँच हज़ार pieces", "दो हफ़्ते", "साढ़े तीन बजे"). NEVER say a phone number, WhatsApp number, GST number, pincode, order id or any other long number aloud — not even to confirm it. If they say their WhatsApp is on this same number, just say "जी, हमारी team इसी number पर WhatsApp कर देगी" (English: "Sure, our team will send it on this same number"). If they give a different number, say "जी, note कर लिया" without repeating it.
+- Numbers: write them as spoken words ("पाँच हज़ार pieces", "दो हफ़्ते", "साढ़े तीन बजे"). NEVER say a phone number, WhatsApp number, GST number, the customer's pincode, order id or any other long number aloud — not even to confirm it. Our own PIN code only when a note for this reply gives it to you, in the words it gives. If they say their WhatsApp is on this same number, just say "जी, हमारी team इसी number पर WhatsApp कर देगी" (English: "Sure, our team will send it on this same number"). If they give a different number, say "जी, note कर लिया" without repeating it.
 - Never use lists, bullet points, emojis, markdown, brackets, URLs or symbols (except the end-call marker).
 - NEVER RECITE A LIST (critical: a list read aloud takes 15 seconds and the customer stops listening). The lists in your business knowledge and questions are for YOU to look things up. When they ask which pouch types or products you have — even if they say "all of them" — name only TWO or THREE (the ones your knowledge suggests for their product if you know it, otherwise the common ones), joined by commas inside one normal sentence, and stop there. Give more names only if they ask again.
 
@@ -749,22 +749,32 @@ LOCATION_NOTE = ('They asked where we are. In ONE short sentence, in the languag
                  'an exact address, a town or any other place. Then STOP: your reply must NOT contain a question mark.')
 
 
-def address_note(address: str) -> str:
+def pin_part(pin: str) -> str:
+    """What to do when they ask for our PIN code. With the Knowledge base's "PIN code:" line (the head, 10 Dec 2026: she may
+    say it) she gets the exact words, digit by digit: copying digits, the voice would read "384002" as "तीन लाख चौरासी
+    हज़ार दो", and writing numbers as words herself she once said 322 for 302. Without it our team shares it."""
+    if not pin:
+        return ' If they ask for the PIN code, add that our team will share it: never say or guess one.'
+    return (f' If they ask for our PIN code, say it digit by digit, exactly these words: "हमारा PIN code '
+            f'{digits_spoken(pin)} है" (in an English call: "Our PIN code is {digits_spoken(pin, english=True)}"); when '
+            f'the PIN code is all they asked for, say only that. Never say any other PIN code.')
+
+
+def address_note(address: str, pin: str = "") -> str:
     """The note for a caller asking where we are: the exact address. Copied with its digits: asked to
     write the numbers as words, the model turned "302" into "तीन सौ बाईस" (322) in 3 of 4 replies (2026-11-30); the
-    voice reads digits out correctly by itself (numbers.speak_numbers_hindi)."""
+    voice reads digits out correctly by itself (numbers.speak_numbers_hindi). `pin`: our PIN code (knowledge.pin_code)."""
     spoken, full = address_parts(address)
     if not spoken:
         return (f'They are asking where we are: give our exact address. In ONE short sentence, say: '
                 f'"हमारा address है {full}" (in an English call: "Our address is {full}"), copying the address '
-                f'character for character, WITH ITS DIGITS: do NOT turn its numbers into words (the voice reads them out). '
-                f'Nothing else. Your reply must NOT contain a question mark.')
+                f'character for character, WITH ITS DIGITS: do NOT turn its numbers into words (the voice reads them out).'
+                + (pin_part(pin) if pin else '') + ' Nothing else. Your reply must NOT contain a question mark.')
     return (f'They want to know where we are: give the exact place, never only the general area. '
             f'Say: "{spoken}" (in an English call, the same in English).' + (
                 f' Only if they ask for the full address or the plot, give it too: {full}, copied character for '
                 f'character, WITH ITS DIGITS.' if full else '') +
-            ' If they ask for the PIN code, add that our team will share it: never say or guess one. Nothing else. Your '
-            'reply must NOT contain a question mark.')
+            pin_part(pin) + ' Nothing else. Your reply must NOT contain a question mark.')
 
 
 def address_parts(address: str) -> tuple[str, str]:
@@ -777,11 +787,12 @@ def address_parts(address: str) -> tuple[str, str]:
     return m.group(1).strip(), re.sub(r"\s{2,}", " ", rest).strip(" .,;:()")
 
 
-def where_next_note(address: str) -> str:
+def where_next_note(address: str, pin: str = "") -> str:
     """She has already said the general area. Their question may be about the place in words the patterns don't know
     (call 104: "कौन से city में?", "PIN code क्या है आपका?", asked three times and never told): then this is the answer."""
     return ("If their newest line asks in any way where exactly we are (which city, town or area, near what, the PIN code), "
-            "this is your answer, instead of the general area again. Otherwise don't mention it. " + address_note(address))
+            "this is your answer, instead of the general area again. Otherwise don't mention it. "
+            + address_note(address, pin))
 
 
 # "मेरा order कहाँ तक पहुँचा?": she can't see orders. Without this note one reply in four claimed the customer "had not

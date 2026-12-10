@@ -10,7 +10,7 @@ import unicodedata
 from typing import Any
 
 from .endings import bye_to_somebody_else, is_goodbye, wants_to_stop, without_asked_it
-from .knowledge import exact_address, moq_rule, special_types
+from .knowledge import exact_address, moq_rule, pin_code, special_types
 from .numbers import SPOKEN_NUMBER
 from .order_size import numbers_said, order_so_far, OrderRead, OrderSoFar, per_design, says_regular_volume, types_named
 from .prompts import (ACK_WORDS, address_note, asks_for_less_note, designs_unclear_note, KIT_ALREADY_OFFERED,
@@ -554,9 +554,10 @@ def kit_place(text: str) -> tuple[str, bool] | None:
 def location_note(history: list[dict], upto: int | None, cfg: dict[str, Any]) -> str:
     """The note for "where are you?": the exact place from the "Exact address:" line, at once (the user, 2026-12-02: no
     general area first any more. Until then only a second ask got it, and on call 104 the place was asked for three
-    times). Without that line: what "Where we are" says. (history and upto: kept for the callers.)"""
+    times). Without that line: what "Where we are" says. With a "PIN code:" line she may give it when asked (the head,
+    10 Dec 2026). (history and upto: kept for the callers.)"""
     address = exact_address(cfg)
-    return address_note(address) if address else LOCATION_NOTE
+    return address_note(address, pin_code(cfg)) if address else LOCATION_NOTE
 
 _OUR_AREA = re.compile(r"अहमदाबाद|ahmedabad", re.IGNORECASE)
 
@@ -615,11 +616,14 @@ def asks_for_a_call(text: str) -> bool:
     return bool(_CALL_ME.search(unicodedata.normalize("NFC", text.lower())))
 
 # "क्या आप flat bottom pouch बनाते हो?" asks about one kind (a yes or no from the Knowledge base), not what we make
-# (real-model check 2026-11-30: the what-we-make line answered it twice in four, and never said we don't make them)
+# (real-model check 2026-11-30: the what-we-make line answered it twice in four, and never said we don't make them).
+# Plain (unprinted) pouches and polythene bags too (call 103: "अच्छा अब पन्नी बनाते हैं"; the head, 10 Dec 2026: we make them).
 _NAMES_A_KIND = re.compile(
     r"flat|bottom|spout|zip|window|stand ?up|seal|quad|sachet|vacuum|kraft|paper|foil|matte|gloss|metallic|valve|"
     r"\bbox|carton|label|bottle|jar|roll|फ्लैट|बॉटम|स्पाउट|ज़िप|जिप|विंडो|स्टैंड|सील|क्वाड|सैशे|सेशे|वैक्यूम|क्राफ्ट|"
-    r"पेपर|फॉइल|मैट|ग्लॉस|मेटैलिक|मेटालिक|वाल्व|बॉक्स|डिब्बा|डिब्बे|कार्टन|लेबल|बोतल|जार|रोल", re.IGNORECASE)
+    r"पेपर|फॉइल|मैट|ग्लॉस|मेटैलिक|मेटालिक|वाल्व|बॉक्स|डिब्बा|डिब्बे|कार्टन|लेबल|बोतल|जार|रोल|"
+    r"पन्नी|पन्नि|polythene|polyethylene|poly\s*bags?|पॉलिथीन|पोलिथीन|पॉलीथीन|पोलीथीन|(?<![a-z])plain|प्लेन|unprinted|"
+    r"(?<![\wऀ-ॣ])साद(?:ा|ी|े)(?![\wऀ-ॣ])|बिना\s+(?:print|प्रिंट)", re.IGNORECASE)
 
 def asks_what_we_make(text: str) -> bool:
     """"आप क्या बनाते हो", "what kind of pouches do you make": then telling them is the answer. A question about one

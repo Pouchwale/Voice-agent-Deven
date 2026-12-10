@@ -79,7 +79,7 @@ from .prompts import (ANSWER_THEN_WAIT_NOTE, CHECK_IN_LINES, COMPANY_INTRO_NOTE,
                       spoke_hindi, static_system_prompt)
 from .hindi_words import WORDS
 from .sarvam import LIVE_SENTENCE, RealtimeSTT, TTSStream, english_text_cfg, forget_clip, tts_rest
-from .knowledge import (BUSINESS_KEYS, exact_address, facts_text, moq_rule, sample_kit_text, section_text,
+from .knowledge import (BUSINESS_KEYS, exact_address, facts_text, moq_rule, pin_code, sample_kit_text, section_text,
                         special_types)
 from .phone_line import GIVE_UP_SEC, NEVER_SEC, PhoneLine
 from .refused import (NOTE as REFUSED_NOTE, Drug, just_heard, names_drug, new_product, refusal, refused_drug, refuses,

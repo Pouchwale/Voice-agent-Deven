@@ -131,7 +131,7 @@ class ReplyMixin:
         cfg = getattr(self, "cfg", None) or agent_config.DEFAULT_AGENT_SETTINGS
         address = (_s.exact_address(cfg) if wait == _s.ANSWER_THEN_WAIT_NOTE and _s.area_told(self.history[:upto])
                    and not _s.place_told(self.history[:upto]) else "")
-        near = _s.where_next_note(address) if address else None
+        near = _s.where_next_note(address, _s.pin_code(cfg)) if address else None
         needs = None
         # (her next question waits when she had asked none: she only says that again)
         say_again = _s.SAY_AGAIN_NOTE if (wait is None and not misheard and not no_calls and drug is None and told is None

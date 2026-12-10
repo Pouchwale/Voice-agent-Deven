@@ -50,7 +50,17 @@ def _clock(h: int, m: int) -> str:
     return f"{hindi_number(h12)} बजकर {hindi_number(m)} मिनट"
 
 
+def digits_spoken(digits: str, english: bool = False) -> str:
+    """A code said digit by digit, the way people read out a PIN code: "384002" -> "तीन आठ चार शून्य शून्य दो" (English:
+    "three eight four zero zero two"). Read as one number it would be "तीन लाख चौरासी हज़ार दो"."""
+    words = _EN_UNITS if english else _UNITS
+    return " ".join(words[int(d)] for d in digits if d.isdigit())
+
+
 _TIME = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])")
+# A PIN code written in digits after its name ("PIN code 384002", "पिन कोड: 384 002"): digit by digit, never as a number.
+_PIN = re.compile(r"(?<![\w])((?:pin|पिन)[ \t]*(?:-?[ \t]*code|कोड)?[ \t]*(?:number|नंबर|no\.?)?[ \t]*(?:है|is|:|-|–)?[ \t]*)"
+                  r"([1-9](?:[ \t]?\d){5})(?![\d])", re.IGNORECASE)
 _DIMENSION = re.compile(r"(?<![\d.])(\d+)\s*[x×X]\s*(\d+)(?![\d.])")
 _DECIMAL = re.compile(r"(?<![\d.])(\d+)\.(\d+)(?![\d.])")
 _PERCENT = re.compile(r"(?<![\d.])(\d+)\s*%")
@@ -193,6 +203,7 @@ def numbers_in(text: str) -> set[float]:
 def speak_numbers_hindi(text: str) -> str:
     """Digits in a Hindi / Hinglish sentence -> the words a person would say."""
     text = LONG_DIGITS.sub("", text)  # never read out a phone number (the prompt avoids them; this is a net)
+    text = _PIN.sub(lambda m: m.group(1) + digits_spoken(m.group(2)), text)  # our PIN code, when a note gave it to her
     text = _TIME.sub(lambda m: _clock(int(m.group(1)), int(m.group(2))) if int(m.group(1)) < 24 and int(m.group(2)) < 60
                      else m.group(0), text)
     text = _DIMENSION.sub(lambda m: f"{_n(m.group(1))} बाय {_n(m.group(2))}", text)
