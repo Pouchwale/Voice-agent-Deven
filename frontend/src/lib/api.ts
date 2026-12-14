@@ -1,7 +1,7 @@
 import { actorHeader, getActorName } from "./actor";
 import { notifyUnauthorized, type AuthStatus } from "./auth";
 import { apiUrl } from "./config";
-import type {
+import type { CodeRuleOff,
   ActivityArea,
   ActivityPage,
   AgentSettings,
@@ -450,7 +450,16 @@ export const api = {
   settings: {
     get: () => request<AgentSettings>(keys.settings),
     // Save, Reset and Undo (Settings and Knowledge base pages) are the only requests sent with the person's name.
-    update: (body: Partial<AgentSettings>) => request<AgentSettings>(keys.settings, { method: "PUT", body, signed: true }),
+    /** confirmOff: the code rules (CodeRuleOff keys) the person agreed to switch off; the server refuses any other. */
+    update: (body: Partial<AgentSettings>, confirmOff: readonly string[] = []) =>
+      request<AgentSettings>(`${keys.settings}${qs({ confirm_off: confirmOff.length ? confirmOff.join(",") : undefined })}`, {
+        method: "PUT",
+        body,
+        signed: true,
+      }),
+    /** What a save would switch off (code rules that read the Knowledge base's wording). Saves nothing. */
+    check: (body: Partial<AgentSettings>) =>
+      request<{ switched_off: CodeRuleOff[] }>(`${keys.settings}/check`, { method: "POST", body }),
     reset: () => request<AgentSettings>("/api/settings/reset", { method: "POST", signed: true }),
     voices: () => request<Voice[]>(keys.voices),
     previewVoice: (body: PreviewVoiceBody, signal?: AbortSignal) =>

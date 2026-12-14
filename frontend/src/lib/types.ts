@@ -1604,3 +1604,10 @@ export interface PaidRunsStatus {
   runs: PaidRunRow[];
   rules: string[];
 }
+
+/** A behaviour the code bases on the Knowledge base's wording, which a save would switch off (phase 3). */
+export interface CodeRuleOff {
+  key: string;
+  label: string;
+  needs: string;
+}
