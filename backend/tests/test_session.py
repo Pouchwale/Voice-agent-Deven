@@ -36,7 +36,12 @@ def _cfg(**over) -> dict:
 
 
 def _lead(phone: str) -> int:
+    """The test lead with this number; an existing one is reused, so a test re-run after a timing failure (GitHub's
+    --reruns 1) doesn't fail again on "UNIQUE constraint failed: leads.phone" (14 Dec 2026)."""
     with SessionLocal() as db:
+        found = db.scalar(select(Lead.id).where(Lead.phone == phone))
+        if found is not None:
+            return found
         lead = Lead(name="Rahul Sharma", phone=phone, company="Sharma Snacks", city="Ahmedabad")
         db.add(lead)
         db.commit()

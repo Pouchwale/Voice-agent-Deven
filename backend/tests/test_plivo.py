@@ -63,6 +63,9 @@ def client(plivo_mode, monkeypatch):
     monkeypatch.setattr(cm_mod, "tts_rest", fake_tts_rest)
     monkeypatch.setattr(inbound_audio, "tts_rest", fake_tts_rest)
     monkeypatch.setattr(inbound_audio, "schedule_prewarm", lambda cfg: None)
+    # clips cached by an earlier test file's app start-up would turn the off-message's <Speak> into <Play>
+    # (an order-dependent failure found 14 Dec 2026): every test here starts with none
+    monkeypatch.setattr(inbound_audio, "_clips", type(inbound_audio._clips)())
     inbound_router._clear_check()
 
     async def fake_analysis(messages, max_tokens=None):
