@@ -37,10 +37,18 @@ from .message_reading import OBJECTION_KINDS, ROLES
 KINDS = ("transcript", "reading", "lead", "stt")
 # what a line does (each a yes / no tick); "asks", "told", "cant_hear", "no_calls" and "line_check" are the decisions a
 # READING_* switch can hand to the AI reading (message_reading.decision), "tells" is the reading's "tell" intent
-TICKS = ("asks", "tells", "told", "cant_hear", "line_check", "no_calls", "budget")
-TICK_LABELS = {"asks": "Asks us something", "tells": "Tells us something", "told": "\"I already told you\"",
-               "cant_hear": "Can't hear her", "line_check": "Only checks the line (\"hello?\")",
-               "no_calls": "\"Don't call me\"", "budget": "Speaks of a budget or price they can pay"}
+# Phase 3 (14 Dec 2026): what the understanding is judged on, the user's list: asking, telling, correcting, buying
+# interest, urgency, a call at another time, can't talk now, never call again, ending the conversation. A label saved
+# before these were offered has no value for them (labels_version 1): it is never counted as "no".
+TICKS = ("asks", "tells", "corrects", "told", "interest", "urgent", "callback", "busy_now", "no_calls", "ending",
+         "cant_hear", "line_check", "budget")
+TICK_LABELS = {"asks": "Asks us something", "tells": "Tells us something", "corrects": "Corrects something said earlier",
+               "told": "\"I already told you\"", "interest": "Shows buying interest (price, sample, order, next step)",
+               "urgent": "Needs it quickly", "callback": "Wants a call at another time (\"call me tomorrow\")",
+               "busy_now": "Can't talk right now", "no_calls": "Never call again (stop calling me)",
+               "ending": "Ends the conversation (bye, hanging up)", "cant_hear": "Can't hear her",
+               "line_check": "Only checks the line (\"hello?\")", "budget": "Speaks of a budget or price they can pay"}
+LABELS_VERSION = 2
 OBJECTION_LABELS = {"price": "Price", "moq": "Minimum order", "existing_supplier": "Has a supplier",
                     "timeline": "Timeline", "quality": "Quality", "trust": "Trust (doubts about us)",
                     "not_interested": "Not interested", "need_details": "Wants details first"}
@@ -91,6 +99,7 @@ def check_reading(raw: Any) -> dict[str, Any]:
     if raw.get("skip"):
         return {"skip": True}  # (the line can't be judged: noise, half a word, not the customer)
     out: dict[str, Any] = {k: bool(raw.get(k)) for k in TICKS}
+    out["v"] = LABELS_VERSION
     objections = raw.get("objections") or []
     if not isinstance(objections, list) or any(o not in OBJECTION_KINDS for o in objections):
         raise LabelError(f"Unknown pushback: choose from {', '.join(OBJECTION_KINDS)}.")

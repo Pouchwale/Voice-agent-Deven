@@ -512,7 +512,11 @@ class LifeMixin:
                 "read": sum(e.get("reading") is not None for e in self.owned.readings.values()),
                 "unusable": sum(e.get("reading") is None for e in self.owned.readings.values()), "differs": dict(differs),
                 # roadmap C cut-over: where a switched-on decision went by the reading instead of the rules
-                "used": dict(Counter(k for e in self.owned.readings.values() for k in (e.get("used") or {})))}
+                "used": dict(Counter(k for e in self.owned.readings.values() for k in (e.get("used") or {}))),
+                # phase 3 shadow: on how many lines a policy weighing rules and reading would have acted differently
+                "would_change": dict(Counter(k for e in self.owned.readings.values()
+                                             for k, v in (e.get("would") or {}).items()
+                                             if bool((e.get("rules") or {}).get(k)) != v))}
             heard = objections.heard(self.owned.readings, self.cfg)  # SUPER S1-4: their pushback, and the team's answer
             if heard:
                 metrics["objections_heard"] = heard
