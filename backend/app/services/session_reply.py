@@ -62,7 +62,9 @@ class ReplyMixin:
         # a time stands when it answers "when should we call" or comes with asking for a call
         time_agreed = can_call and _s.says_a_time(text) and (
             _s.wants_our_expert(text) or _s.asks_for_a_call(text)
-            or ("?" in last and any(w in last.lower() for w in ("time", "टाइम", "समय", "कब"))))
+            # her question asked when to call ("कब call करूँ?"), not when their design is ready ("design कब तक ready हो
+            # जाएगा?" answered "कल शाम 5 बजे तक" became an expert call: phase 3, 14 Dec 2026)
+            or _s.asks_when_to_call(last))
         wait = None
         if _s.wants_to_end_call(text):
             wait = _s.HANG_UP_NOTE

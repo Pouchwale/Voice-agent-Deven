@@ -85,8 +85,25 @@ _THANKS = _rx(rf"{_B}(?:thank\s*(?:you|u)|thanks|धन्यवाद|शुक
 _THANKS_ONLY_WORDS = 8  # "अच्छा जी, धन्यवाद। हम brands के लिए ... बना रहे हैं" (call 26) goes on: not a goodbye
 
 
+# Before "(मैं) रखता हूँ" only these may stand in the same clause for it to be "I'm putting the phone down": "नमकीन और मसाले
+# दोनों मैं रखता हूँ" says what they stock (phase 3, 14 Dec 2026: it ended a call as a goodbye).
+_HANG_UP_WORDS = frozenset(
+    "मैं हम अब चलो चलिए तो फिर जी ठीक है ok okay ओके अच्छा हाँ हां हम्म बस madam मैडम मैम sir सर भाई phone फोन फ़ोन call कॉल "
+    "thank thanks you धन्यवाद शुक्रिया थैंक यू नमस्ते नमस्कार bye बाय".split())
+_KEEP = _rx(r"(?:रखता|रखती)\s+(?:हूँ|हूं)")
+
+
+def _stocks_not_bye(s: str, m: re.Match) -> bool:
+    if not _KEEP.search(m.group(0)):
+        return False
+    clause = re.split(r"[।.!?,;]", s[:m.start() + len(m.group(0)) - len(m.group(0).lstrip())])[-1]
+    clause = clause + " " + m.group(0)
+    words = [w for w in _words(clause) if not _KEEP.fullmatch(w)]
+    return any(w not in _HANG_UP_WORDS and w not in ("रखता", "रखती", "हूँ", "हूं") for w in words)
+
+
 def _bye_ends(s: str) -> int:
-    return max((m.end() for m in _BYE.finditer(s)), default=0)
+    return max((m.end() for m in _BYE.finditer(s) if not _stocks_not_bye(s, m)), default=0)
 
 
 def says_bye(text: str) -> bool:
@@ -135,9 +152,47 @@ def no_calls_if(text: str) -> bool:
     return m is not None and bool(_CONDITION.search(s[:m.start()]))
 
 
+# "आज call मत कीजिए, कल सुबह कीजिए" (phase 3, 14 Dec 2026: it made the lead Do-Not-Call) and "रविवार को call मत करना,
+# सोमवार को करना" put the call off: the "don't" only holds for now, today, a day or a time of day. Never "अब call मत करना"
+# (= not any more), "आज के बाद call मत करना" (= from now on) or "कभी call मत करना".
+_DAY = r"(?:कल|परसों|शाम|सुबह|दोपहर|रात|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार|monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
+_ONLY_THEN = _rx(
+    rf"{_B}(?:आज|अभी|इस\s+(?:time|समय|वक्त|वक़्त|हफ्ते|हफ़्ते|week)|{_DAY}|today|right\s+now|now|this\s+(?:week|time|morning|evening)|"
+    r"(?:in\s+the\s+)?(?:morning|evening|afternoon|night)|on\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?)"
+    rf"(?:\s+(?:को|तो|के\s+(?:time|टाइम|दिन)|में|मुझे|हमें|आप|please|प्लीज़|प्लीज|plz|ज़रा|जरा|बिल्कुल))*\s*$")
+_FROM_NOW_ON = _rx(rf"{_B}(?:कभी|दोबारा|फिर\s+से|आगे\s+से|बाद\s+से|के\s+बाद|ever|again|anymore|any\s+more|never)(?:{_E}|\s)")
+_THEN_DO_CALL = _rx(
+    rf"{_B}(?:{_DAY}|बाद\s+में|थोड़ी\s+देर\s+(?:में|बाद)|tomorrow|later|evening|morning|monday|tuesday|wednesday|thursday|"
+    rf"friday|saturday|sunday)(?:\s+\S+){{0,4}}?\s+(?:{_CALL}\s*(?:back\s+)?)?(?:कर(?:ना|िए|िएगा|ो|ें|\s+(?:लेना|लीजिए|दीजिए|देना))|"
+    rf"कीजिए|कीजिएगा|लगाना|लगाइए|call|ring)(?:{_E}|$)")
+
+
+# English puts the time after it: "don't call now, call me tomorrow", "don't call me on sundays"
+_ONLY_THEN_AFTER = _rx(r"\s*(?:me\s+|us\s+)?(?:right\s+)?(?:now|today|tonight|this\s+(?:week|time|morning|evening|afternoon)|"
+                       r"(?:in\s+the\s+)?(?:morning|evening|afternoon)s?|at\s+(?:night|this\s+time)|during\s+\w+|"
+                       r"on\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend)s?|before\s+\S+|after\s+\d)\b")
+_CALL_ME_THEN = _rx(r"\b(?:call|ring|phone)\s+(?:me\s+|us\s+)?(?:back\s+)?(?:tomorrow|later|tonight|in\s+the\s+(?:morning|evening)|"
+                    r"on\s+\w+day|next\s+week|after\s+\S+|at\s+\d)")
+
+
+def no_calls_only_now(text: str) -> bool:
+    """"Don't call" only for now, today, a day or a time of day, or followed by when to call instead: a call back."""
+    s = _clean(text).lower()
+    m = _NO_CALLS.search(s)
+    if m is None:
+        return False
+    before = re.split(r"[।.!?,;]", s[:m.start()])[-1]
+    if _FROM_NOW_ON.search(before) or _FROM_NOW_ON.search(s[m.start():m.end() + 12]):
+        return False
+    after = s[m.end():]
+    return bool(_ONLY_THEN.search(before) or _THEN_DO_CALL.search(after) or _ONLY_THEN_AFTER.match(after)
+                or _CALL_ME_THEN.search(after))
+
+
 def asked_no_calls(text: str) -> bool:
-    """They asked not to be called ("मत call करना", "call मत करो", "don't call me"), and not only under a condition."""
-    return bool(_NO_CALLS.search(_clean(text).lower())) and not no_calls_if(text)
+    """They asked not to be called ("मत call करना", "call मत करो", "don't call me"), and not only under a condition
+    or only for now ("आज call मत कीजिए, कल सुबह कीजिए" asks for a call tomorrow)."""
+    return bool(_NO_CALLS.search(_clean(text).lower())) and not no_calls_if(text) and not no_calls_only_now(text)
 
 
 # ---------------------------------------------------------------- turning the whole thing down, or a wrong number
@@ -200,7 +255,6 @@ def wrong_number(text: str) -> bool:
 
 
 # ---------------------------------------------------------------- busy now, call later
-_DAY = r"(?:कल|परसों|शाम|सुबह|दोपहर|रात|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार|monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
 _TALK = r"(?:call|कॉल|phone|फ़ोन|फोन|बात)"
 _BUSY = _rx(
     rf"{_B}(?:busy|बिज़ी|बिजी|व्यस्त){_E}|(?:meeting|मीटिंग)\s+(?:में|चल)|in\s+a\s+meeting|driving|ड्राइव\s+कर|गाड़ी\s+चला|"
@@ -233,16 +287,35 @@ _CALL_LATER = _rx(
     rf"|\S+\s+के\s+बाद\s+(?:(?:मुझे|हमें|फिर|ही)\s+)*{_CALL}\s+(?:करने\s+को|करना|करिए|करिएगा|कीजिए|कीजिएगा){_E}")  # "दिवाली के बाद phone करना"
 
 
+_BUSY_WORD = _rx(rf"{_B}(?:busy|बिज़ी|बिजी|व्यस्त){_E}")
+# "Season में बहुत busy रहते हैं, इसलिए जल्दी चाहिए" (phase 3, 14 Dec 2026: read as "can't talk now"): busy as a habit or in a
+# season, or said as the reason they need it quickly, is no "call me later"
+_BUSY_HABIT = _rx(rf"{_B}(?:busy|बिज़ी|बिजी|व्यस्त)\s+(?:(?:ही|भी|बहुत|काफी|काफ़ी)\s+)*(?:रहते|रहता|रहती|रहें|होते|होता|होती){_E}"
+                  rf"|{_B}(?:season|सीज़न|सीजन|त्योहार|त्यौहार|festival|दिवाली|diwali|शादी\s+के|peak|पीक)")
+_URGENT = _rx(rf"{_B}(?:इसलिए|इसीलिए|so)\s+(?:\S+\s+){{0,3}}?(?:जल्दी|urgent|fast|quick)|जल्दी\s+(?:से\s+)?(?:चाहिए|चाहिये|"
+              rf"बनवा|बना|भेज|deliver|डिलीवर|ready|रेडी)|{_B}urgent(?:ly)?{_E}|need\s+(?:it|them)\s+(?:fast|quickly|urgently|soon)")
+
+
 def is_busy(text: str) -> bool:
     """They can't talk now ("अभी busy हूँ", "meeting में हूँ", "बाद में call करना", "shop में भीड़ है"). Not "sample kit बाद में
-    decide करते हैं" (call 98: she then pushed a call back three times) and not "जल्दी बताओ" (they want the answer now)."""
+    decide करते हैं" (call 98: she then pushed a call back three times), not "जल्दी बताओ" (they want the answer now), and not
+    "season में busy रहते हैं, इसलिए जल्दी चाहिए" (a busy season is why they need it quickly)."""
     s = _clean(text)
-    return bool(_BUSY.search(s)) or (bool(_LITTLE_TIME.search(s)) and not _WANTS_IT_NOW.search(s))
+    m = _BUSY.search(s)
+    if m and _BUSY_WORD.fullmatch(m.group(0)) and (_BUSY_HABIT.search(s) or _URGENT.search(s)):
+        # only the bare word matched: look for another way of saying "not now" in the rest of the line
+        m = next((x for x in _BUSY.finditer(s) if not _BUSY_WORD.fullmatch(x.group(0))), None)
+    return bool(m) or (bool(_LITTLE_TIME.search(s)) and not _WANTS_IT_NOW.search(s))
+
+
+def needs_it_quickly(text: str) -> bool:
+    """They need the pouches quickly ("इसलिए जल्दी चाहिए", "urgent है"): urgency, a buying signal."""
+    return bool(_URGENT.search(_clean(text)))
 
 
 def wants_later(text: str) -> bool:
     """Not now: they are busy, or name a time to be called ("call करो कल शाम", "कल बात करें")."""
-    return is_busy(text) or bool(_CALL_LATER.search(_clean(text)))
+    return is_busy(text) or bool(_CALL_LATER.search(_clean(text))) or no_calls_only_now(text)
 
 
 def wants_to_stop(text: str) -> bool:
@@ -381,6 +454,11 @@ _GOES_ON = _rx(rf"{_B}(?:बोलो|बोलिए|बोलिये|बत�
 _A_CALL = _rx(r"call|कॉल|phone|फ़ोन|फोन")
 _A_TIME = _rx(r"बजे|समय|टाइम|\btime\b|\bwhen\b|कब(?!\s+तक)")
 _THE_ORDER = _rx(r"packaging|पैकेजिंग|pouch|पाउच|design|डिज़ाइन|डिजाइन|order|ऑर्डर|ready|delivery|launch|चाहिए")
+
+
+def asks_when_to_call(last: str) -> bool:
+    """Her last question asked when (or whether) to call them, not when their design or order is ready."""
+    return _asks_when(last)
 
 
 def _asks_when(last: str) -> bool:

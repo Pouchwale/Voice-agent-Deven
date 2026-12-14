@@ -54,7 +54,7 @@ from . import resilience  # SUPER S3-4 G10 (integration): log lines name the cus
 from .audio import (CallRecorder, EnergyVAD, NoiseTracker, Resampler, pcm_rms, rms_level, scale_volume, voice_level,
                     voiced_share)
 from .endings import _SPLIT as _PUNCT  # (the same word split as endings: one pattern, not two; S1-5)
-from .endings import (Ending, asked_no_calls, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
+from .endings import (Ending, asked_no_calls, asks_when_to_call, no_calls_if, asks_anything_else, bye_to_somebody_else, is_goodbye, may_end, maybe_no, not_now,
                       nothing_more, only_agrees, only_thanks, read_later, says_bye, talks_on, turns_us_down,
                       wants_to_end_call, wants_to_stop, without_asked_it, wrong_number)
 from .events import bus, spawn
