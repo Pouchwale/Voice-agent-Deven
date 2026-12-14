@@ -27,6 +27,7 @@ from ..config import get_settings
 from .phone import caller_e164
 # Plivo reads the same XML as Vobiz: share the builders (hangup_xml / play_xml are re-exported as-is).
 from .vobiz import MAX_RECORDING_BYTES, XML_HEADER, build_answer_xml, hangup_xml, play_xml  # noqa: F401
+from . import redact
 
 log = logging.getLogger("plivo")
 settings = get_settings()
@@ -317,13 +318,13 @@ async def check_auth() -> tuple[bool, str]:
     try:
         await api("GET", "/", timeout=10)
     except PlivoError as e:
-        return False, str(e)[:200]
+        return False, redact.redact(e)[:200]
     if not settings.plivo_from_number:
         return True, "credentials OK (PLIVO_FROM_NUMBER missing)"
     try:
         num = await find_number(settings.plivo_from_number)
     except PlivoError as e:
-        return True, f"credentials OK, but the number check failed: {str(e)[:120]}"
+        return True, f"credentials OK, but the number check failed: {redact.redact(e)[:120]}"
     if num is None:
         return False, f"credentials OK, but {settings.plivo_from_number} is not a number on this Plivo account"
     return True, f"credentials OK, {settings.plivo_from_number} found on the account"

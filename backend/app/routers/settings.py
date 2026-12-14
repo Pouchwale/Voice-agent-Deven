@@ -22,6 +22,7 @@ from ..services.metering import metered
 from ..services.sarvam import (ALL_VOICES, VALID_VOICES, check_stt_stream, check_tts, check_tts_stream,
                                model_for, tts_rest, voice_for)
 from ..services.settings_rules import LANGUAGES, SettingsError, validate_patch
+from ..services import redact
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 settings = get_settings()
@@ -157,7 +158,7 @@ async def test_providers():
             # a person checked after OpenAI ran out of credit or refused the key: phone calls may be placed again
             preflight.ai_ok("Test providers: the AI model answered")
         except Exception as e:  # noqa: BLE001
-            out["openai"] = {"ok": False, "detail": str(e)[:200]}
+            out["openai"] = {"ok": False, "detail": redact.error_text(e)}
     else:
         out["openai"] = {"ok": False, "detail": "OPENAI_API_KEY not set"}
     ok, detail, ms = await check_tts()

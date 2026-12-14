@@ -42,6 +42,7 @@ from .provider_errors import classify
 from .repo import run_db
 from .sarvam import speakable, tts_rest
 from .session import CallSession
+from . import redact
 
 log = logging.getLogger("calls")
 settings = get_settings()
@@ -481,9 +482,9 @@ class CallManager:
             stopped = not retryable and failure.stops_the_provider
             outcome = "provider_error" if retryable else "provider_stopped" if stopped else "failed"
             await self.finish_unanswered(call_uuid, "failed", "error", outcome=outcome,
-                                         error=(f"{failure.message} ({e})" if stopped else str(e))[:500])
+                                         error=(f"{failure.message} ({redact.redact(e)})" if stopped else redact.redact(e))[:500])
             # (the provider's own words stay on the call's page; the dashboard and the alert get the plain message)
-            raise CallError(failure.message if stopped else str(e), 502, retryable=retryable,
+            raise CallError(failure.message if stopped else redact.redact(e), 502, retryable=retryable,
                             reason="provider_stopped" if stopped else None) from e
         out, active, end_reason = await run_db(self._mark_dialed, call_uuid, provider_id)
         if not active:

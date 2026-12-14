@@ -37,6 +37,7 @@ from ..db import SessionLocal
 from ..models import Alert
 from .events import spawn
 from .repo import run_db
+from . import redact
 
 log = logging.getLogger("alerts")
 settings = get_settings()
@@ -130,7 +131,9 @@ async def _deliver(kind: str, severity: str, text: str, hold: tuple[str, float] 
                 await asyncio.wait_for(SENDERS[channel](f"{subject}\n{body}"), DELIVERY_TIMEOUT_SEC)
             results[channel] = "sent"
         except Exception as e:  # noqa: BLE001  (a channel that is down must never reach a caller)
-            results[channel] = f"failed: {type(e).__name__}: {str(e)[:160]}"
+            # the error's own text can quote the channel's URL, which holds its token (a Telegram bot token, a
+            # webhook key): it is stored and shown on the dashboard, so only its kind and status, secrets hidden
+            results[channel] = f"failed: {redact.error_text(e, 160)}"
             log.error("alert %s not delivered by %s: %s", kind, channel, results[channel])
     delivered = any(r == "sent" for r in results.values())
     if hold is not None and results and not delivered and _last_sent.get(hold[0]) == hold[1]:

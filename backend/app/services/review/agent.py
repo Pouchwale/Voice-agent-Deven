@@ -53,6 +53,7 @@ from . import data_requests
 from .causes import UNCLEAR, check_cause, claim_in_told, told_line
 from .evidence import build_evidence, norm_text, quote_in_turn, short_quote
 from .fact_change import fact_change, product_terms
+from .. import redact
 from .prompts import (CORE_RULES_CAP, CUSTOMER_TURN_CATEGORIES, DEAL_STAGES, FIELD_RULES, INTERESTS, ISSUE_CATEGORIES,
                       KNOWLEDGE_CAP, LOSS_CAUSES, NEXT_STEP_FIT, OUTCOMES, RULE_CATEGORIES, TECHNICAL_CATEGORIES,
                       TECHNICAL_HINT, TOO_LONG_MIN_WORDS, batch_messages, call_review_messages)
@@ -1125,7 +1126,7 @@ async def _review(run_id: int, call_ids: list[int], cfg: dict[str, Any], model: 
             message = guard.stopped
         else:
             message = (str(e) if isinstance(e, (ReviewError, spend_caps.CapReached))
-                       else f"{type(e).__name__}: {str(e)[:300]}")
+                       else redact.error_text(e, 300))
         if "model" in message.lower() and ("not found" in message.lower() or "does not exist" in message.lower()):
             message += " (check Settings > Review agent > Model)"
         await run_db(_finish, run_id, None, [], tokens, message)

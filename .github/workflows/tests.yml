@@ -20,6 +20,17 @@ permissions:
   contents: read
 
 jobs:
+  secrets:
+    name: Secret scan (every version of every file)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: No key, keys file, database or recording in the history
+        run: python3 backend/tools/secret_scan.py --history
+
   backend:
     name: Backend tests (Windows, Python 3.13)
     runs-on: windows-latest

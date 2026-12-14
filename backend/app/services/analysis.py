@@ -23,6 +23,7 @@ from .prompts import CALL_REASONS, OBJECTION_TAGS, build_analysis_prompt
 from .repo import run_db
 from ..schemas import call_list_out, lead_out
 from . import call_state
+from . import redact
 
 log = logging.getLogger("analysis")
 settings = get_settings()
@@ -347,4 +348,4 @@ async def analyze_call(call_uuid: str, waits: tuple[float, ...] = ()) -> None:
             spawn(_analyze_later(call_uuid, waits))
             return
         log.exception("analysis failed for %s", call_uuid)
-        await run_db(_save, call_uuid, {}, "failed", f"Analysis failed: {str(e)[:200]}")
+        await run_db(_save, call_uuid, {}, "failed", f"Analysis failed: {redact.error_text(e)}")

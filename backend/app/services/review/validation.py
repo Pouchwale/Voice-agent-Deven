@@ -34,6 +34,7 @@ from . import validation_metrics as vm
 from .evidence import build_evidence
 from .prompts import ISSUE_CATEGORIES, call_review_messages
 from .validation_transcripts import written_items
+from .. import redact
 
 log = logging.getLogger("review.validation")
 
@@ -251,10 +252,10 @@ async def _execute(run_id: int, set_id: int, model: str, cfg: dict[str, Any]) ->
             outcomes = await asyncio.gather(*(one(i, t) for i, t in items), return_exceptions=True)
             failures = [o for o in outcomes if isinstance(o, BaseException)]
             if failures:
-                error = f"{len(failures)} of {len(items)} transcripts couldn't be judged: {failures[0]}"[:1000]
+                error = f"{len(failures)} of {len(items)} transcripts couldn't be judged: {redact.error_text(failures[0], 300)}"[:1000]
     except Exception as e:  # noqa: BLE001
         log.exception("validation run #%d failed", run_id)
-        error = str(e)[:1000]
+        error = redact.error_text(e, 1000)
     finally:
         guard = review._GUARD.get()
         if guard is not None and guard.stopped:

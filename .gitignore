@@ -1,8 +1,18 @@
-# secrets
-backend/.env
-frontend/.env.local
-# data (database + call recordings)
+# secrets: the keys file and ANY copy of it (".env.before-...", ".env.bak"); only the examples are tracked
+.env
+.env.*
+!.env.example
+!.env.local.example
+*.pem
+*.key
+*.p12
+*.pfx
+# data (database + call recordings + logs + key backups)
 backend/data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
 # python
 backend/.venv/
 __pycache__/

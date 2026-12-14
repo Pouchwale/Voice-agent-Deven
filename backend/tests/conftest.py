@@ -5,6 +5,13 @@ import tempfile
 from pathlib import Path
 
 _tmp = Path(tempfile.mkdtemp(prefix="va_test_"))
+# Never the live keys file, whichever folder the tests run in (security S1, 14 Dec 2026): a test run on the laptop must
+# not send a real alert or spend real credit. Every key and alert channel below is a fake or empty.
+os.environ["HEER_ENV_FILE"] = os.devnull
+for _name in ("OPENAI_REVIEW_API_KEY", "ELEVENLABS_API_KEY", "DASHBOARD_PASSWORD", "ALERT_TELEGRAM_TOKEN",
+              "ALERT_TELEGRAM_CHAT_ID", "ALERT_NTFY_URL", "ALERT_WHATSAPP_TOKEN", "ALERT_WHATSAPP_PHONE_ID",
+              "ALERT_WHATSAPP_TO", "ALERT_HEARTBEAT_URL", "SMTP_PASSWORD", "SMTP_USER"):
+    os.environ[_name] = ""
 os.environ["DATABASE_URL"] = f"sqlite:///{(_tmp / 'test.db').as_posix()}"
 os.environ["RECORDINGS_DIR"] = str(_tmp / "recordings")
 os.environ["OPENAI_API_KEY"] = "test-openai"

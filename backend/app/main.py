@@ -52,6 +52,8 @@ def _log_to_file() -> None:
 _log_to_file()
 from .services import resilience  # noqa: E402  (SUPER S3-4, appended: every log line of a call names the call)
 resilience.install_log_tags()
+from .services import redact  # noqa: E402  (security S1: no secret, token URL or phone number in any log line)
+redact.install()
 settings = get_settings()
 
 

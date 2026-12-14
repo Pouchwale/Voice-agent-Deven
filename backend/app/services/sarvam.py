@@ -36,6 +36,7 @@ from .audio import (STREAM_VOICE_LEVEL, V4_VOICE_LEVEL, SilenceLimiter, match_lo
 from . import metering, stt_vocabulary
 from .hindi_words import english_in_devanagari, has_hindi
 from .numbers import LONG_DIGITS, speak_numbers_hindi
+from . import redact
 
 log = logging.getLogger("sarvam")
 settings = get_settings()
@@ -523,7 +524,7 @@ class TTSStream:
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001
-            self.error = str(e)
+            self.error = redact.redact(e)
             log.exception("TTS read loop failed")
         finally:
             self.done.set()
@@ -819,7 +820,7 @@ async def check_tts_stream(cfg: dict | None = None) -> tuple[bool, str, int]:
         ms = sum(len(c) for c in got) // 16
         return True, f"streaming OK, first audio in {first} ms ({ms} ms of speech)", first
     except Exception as e:  # noqa: BLE001
-        return False, str(e)[:200], int((time.monotonic() - t0) * 1000)
+        return False, redact.redact(e)[:200], int((time.monotonic() - t0) * 1000)
     finally:
         await stream.close()
 
@@ -853,7 +854,7 @@ async def check_stt_stream() -> tuple[bool, str, int]:
     except ConnectionClosed as e:
         return False, f"closed {e.rcvd.code if e.rcvd else ''}: {e.rcvd.reason if e.rcvd else e}", 0
     except Exception as e:  # noqa: BLE001
-        return False, str(e)[:200], int((time.monotonic() - t0) * 1000)
+        return False, redact.redact(e)[:200], int((time.monotonic() - t0) * 1000)
 
 
 async def check_tts() -> tuple[bool, str, int]:
@@ -865,4 +866,4 @@ async def check_tts() -> tuple[bool, str, int]:
         ms = int((time.monotonic() - t0) * 1000)
         return bool(pcm), f"Bulbul OK ({len(pcm) // 16} ms audio)", ms
     except Exception as e:  # noqa: BLE001
-        return False, str(e)[:200], int((time.monotonic() - t0) * 1000)
+        return False, redact.redact(e)[:200], int((time.monotonic() - t0) * 1000)

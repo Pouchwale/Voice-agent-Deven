@@ -118,6 +118,17 @@ if ($Release) {
         -not ($skip | Where-Object { $f.StartsWith($_) }) -and (Test-Path -LiteralPath (Join-Path $Source $f) -PathType Leaf)
     })
     if ($files.Count -lt 50) { throw "Only $($files.Count) files found in ${Source}: refusing to build a release from it." }
+    # Security S1 (14 Dec 2026): a copy of the keys file (".env.before-...") or a database is never packed into a
+    # release, whatever .gitignore says. Only the two example files may travel.
+    $keyFiles = @($files | Where-Object {
+        $leaf = Split-Path -Leaf $_
+        ($leaf -like ".env*" -and $leaf -notin @(".env.example", ".env.local.example")) -or
+        $leaf -match '\.(pem|key|p12|pfx|db|sqlite|db-wal|db-shm)$'
+    })
+    if ($keyFiles.Count) {
+        throw ("Refusing to build a release: key or database files are in ${Source}: $($keyFiles -join ', '). Move " +
+               "them into backend\data (git-ignored) first. Nothing was changed.")
+    }
     # one hash for the exact content (path + file hash), so two different dirty folders never share an id
     $sha256 = [System.Security.Cryptography.SHA256]::Create()
     $lines = foreach ($f in ($files | Sort-Object -CaseSensitive)) {

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Security S1 (14 Dec 2026): nothing that holds a key reaches GitHub (the repository is public).
+# Installed by ops/install-git-hooks.ps1 into the repository's shared hooks folder (every worktree uses it).
+# It scans the commits about to be pushed: key shapes, key-file copies, databases, recordings, and on this PC the
+# exact values in the live keys file (compared, never printed). A push it refuses sends nothing.
+top=$(git rev-parse --show-toplevel)
+tool="$top/backend/tools/secret_scan.py"
+if [ ! -f "$tool" ]; then
+  echo "secret scan: this checkout predates the scan tool; scanning with the newest copy" >&2
+  tool="$(git rev-parse --git-common-dir)/hooks/secret_scan.py"
+fi
+for py in "$top/backend/.venv/Scripts/python.exe" "D:/GP3 Voice Agent/backend/.venv/Scripts/python.exe" python3 python; do
+  if command -v "$py" >/dev/null 2>&1 || [ -x "$py" ]; then
+    exec "$py" -I "$tool" --pre-push
+  fi
+done
+echo "secret scan: no Python found, push refused (install Python or push from a checkout with backend/.venv)" >&2
+exit 1
