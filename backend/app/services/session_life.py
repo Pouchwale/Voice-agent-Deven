@@ -361,6 +361,12 @@ class LifeMixin:
                     continue
                 if busy or self.pending_user:
                     continue
+                if (_s.settings.stt_silence_check and self.stt is not None
+                        and not getattr(self.stt, "hearing_ok", lambda: True)()):
+                    # speech recognition is reconnecting or misses its pings: their silence can't be told from our
+                    # deafness, so no "are you there?" and no goodbye now; the silence clock starts again once it hears
+                    self.last_user_activity = now
+                    continue
                 if self._line_back_at and max(self._last_words_at, self.play_until) > self._line_back_at:
                     self._line_back_at = 0.0  # one of them has spoken since
                 if self._line_back_at:

@@ -229,6 +229,8 @@ class _SttServer:
 def _stt_trial(monkeypatch, *, on: bool, deaf_first: bool, seconds: float = 1.5) -> tuple[int, int]:
     monkeypatch.setattr(sarvam, "PING_SEC", 0.1)
     monkeypatch.setattr(sarvam, "QUIET_SEC", 0.5)
+    monkeypatch.setattr(sarvam, "PROBE_SEC", 0.1)  # the ping-based check (14 Dec): 2 unanswered pings
+    monkeypatch.setattr(sarvam, "ALIVE_SEC", 0.1)
     monkeypatch.setattr(sarvam.settings, "stt_silence_check", on)
     server = _SttServer(deaf_first)
 

@@ -580,7 +580,13 @@ def stt_hints(model: str, keyterms: str | list[str], prompt: str) -> dict[str, s
 
 ALIVE_SEC = 1.5  # a live connection answers a ping in a fraction of this
 PING_SEC = 8.0   # how often we ping speech recognition (it answers "pong")
-QUIET_SEC = 20.0  # (CHAT_3's G2, STT_SILENCE_CHECK) nothing from it this long while we send sound: the socket is dead
+QUIET_SEC = 20.0  # (CHAT_3's G2, before 14 Dec) kept for reference: 20 s came after the silence goodbye (about 13 s)
+# STT_SILENCE_CHECK (14 Dec 2026): health is judged by the server's answer to our ping, which comes whether the customer
+# speaks, is silent or there is shop noise (a live connection answers within a fraction of ALIVE_SEC; the check after a
+# dropped line, check(), relies on the same). With the switch on, a ping goes every PROBE_SEC; PROBE_MISSES unanswered
+# pings in a row (at most about 2 x (PROBE_SEC + ALIVE_SEC) = 9 s) mean a dead connection, and it is replaced.
+PROBE_SEC = 3.0
+PROBE_MISSES = 2
 
 
 class RealtimeSTT:
@@ -609,6 +615,7 @@ class RealtimeSTT:
         self.sent_bytes = 0  # the sound sent to Sarvam (roadmap F1: audio_sec)
         self._sent_at = 0.0  # when sound last went to it
         self.replaced = 0    # connections given up because they answered nothing (STT_SILENCE_CHECK)
+        self.misses = 0      # pings in a row the current connection has not answered
         # True while nothing comes from the phone either: our own network is the problem, and giving up ends the call
         self.keep_trying: Callable[[], bool] = lambda: False
 
@@ -727,19 +734,32 @@ class RealtimeSTT:
                 buf.clear()
 
     async def _pinger(self, ws: ClientConnection) -> None:
-        opened = time.monotonic()
+        self.misses = 0
+        if not settings.stt_silence_check:  # off: as before (a ping every PING_SEC keeps the connection open, no check)
+            while True:
+                await asyncio.sleep(PING_SEC)
+                await ws.send(json.dumps({"event": "ping"}))
         while True:
-            await asyncio.sleep(PING_SEC)
+            await asyncio.sleep(PROBE_SEC)
+            asked = time.monotonic()
             await ws.send(json.dumps({"event": "ping"}))
-            now = time.monotonic()
-            # (CHAT_3's G2) a half-open socket takes our sound and answers nothing, not even the pong: replace it
-            if (settings.stt_silence_check and now - max(self._heard_at, opened) > QUIET_SEC
-                    and now - self._sent_at < PING_SEC):
-                log.warning("speech recognition answered nothing for %.0f s while we sent sound: connecting again",
-                            now - max(self._heard_at, opened))
+            await asyncio.sleep(ALIVE_SEC)
+            if self._heard_at >= asked:  # it answered (a pong, or anything else): alive, whatever the customer does
+                self.misses = 0
+                continue
+            self.misses += 1
+            # (CHAT_3's G2) a half-open socket takes our sound and answers nothing, not even the pong: replace it, but only
+            # while sound is going to it (a call whose sound stopped is the phone line's problem, not this one's)
+            if self.misses >= PROBE_MISSES and time.monotonic() - self._sent_at < PROBE_SEC + ALIVE_SEC:
+                log.warning("speech recognition answered %d pings in a row with nothing: connecting again", self.misses)
                 self.replaced += 1
                 ws.transport.abort()
                 return
+
+    def hearing_ok(self) -> bool:
+        """Connected, and the last ping was answered (or none was missed yet). False while it reconnects or misses
+        pings: the customer may be talking and we can't hear it."""
+        return self.ws is not None and self.misses == 0 and not self.failed
 
     async def _emit(self, kind: str, data: dict) -> None:
         """Deliver an event to the session; a bug or DB error there must never kill the STT socket."""
