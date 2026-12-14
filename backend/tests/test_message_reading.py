@@ -177,7 +177,8 @@ def test_each_message_is_read_beside_the_rules_and_kept_with_it(monkeypatch):
         metrics = call.metrics
     by_id = {m["id"]: m for m in state["messages"]}
     assert by_id[2]["reading"]["message"]["reading"]["intents"] == ["tell"]
-    assert metrics["message_readings"] == {"read": 2, "unusable": 0, "differs": {"asks": 1}, "used": {}}  # (switches off)
+    assert metrics["message_readings"] == {"read": 2, "unusable": 0, "differs": {"asks": 1}, "used": {},
+                                         "would_change": {}}  # (switches off; the shadow policy changed nothing)
     ledger = {q["id"]: q for q in state["ledger"]}
     assert set(ledger) == {1} and ledger[1]["read_by"] == "reading"  # the statement is no question any more
 
