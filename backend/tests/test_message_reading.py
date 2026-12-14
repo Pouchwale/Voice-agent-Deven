@@ -116,7 +116,7 @@ def _scripted_readings(monkeypatch, answers: dict[str, dict], delay: float = 0.0
     """message_reading.read with a fixed answer per message text (checked by code as usual); records what was read."""
     seen: list[tuple[str, list[int]]] = []
 
-    async def fake_read(history, text, cfg, *, earlier=()):
+    async def fake_read(history, text, cfg, *, earlier=(), known=()):
         seen.append((text, list(earlier)))
         if delay:
             await asyncio.sleep(delay)  # (an answer that takes a while: her reply must wait for it, switch on)
@@ -211,7 +211,7 @@ def test_the_last_messages_reading_is_waited_for_when_the_call_ends(monkeypatch)
 
     monkeypatch.setattr(get_settings(), "message_reading", True)
 
-    async def slow_read(history, text, cfg, *, earlier=()):
+    async def slow_read(history, text, cfg, *, earlier=(), known=()):
         await asyncio.sleep(0.6)
         return mr.check(TELLS, history, text, cfg, earlier=earlier)
 
