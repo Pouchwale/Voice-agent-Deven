@@ -376,9 +376,12 @@ class ReplyMixin:
         to_line = call_state_mod._history_lines(self)  # the customer's earlier messages, by their message id
         numbers = [to_line.get(k, k) for k in range(1, sum(m.get("role") == "user" for m in before) + 1)]
         cfg = self.cfg
+        notes = self._newer_notes or self.notes  # what the whole call settled so far (phase 3: read the line against it)
+        known = [f"{k}: {v.value}" for k, v in (getattr(notes, "topics", None) or {}).items()
+                 if getattr(v, "status", "") == "told" and getattr(v, "value", "") and k not in call_memory.NEVER_SHOWN]
 
         async def run() -> None:
-            got = await message_reading.read(before, text, cfg, earlier=numbers)
+            got = await message_reading.read(before, text, cfg, earlier=numbers, known=known)
             entry: dict[str, Any] = {"text": text, "reading": got.to_dict() if got is not None else None}
             with contextlib.suppress(Exception):
                 rules = message_reading.rules_view(before, text)
