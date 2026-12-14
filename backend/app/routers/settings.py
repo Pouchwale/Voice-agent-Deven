@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import Query, APIRouter, Body, HTTPException
 from fastapi.responses import Response
 
 from ..config import get_settings
@@ -22,7 +22,7 @@ from ..services.metering import metered
 from ..services.sarvam import (ALL_VOICES, VALID_VOICES, check_stt_stream, check_tts, check_tts_stream,
                                model_for, tts_rest, voice_for)
 from ..services.settings_rules import LANGUAGES, SettingsError, validate_patch
-from ..services import redact
+from ..services import knowledge, redact
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 settings = get_settings()
@@ -33,12 +33,35 @@ def get_agent_settings():
     return load_agent_settings()
 
 
-@router.put("")
-def put_agent_settings(patch: dict[str, Any] = Body(...)):
+def _switched_off(clean: dict[str, Any], current: dict[str, Any]) -> list[dict[str, str]]:
+    return knowledge.switched_off(current, {**current, **clean})
+
+
+@router.post("/check")
+def check_agent_settings(patch: dict[str, Any] = Body(...)):
+    """What a save would switch off (phase 3: a Knowledge base edit could silently stop a code rule). Saves nothing."""
+    current = load_agent_settings()
     try:
-        clean = validate_patch(patch, current=load_agent_settings())
+        clean = validate_patch(patch, current=current)
     except SettingsError as e:
         raise HTTPException(422, str(e)) from None
+    return {"switched_off": _switched_off(clean, current)}
+
+
+@router.put("")
+def put_agent_settings(patch: dict[str, Any] = Body(...), confirm_off: str | None = Query(None)):
+    """confirm_off: the behaviours (knowledge.CODE_RULES keys, comma-separated) the person agreed to switch off; a save
+    that would switch off any other one is refused with 409 and the list."""
+    current = load_agent_settings()
+    try:
+        clean = validate_patch(patch, current=current)
+    except SettingsError as e:
+        raise HTTPException(422, str(e)) from None
+    agreed = {k.strip() for k in (confirm_off or "").split(",") if k.strip()}
+    lost = [r for r in _switched_off(clean, current) if r["key"] not in agreed]
+    if lost:
+        raise HTTPException(409, {"message": "This change would switch off: " + "; ".join(r["label"] for r in lost)
+                                  + ". Confirm it to save anyway.", "switched_off": lost})
     saved = save_agent_settings(clean)
     inbound_audio.schedule_prewarm(saved)  # greetings / unavailable message ready before the next caller
     steady_voice.schedule(saved)  # her questions in a calm take, when their words, the voice or the speed changed

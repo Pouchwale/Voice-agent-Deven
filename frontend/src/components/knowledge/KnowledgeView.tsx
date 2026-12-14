@@ -39,7 +39,7 @@ import { api, errorMessage, keys } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatNumber, pluralize } from "@/lib/format";
 import { HEER_SOFT_MAX, isKnowledgeKey, KNOWLEDGE_KEYS, OLD_KNOWLEDGE_KEY, SECTION_MAX, type KnowledgeKey } from "@/lib/knowledge";
-import type { AgentSettings, KnowledgeSection } from "@/lib/types";
+import type { CodeRuleOff, AgentSettings, KnowledgeSection } from "@/lib/types";
 
 type KbForm = Record<KnowledgeKey, string>;
 type Audience = KnowledgeSection["audience"];
@@ -139,6 +139,8 @@ export function KnowledgeView() {
   const [saving, setSaving] = useState(false);
   // The "type CONFIRM" popup of a save is open.
   const [confirmSave, setConfirmSave] = useState(false);
+  // The code rules this save would switch off (asked from the server when the popup opens; phase 3)
+  const [wouldSwitchOff, setWouldSwitchOff] = useState<CodeRuleOff[]>([]);
   // An in-app link was clicked with unsaved edits: where it leads, until the person decides.
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
 
@@ -231,7 +233,14 @@ export function KnowledgeView() {
 
   // Every way of saving (both Save buttons, Ctrl/Cmd + S) opens the popup first: name + CONFIRM, then the save.
   const askToSave = useCallback(() => {
-    if (pendingChanges()) setConfirmSave(true);
+    const body = pendingChanges();
+    if (!body) return;
+    setWouldSwitchOff([]);
+    setConfirmSave(true);
+    api.settings
+      .check(body)
+      .then((r) => setWouldSwitchOff(r.switched_off))
+      .catch(() => setWouldSwitchOff([])); // the save itself still refuses an unconfirmed switch-off
   }, [pendingChanges]);
 
   const save = useCallback(async () => {
@@ -243,7 +252,7 @@ export function KnowledgeView() {
     setSaving(true);
     const sent = form;
     try {
-      const res = await api.settings.update(body);
+      const res = await api.settings.update(body, wouldSwitchOff.map((r) => r.key));
       const saved = pick(res);
       // Sections edited while the save was on its way stay as typed (and stay unsaved).
       setKb((cur) => {
@@ -261,7 +270,7 @@ export function KnowledgeView() {
       setSaving(false);
       setConfirmSave(false);
     }
-  }, [pendingChanges, form, toast, mutate, mutateGlobal]);
+  }, [pendingChanges, form, toast, mutate, mutateGlobal, wouldSwitchOff]);
 
   // An undo from the Change history replaced sections on the server: show them (only offered without unsaved edits).
   const applyServerSettings = useCallback((s: AgentSettings) => {
@@ -458,6 +467,19 @@ export function KnowledgeView() {
             </li>
           ))}
         </ul>
+        {wouldSwitchOff.length ? (
+          <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+            <p className="font-semibold">This change switches off what Tara&apos;s code does with these sections:</p>
+            <ul className="mt-1.5 list-disc space-y-1 pl-5">
+              {wouldSwitchOff.map((r) => (
+                <li key={r.key}>
+                  {r.label}. <span className="text-red-700">It needs {r.needs}.</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5">Save only if that is what you want; otherwise put the wording back first.</p>
+          </div>
+        ) : null}
       </TypeConfirmDialog>
 
       <ConfirmDialog

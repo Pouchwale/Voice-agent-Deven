@@ -298,3 +298,39 @@ def split_old_knowledge(text: str) -> dict[str, str]:
             current = key
         lines[current].append(line)
     return {k: "\n".join(v).strip() for k, v in lines.items()}
+
+
+# ---------------------------------------------------------------- code rules that read the Knowledge base's wording
+# Phase 3 (14 Dec 2026): these behaviours work only while a section says its fact the usual way. A Knowledge base edit
+# that rewords it used to switch the behaviour off without a word (9 Dec, settings #46 cut the drug sentence from
+# Boundaries; #49 put it back). Saving now names every behaviour an edit would switch off and needs it confirmed
+# (routers/settings.py), and the Knowledge base page shows them before the save.
+CODE_RULES: dict[str, dict[str, str]] = {
+    "moq_rule": {"label": "Minimum-order check (code compares the customer's quantity with our minimum)",
+                 "needs": "MOQ & orders: a line \"MOQ: 1,000 pieces per design\" and a range such as \"500 to 999 pieces\""},
+    "special_types": {"label": "Pouch types with their own minimum",
+                      "needs": "MOQ & orders: \"Types with their own minimum: ...\" and \"N pieces or fewer\""},
+    "exact_address": {"label": "Our exact address, given when a caller asks for it",
+                      "needs": "Company: a line \"Exact address: ...\""},
+    "kit_price": {"label": "Sample-kit shipping price kept right in her replies",
+                  "needs": "Sample kit: the amount written as \"₹199 shipping\""},
+    "drug_refusal": {"label": "Refusing illegal drugs (code, not the AI)",
+                     "needs": "Boundaries: the sentence naming the drugs we never pack"},
+}
+
+
+def code_rules(cfg: dict[str, Any]) -> dict[str, bool]:
+    """Whether each behaviour in CODE_RULES can work with these settings."""
+    from . import refused  # noqa: PLC0415  (refused imports this module)
+    from .shipping_price import kit_shipping_amount  # noqa: PLC0415
+
+    return {"moq_rule": moq_rule(cfg) is not None, "special_types": special_types(cfg) is not None,
+            "exact_address": bool(exact_address(cfg)),
+            "kit_price": kit_shipping_amount(sample_kit_text(cfg)) is not None,
+            "drug_refusal": bool(refused.rule_on(cfg))}
+
+
+def switched_off(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, str]]:
+    """The behaviours that work with `before` and would stop with `after`."""
+    was, now = code_rules(before), code_rules(after)
+    return [{"key": key, **CODE_RULES[key]} for key in CODE_RULES if was.get(key) and not now.get(key)]
