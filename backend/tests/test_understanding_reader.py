@@ -99,3 +99,13 @@ def test_the_comparison_names_each_new_disagreement():
     differs = mr.compare(r, rules)
     assert differs["busy_now"] == {"reading": False, "rules": True} and differs["urgent"]["reading"] is True
     assert "interest" not in differs  # no rule decides it: nothing to compare
+
+
+def test_the_newest_line_is_read_against_everything_the_call_settled():
+    req = mr.build_request(_hist("और कितने pieces चाहिए?"), "नहीं, makhana नहीं, chips के लिए", CFG,
+                           known=["product: makhana", "pieces: 5000"])
+    asked = req["messages"][1]["content"]
+    assert "Already settled in this call" in asked and "- product: makhana" in asked and "- pieces: 5000" in asked
+    assert "in the light of the whole conversation" in req["messages"][0]["content"]
+    plain = mr.build_request(_hist("और कितने pieces चाहिए?"), "5000", CFG)["messages"][1]["content"]
+    assert "Already settled" not in plain  # nothing settled yet: nothing added
