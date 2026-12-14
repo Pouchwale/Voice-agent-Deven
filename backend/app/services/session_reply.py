@@ -380,9 +380,13 @@ class ReplyMixin:
         async def run() -> None:
             got = await message_reading.read(before, text, cfg, earlier=numbers)
             entry: dict[str, Any] = {"text": text, "reading": got.to_dict() if got is not None else None}
-            if got is not None:
-                with contextlib.suppress(Exception):
-                    entry["differs"] = message_reading.compare(got, message_reading.rules_view(before, text))
+            with contextlib.suppress(Exception):
+                rules = message_reading.rules_view(before, text)
+                entry["rules"] = rules
+                if got is not None:
+                    entry["differs"] = message_reading.compare(got, rules)
+                # phase 3: what a policy weighing both would do (shadow only: nothing reads it during the call)
+                entry["would"] = message_reading.arbiter(rules, got.to_dict() if got is not None else None)
             self.owned.readings[line] = entry
 
         task = asyncio.create_task(run())

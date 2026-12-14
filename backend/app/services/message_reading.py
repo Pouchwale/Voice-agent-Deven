@@ -48,6 +48,8 @@ WANTS = ("talk", "later", "no", "no_calls", "told")
 # customer's part in the buying decision
 OBJECTION_KINDS = ("price", "moq", "existing_supplier", "timeline", "quality", "trust", "not_interested", "need_details")
 ROLES = ("decides", "advises", "unknown")
+# Phase 3 (14 Dec 2026): what a time they name is for, judged from Tara's question before it
+TIME_FOR = ("call", "design", "order", "other", "none")
 NUMBER_TOPICS = frozenset({"pieces", "designs", "size"})  # numbers stay with code (order_size)
 EXPERT_TOPICS = {"rate": "rate", "date": "date", "send": "send"}  # the ledger's expert topics (pressing's three)
 
@@ -66,7 +68,19 @@ facts: one entry per topic below that the newest message itself tells. value: at
 
 corrects: when its intent is correction, the number of the earlier customer message whose meaning Tara got wrong (the customer's messages are numbered [n]); else null.
 
-wants: what they want of this call now: "later" (they can't or won't talk now), "no" (they don't want packaging from us at all), "no_calls" (they don't want us to call any more), "told" (they complain she asks again), "talk" (everything else, and whenever you aren't sure). wants_words: the words of the newest message that show it ("" for talk).
+wants: what they want of this call now: "later" (they can't or won't talk now), "no" (they don't want packaging from us at all), "no_calls" (they don't want us to call any more, ever), "told" (they complain she asks again), "talk" (everything else, and whenever you aren't sure). wants_words: the words of the newest message that show it ("" for talk). A "don't call" that holds only for now, today, a day or a time of day, or that says when to call instead, is "later", never "no_calls": "आज call मत कीजिए, कल सुबह कीजिए" asks for a call tomorrow morning.
+
+ending: true only when they are finishing the conversation now (bye, "ठीक है, रखता हूँ", "phone रखो"). "रखता हूँ" after things they sell or stock is no goodbye: "हाँ, नमकीन और मसाले दोनों मैं रखता हूँ" says they keep both products. ending_words: the words that end it ("" when false).
+
+callback: true when they want to be called or talked to at another time. callback_when: their words for when ("कल सुबह", "after Diwali"), "" when they name none. callback_words: the words that ask for it ("" when false).
+
+busy_now: true when they can't talk right now (a meeting, driving, "अभी busy हूँ"). Being busy as the reason they need pouches quickly is NOT busy_now: "Season में बहुत busy रहते हैं, इसलिए जल्दी चाहिए" is urgency. busy_words: the words ("" when false).
+
+urgent: true when they need the pouches (or a design, a quote) quickly; urgent_words: those words ("" when false).
+
+interest: true when the newest message shows they may buy: they ask a price, a sample, how to order or the next step, give a quantity they need, or say they want it. Plain politeness is not interest. interest_words: the words ("" when false).
+
+time_for: when the newest message names a time, a day or a date, what it is for, judged from what Tara asked just before: "call" (when to call or talk to them, or when our expert may call), "design" (when their design or artwork will be ready), "order" (when they need the pouches, delivery, launch), "other"; "none" when it names no time. Tara asked "आपका design कब तक ready हो जाएगा?" and they say "कल शाम 5 बजे तक": that is "design", not a call time.
 
 cant_hear: true when they say they can't hear Tara or the line is bad (in any words: "आवाज़ कट रही है", "कुछ सुनाई नहीं दे रहा", "you're breaking up"); cant_hear_words: those words, copied ("" when false).
 
@@ -120,6 +134,15 @@ class MessageReading:
     budget_words: str = ""
     role: str = "unknown"
     role_words: str = ""
+    # phase 3 (14 Dec 2026): the rest of what the understanding is judged on
+    ending: bool = False
+    ending_words: str = ""
+    callback: bool = False
+    callback_when: str = ""
+    busy_now: bool = False
+    urgent: bool = False
+    interest: bool = False
+    time_for: str = "none"
 
     @property
     def asks(self) -> bool:
@@ -161,9 +184,14 @@ def build_request(history: Sequence[dict[str, Any]], text: str, cfg: dict[str, A
                              "cant_hear": {"type": "boolean"}, "cant_hear_words": {"type": "string"},
                              "objections": {"type": "array", "items": objection},
                              "budget_words": {"type": "string"},
-                             "role": {"type": "string", "enum": list(ROLES)}, "role_words": {"type": "string"}}}
+                             "role": {"type": "string", "enum": list(ROLES)}, "role_words": {"type": "string"},
+                             **{k: {"type": "boolean"} for k in _FLAGS},
+                             **{f"{k}_words": {"type": "string"} for k in _FLAGS},
+                             "callback_when": {"type": "string"},
+                             "time_for": {"type": "string", "enum": list(TIME_FOR)}}}
+    schema["required"] += [*_FLAGS, *(f"{k}_words" for k in _FLAGS), "callback_when", "time_for"]
     topics = "\n".join(f"- {key}: {what}" for key, what in meanings.items())
-    return {**request_settings(400, 0),
+    return {**request_settings(500, 0),
             "response_format": {"type": "json_schema",
                                 "json_schema": {"name": "message_reading", "strict": True, "schema": schema}},
             "messages": [{"role": "system", "content": f"{PROMPT}\n\nFact topics:\n{topics}"},
@@ -244,9 +272,25 @@ def check(data: Any, history: Sequence[dict[str, Any]], text: str, cfg: dict[str
     if role != "unknown" and not _in(role_words, text):
         dropped.append(f"role without their words: {role}")
         role, role_words = "unknown", ""
+    flags: dict[str, bool] = {}
+    flag_words: dict[str, str] = {}
+    for k in _FLAGS:  # each yes needs the customer's own words, like every other part
+        said = " ".join(str(data.get(f"{k}_words") or "").split())[:MAX_QUOTE]
+        flags[k] = bool(data.get(k)) and _in(said, text)
+        flag_words[k] = said if flags[k] else ""
+        if data.get(k) and not flags[k]:
+            dropped.append(f"{k} without their words")
+    when = " ".join(str(data.get("callback_when") or "").split())[:MAX_QUOTE]
+    if when and not _in(when, text):
+        dropped.append("callback time not in the message")
+        when = ""
+    time_for = data.get("time_for") if data.get("time_for") in TIME_FOR else "none"
     return MessageReading(intents, tuple(questions), tuple(facts), corrects, wants, words if wants != "talk" else "",
                           cant_hear, tuple(dropped), tuple(objections), budget, role,
-                          role_words if role != "unknown" else "")
+                          role_words if role != "unknown" else "", ending=flags["ending"],
+                          ending_words=flag_words["ending"], callback=flags["callback"],
+                          callback_when=when if flags["callback"] else "", busy_now=flags["busy_now"],
+                          urgent=flags["urgent"], interest=flags["interest"], time_for=time_for)
 
 
 async def read(history: Sequence[dict[str, Any]], text: str, cfg: dict[str, Any], *,
@@ -271,18 +315,30 @@ async def read(history: Sequence[dict[str, Any]], text: str, cfg: dict[str, Any]
 
 def rules_view(history: Sequence[dict[str, Any]], text: str) -> dict[str, Any]:
     """What today's word rules decide about the same message (the comparison's other side)."""
-    from .endings import asked_no_calls
+    from . import endings
     from .line_talk import cant_hear, checks_line
     from .pressing import asked_for
     from .prompts import says_already_told
-    from .session import asks_for_info
+    from .session import asks_for_a_call, asks_for_info, says_a_time, wants_our_expert
 
+    last = next((str(m.get("content") or "") for m in reversed(history) if m.get("role") == "assistant"), "")
+    timed = says_a_time(text)
+    for_call = timed and (wants_our_expert(text) or asks_for_a_call(text) or endings.asks_when_to_call(last))
     return {"asks": bool(asks_for_info(text) or asked_for(text)), "expert": sorted(asked_for(text)),
-            "told": bool(says_already_told(text)), "no_calls": bool(asked_no_calls(text)),
-            "line_check": bool(checks_line(text)), "cant_hear": bool(cant_hear(text))}
+            "told": bool(says_already_told(text)), "no_calls": bool(endings.asked_no_calls(text)),
+            "line_check": bool(checks_line(text)), "cant_hear": bool(cant_hear(text)),
+            "ending": bool(endings.says_bye(text) or endings.wants_to_end_call(text)),
+            "callback": bool(endings.wants_later(text) and not endings.is_busy(text)),
+            "busy_now": bool(endings.is_busy(text)), "urgent": bool(endings.needs_it_quickly(text)),
+            "interest": None,  # (no word rule decides it)
+            "time_for_call": bool(for_call)}
 
 
 DECISIONS = ("asks", "told", "cant_hear", "no_calls")  # the ones a switch can hand to the reading (config reading_*)
+_FLAGS = ("ending", "callback", "busy_now", "urgent", "interest")
+# every decision the shadow comparison and the evaluation report on (phase 3)
+COMPARED = ("asks", "expert", "told", "no_calls", "line_check", "cant_hear", "ending", "callback", "busy_now",
+            "urgent", "interest", "time_for_call")
 
 
 def decision(reading: dict[str, Any], key: str) -> Any:
@@ -301,6 +357,12 @@ def decision(reading: dict[str, Any], key: str) -> Any:
         return "line_check" in intents
     if key == "cant_hear":
         return bool(reading.get("cant_hear"))
+    if key in _FLAGS:
+        return bool(reading.get(key)) or (key == "callback" and reading.get("wants") == "later" and not reading.get("busy_now"))
+    if key == "time_for_call":
+        return reading.get("time_for") == "call"
+    if key == "corrects":
+        return "correction" in intents
     raise KeyError(key)
 
 
@@ -308,8 +370,32 @@ def compare(reading: MessageReading, rules: dict[str, Any]) -> dict[str, Any]:
     """Where the reading and the word rules disagree, decision by decision ({} when they agree). In shadow this is what
     each decision's switch would change."""
     data = reading.to_dict()
-    mine = {k: decision(data, k) for k in ("asks", "expert", "told", "no_calls", "line_check", "cant_hear")}
-    return {k: {"reading": mine[k], "rules": rules.get(k)} for k in mine if mine[k] != rules.get(k)}
+    mine = {k: decision(data, k) for k in COMPARED}
+    return {k: {"reading": mine[k], "rules": rules.get(k)} for k in mine
+            if rules.get(k) is not None and mine[k] != rules.get(k)}
+
+
+def arbiter(rules: dict[str, Any], reading: dict[str, Any] | None) -> dict[str, bool]:
+    """Phase 3, SHADOW ONLY: what a policy that weighs both would decide for the actions that change a call or a lead.
+    Nothing reads this during a call; it is stored beside the rules and the reading so the team's labels can show which
+    of the three is right before anything is switched (tools/understanding_eval.py).
+
+    - Do-Not-Call only when both say so (a wrong one loses a customer for good; the reading alone asks, it doesn't act).
+    - The call ends on a goodbye only when both say so (a wrong one hangs up on a customer).
+    - "Busy now" stands only when the reading also sees busy or a call-back (a busy season with urgency is no busy).
+    - A call back when either says so (it only offers a time, nothing is lost).
+    - A time counts as the expert-call time only when the reading also says it is for a call.
+    Without a reading (a failure, no answer in time) the rules decide, as today."""
+    if reading is None:
+        return {"no_calls": bool(rules.get("no_calls")), "ending": bool(rules.get("ending")),
+                "busy_now": bool(rules.get("busy_now")), "callback": bool(rules.get("callback")),
+                "time_for_call": bool(rules.get("time_for_call"))}
+    said = {k: decision(reading, k) for k in ("no_calls", "ending", "busy_now", "callback", "time_for_call")}
+    return {"no_calls": bool(rules.get("no_calls")) and said["no_calls"],
+            "ending": bool(rules.get("ending")) and said["ending"],
+            "busy_now": bool(rules.get("busy_now")) and (said["busy_now"] or said["callback"]),
+            "callback": bool(rules.get("callback")) or said["callback"],
+            "time_for_call": bool(rules.get("time_for_call")) and said["time_for_call"]}
 
 
 # Roadmap B3: with only READING_CANT_HEAR on, a message is read only when it may be about hearing at all. Broad on purpose
