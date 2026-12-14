@@ -195,7 +195,10 @@ def test_a_reply_cancelled_before_it_was_heard_gives_its_lines_to_the_next(monke
         await stt.say("हमें pouch चाहिए")
         await _wait(lambda: s.responding() and not s._reply_heard, timeout=4)  # thinking: nothing heard yet
         await stt.say("makhana के लिए")                                         # new words: that reply is dropped
-        await _wait(lambda: len(llm.calls) == 2 and s._reply_heard, timeout=10)
+        # wait for the outcome, not for a number of AI requests or turns: when the second line comes within a few ms
+        # of the first, both are taken as one turn and answered by one reply (also right); the checks below decide
+        # (14 Dec 2026: this waited for exactly 2 requests and failed in about half the runs, the live code too)
+        await _wait(lambda: s._reply_heard and s.state == "listening" and not s.responding(), timeout=10)
         await _hang_up(s, run)
         return s
 
