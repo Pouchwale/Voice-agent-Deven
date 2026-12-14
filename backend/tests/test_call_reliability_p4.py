@@ -30,7 +30,7 @@ def _answered(s) -> bool:
 
 def test_an_error_in_our_audio_work_never_ends_the_call(monkeypatch):
     async def scenario():
-        s, _, run = await _started("+919811300001", monkeypatch)
+        s, _, run = await _started("+919811390001", monkeypatch)
 
         def broken(*_a, **_k):
             raise RuntimeError("a bug in the early reply")
@@ -52,7 +52,7 @@ def test_an_error_in_our_audio_work_never_ends_the_call(monkeypatch):
 
 def test_the_watchdog_starts_again_after_an_error(monkeypatch):
     async def scenario():
-        s, _, run = await _started("+919811300002", monkeypatch)
+        s, _, run = await _started("+919811390002", monkeypatch)
         real = s._watchdog_loop
         calls = {"n": 0}
 
@@ -85,7 +85,7 @@ def test_a_failed_greeting_write_still_lets_her_answer(monkeypatch):
     monkeypatch.setattr(repo, "add_turn", add_turn)
 
     async def scenario():
-        s, _, run = await _started("+919811300003", monkeypatch)
+        s, _, run = await _started("+919811390003", monkeypatch)
         assert failed["yes"] and not s.greeting_playing
         await FakeSTT.instances[-1].say("हमें pouch चाहिए")
         await _wait(lambda: _answered(s))
@@ -97,7 +97,7 @@ def test_a_failed_greeting_write_still_lets_her_answer(monkeypatch):
 
 def test_a_failed_finalize_still_closes_the_call(monkeypatch):
     async def scenario():
-        s, _, run = await _started("+919811300004", monkeypatch)
+        s, _, run = await _started("+919811390004", monkeypatch)
 
         async def broken():
             raise RuntimeError("metrics failed")
