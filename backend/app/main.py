@@ -16,7 +16,7 @@ from .db import Base, engine
 from .routers import (activity, admin, alerts as alerts_router, analytics, auth, calls, campaigns, dashboard, inbound,
                       inbound_stats, leads, live, outcomes, review, settings as settings_router, telephony)
 from .routers import sales as sales_router  # SUPER S1-3: the sales handoff (read only)
-from .security import AccessGuard
+from .security import AccessGuard, BodyLimit
 from .services import alerts, inbound_audio, inbound_sync, steady_voice
 from .services.agent_config import load_agent_settings
 from .services.audit import AuditMiddleware
@@ -204,6 +204,7 @@ app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
 # The activity log is the innermost: it only ever sees requests the guard let through.
 app.add_middleware(AuditMiddleware)
 app.add_middleware(AccessGuard)
+app.add_middleware(BodyLimit)  # security S2: outermost of the two, so an oversized body is refused before anything reads it
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,

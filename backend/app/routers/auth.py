@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from ..config import get_settings
 from ..security import (COOKIE, LOCAL_HOSTS, SESSION_TTL, authorized, is_direct_local, login_allowed, make_session,
-                        password_ok)
+                        password_ok, revoke_session)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 settings = get_settings()
@@ -57,6 +57,7 @@ def login(body: Login, request: Request, response: Response):
 
 
 @router.post("/logout")
-def logout(response: Response):
+def logout(request: Request, response: Response):
+    revoke_session(request.cookies.get(COOKIE))  # the cookie stops working on the server too (security S2)
     response.delete_cookie(COOKIE, path="/")
     return {"ok": True}

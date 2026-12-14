@@ -12,6 +12,7 @@ for _name in ("OPENAI_REVIEW_API_KEY", "ELEVENLABS_API_KEY", "DASHBOARD_PASSWORD
               "ALERT_TELEGRAM_CHAT_ID", "ALERT_NTFY_URL", "ALERT_WHATSAPP_TOKEN", "ALERT_WHATSAPP_PHONE_ID",
               "ALERT_WHATSAPP_TO", "ALERT_HEARTBEAT_URL", "SMTP_PASSWORD", "SMTP_USER"):
     os.environ[_name] = ""
+os.environ["ALLOWED_HOSTS"] = "testserver"  # the test client's host name (security S2 host check)
 os.environ["DATABASE_URL"] = f"sqlite:///{(_tmp / 'test.db').as_posix()}"
 os.environ["RECORDINGS_DIR"] = str(_tmp / "recordings")
 os.environ["OPENAI_API_KEY"] = "test-openai"

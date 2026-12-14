@@ -49,6 +49,11 @@ async def download_recording(url: str) -> bytes | None:
     return await vobiz.download_recording(url)
 
 
+def is_recording_url(url: str) -> bool:
+    """A link on either provider's own storage (security S2: the recording callback accepts nothing else)."""
+    return plivo.is_recording_url(url) or vobiz._is_vobiz_host(url)
+
+
 def __getattr__(attr: str) -> Any:  # PEP 562: telephony.make_call -> <active provider>.make_call
     if attr.startswith("__"):
         raise AttributeError(attr)

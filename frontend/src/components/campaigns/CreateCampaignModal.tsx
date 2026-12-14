@@ -131,7 +131,7 @@ function CreateCampaignForm({ onClose, selectedIds, initialFilter, onCreated }: 
     let result = created;
     if (startNow) {
       try {
-        result = await api.campaigns.start(created.id);
+        result = await api.campaigns.start(created.id, created.counts.pending);
         toast({
           tone: "success",
           title: `Campaign started: ${result.name}`,

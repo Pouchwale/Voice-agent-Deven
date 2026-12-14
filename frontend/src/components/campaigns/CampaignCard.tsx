@@ -34,6 +34,7 @@ export function CampaignCard({
   const toast = useToast();
   const [busy, setBusy] = useState<"start" | "pause" | "delete" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmStart, setConfirmStart] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState<CampaignResultFilter | "">("");
   const leadsId = useId();
@@ -52,8 +53,9 @@ export function CampaignCard({
 
   async function start() {
     setBusy("start");
+    setConfirmStart(false);
     try {
-      const next = await api.campaigns.start(c.id);
+      const next = await api.campaigns.start(c.id, c.counts.pending);
       onChanged(next);
       toast({
         tone: "success",
@@ -140,7 +142,7 @@ export function CampaignCard({
                 loading={busy === "start"}
                 disabled={busy !== null || outboundOff}
                 title={outboundOff ? OUTBOUND_OFF_HINT : undefined}
-                onClick={() => void start()}
+                onClick={() => setConfirmStart(true)}
               >
                 {c.status === "paused" ? "Resume" : "Start"}
               </Button>
@@ -227,6 +229,20 @@ export function CampaignCard({
         ) : null}
       </div>
 
+      <ConfirmDialog
+        open={confirmStart}
+        onClose={() => setConfirmStart(false)}
+        onConfirm={() => void start()}
+        title={c.status === "paused" ? "Resume calling?" : "Start calling?"}
+        confirmLabel={`Call ${formatNumber(c.counts.pending)} ${c.counts.pending === 1 ? "number" : "numbers"}`}
+        busy={busy === "start"}
+        body={
+          <p>
+            <strong>{c.name}</strong>: the agent will call <strong>{formatNumber(c.counts.pending)}</strong>{" "}
+            {c.counts.pending === 1 ? "number" : "numbers"} waiting in this campaign, inside the calling hours.
+          </p>
+        }
+      />
       <ConfirmDialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}

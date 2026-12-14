@@ -226,13 +226,13 @@ function Start-Part {
     if ($Part -eq "backend") {
         $exe = $Python
         $dir = Join-Path $Root "backend"
-        $argList = @("-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "$Port", "--ws-max-size", "1048576",
+        $argList = @("-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "$Port", "--ws-max-size", "1048576",
                      "--no-access-log")
     } elseif ($Part -eq "dashboard") {
         $exe = $Node
         $dir = Join-Path $Root "frontend"
         $next = Join-Path $dir "node_modules\next\dist\bin\next"
-        $argList = @(('"' + $next + '"'), "start", "-p", "$Port")
+        $argList = @(('"' + $next + '"'), "start", "-H", "127.0.0.1", "-p", "$Port")
     } else {
         $exe = $Ngrok
         $dir = $Root

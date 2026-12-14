@@ -16,13 +16,13 @@ import json
 import logging
 import time
 
-from fastapi import APIRouter, BackgroundTasks, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy import select
 
 from ..db import SessionLocal
 from ..models import Call
-from ..services import inbound_audio, telephony
+from ..services import inbound_audio, telephony, webhook_signature
 from ..services.audio import pcm16_to_ulaw, ulaw_to_pcm16
 from ..services.call_manager import manager
 from ..services.events import spawn
@@ -37,8 +37,7 @@ _ENDED_STATUSES = {"completed", "cancel", "canceled", "cancelled", "busy", "no-a
                    "timeout"}
 
 
-async def _payload(request: Request) -> dict:
-    """The provider posts form-encoded bodies (sometimes JSON) — accept both."""
+async def _read_payload(request: Request) -> dict:
     ctype = request.headers.get("content-type", "")
     try:
         if "json" in ctype:
@@ -48,8 +47,28 @@ async def _payload(request: Request) -> dict:
         return {k: str(v) for k, v in form.items()}
     except Exception:  # noqa: BLE001
         with contextlib.suppress(Exception):
-            return json.loads((await request.body()) or b"{}")
+            data = json.loads((await request.body()) or b"{}")
+            return data if isinstance(data, dict) else {}
     return {}
+
+
+def _signed(request: Request, params: dict) -> bool:
+    """Plivo's own signature (services/webhook_signature.py): logged, and refused only in "enforce" mode."""
+    if not request.url.path.startswith("/plivo/") or telephony.name() != "plivo":
+        return True
+    return webhook_signature.check(request.method, request.url.path, request.url.query,
+                                   {k.lower(): v for k, v in request.headers.items()},
+                                   {str(k): "" if v is None else str(v) for k, v in params.items()})
+
+
+async def _payload(request: Request) -> dict:
+    """The provider posts form-encoded bodies (sometimes JSON) — accept both. Called only after the URL's token was
+    checked (security S2: a stranger's body is never parsed), and refused when Plivo's signature is enforced and
+    wrong."""
+    data = await _read_payload(request)
+    if not _signed(request, data if request.method != "GET" else {}):
+        raise HTTPException(403, "forbidden")
+    return data
 
 
 def _call_row(call_uuid: str) -> dict | None:
@@ -112,6 +131,8 @@ async def hangup(call_uuid: str, token: str, request: Request, background: Backg
 
 @router.post("/record-start/{call_uuid}/{token}")
 async def record_start(call_uuid: str, token: str):
+    if not telephony.verify_token(call_uuid, token):  # security S2: every webhook checks its token
+        return PlainTextResponse("forbidden", status_code=403)
     return PlainTextResponse("ok")
 
 
@@ -122,12 +143,36 @@ async def recording_ready(call_uuid: str, token: str, request: Request):
     data = await _payload(request)
     url = data.get("RecordUrl") or data.get("RecordFile") or data.get("record_url") or data.get("recording_url")
     if url:
+        # Security S2: a per-call token never expires, so a link seen once (provider logs, the tunnel's inspector)
+        # could later replace an old call's recording. Only a call in progress or ended in the last 6 hours, and only
+        # a link on the provider's own storage, is accepted.
+        if not telephony.is_recording_url(str(url)) or not await run_db(_recording_window_open, call_uuid):
+            log.warning("recording link for %s refused (old call or foreign host)", call_uuid)
+            return PlainTextResponse("ok")
         await run_db(lambda: update_call(call_uuid, recording_url=str(url)))
     return PlainTextResponse("ok")
 
 
+RECORDING_WINDOW_SEC = 6 * 3600
+
+
+def _recording_window_open(call_uuid: str) -> bool:
+    from datetime import datetime, timezone  # noqa: PLC0415
+
+    with SessionLocal() as db:
+        c = db.scalar(select(Call).where(Call.uuid == call_uuid))
+        if c is None:
+            return False
+        if c.ended_at is None:
+            return True
+        ended = c.ended_at if c.ended_at.tzinfo else c.ended_at.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - ended).total_seconds() <= RECORDING_WINDOW_SEC
+
+
 @router.post("/stream-status/{call_uuid}/{token}")
 async def stream_status(call_uuid: str, token: str, request: Request):
+    if not telephony.verify_token(call_uuid, token):  # security S2: checked before the body is read
+        return PlainTextResponse("forbidden", status_code=403)
     data = await _payload(request)
     log.info("stream status %s: %s %s", call_uuid, data.get("Event"), data.get("Error") or "")
     return PlainTextResponse("ok")
@@ -146,6 +191,8 @@ async def _inbound_payload(request: Request) -> dict:
     data = {k: v for k, v in request.query_params.items()}
     if request.method != "GET":
         data.update(await _payload(request))
+    elif not _signed(request, {}):
+        raise HTTPException(403, "forbidden")
     return {str(k): ("" if v is None else str(v)) for k, v in data.items()}
 
 

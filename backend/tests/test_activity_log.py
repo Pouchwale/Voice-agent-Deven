@@ -213,7 +213,7 @@ def test_campaign_actions_are_logged(client):
     r = client.post("/api/campaigns", headers=RIYA, json={"name": "Navratri offer", "lead_ids": ids, "concurrency": 1})
     assert r.status_code == 201, r.text
     cid = r.json()["id"]
-    assert client.post(f"/api/campaigns/{cid}/start", headers=RIYA).json()["status"] == "running"
+    assert client.post(f"/api/campaigns/{cid}/start?confirm_count=2", headers=RIYA).json()["status"] == "running"
     assert client.post(f"/api/campaigns/{cid}/pause", headers=RIYA).json()["status"] == "paused"
     client.post(f"/api/campaigns/{cid}/pause", headers=RIYA)  # already paused: no entry
     assert client.delete(f"/api/campaigns/{cid}", headers=RIYA).json() == {"ok": True}

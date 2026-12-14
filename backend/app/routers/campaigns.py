@@ -268,7 +268,9 @@ def get_campaign(
 
 
 @router.post("/{cid}/start")
-def start_campaign(cid: int, db: Session = Depends(get_db)):
+def start_campaign(cid: int, confirm_count: int | None = Query(None), db: Session = Depends(get_db)):
+    """confirm_count: the number of leads waiting to be called, as the person starting it was shown (security S2,
+    14 Dec 2026: one click used to start dialing a whole queue, and an empty filter queues every lead)."""
     c = _get(db, cid)
     if c.status == "completed":
         raise HTTPException(409, "Campaign already completed")
@@ -277,6 +279,11 @@ def start_campaign(cid: int, db: Session = Depends(get_db)):
     problems = manager.provider_problems(phone=True)
     if problems:
         raise HTTPException(400, "Cannot start campaign: " + "; ".join(problems))
+    waiting = db.scalar(select(func.count()).select_from(CampaignLead).where(
+        CampaignLead.campaign_id == c.id, CampaignLead.status == "pending")) or 0
+    if confirm_count != waiting:
+        raise HTTPException(409, f"Confirm the number of leads to call: {waiting} are waiting"
+                                 + (f" (you confirmed {confirm_count})" if confirm_count is not None else ""))
     c.status = "running"
     c.started_at = c.started_at or utcnow()
     db.commit()

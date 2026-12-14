@@ -66,6 +66,13 @@ class Settings(BaseSettings):
     # Empty = remote dashboard access is refused; local use (localhost) needs no login.
     dashboard_password: str = ""
     require_login_local: bool = False   # True = ask for the password even on localhost
+    # Security S2 (14 Dec 2026): requests must name this PC (localhost / 127.0.0.1) or the public tunnel's host
+    # (PUBLIC_BASE_URL); others get 421 (DNS rebinding). ALLOWED_HOSTS adds names; HOST_CHECK=false is the rollback.
+    host_check: bool = True
+    allowed_hosts: str = ""
+    # Plivo's own request signature (X-Plivo-Signature-V3) on every Plivo webhook: "log" records whether it matches
+    # (the first real calls show that our check agrees with Plivo), "enforce" refuses a mismatch, "off" skips it.
+    plivo_signature: str = "log"
     allow_international: bool = False   # False = only +91 numbers can be stored/dialed (toll-fraud guard)
 
     # --- LLM brain (OpenAI) ---

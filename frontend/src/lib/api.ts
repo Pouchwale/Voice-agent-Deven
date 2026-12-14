@@ -440,7 +440,9 @@ export const api = {
       return request<CampaignFromCsv>("/api/campaigns/csv", { method: "POST", body: form, timeoutMs: 120_000 });
     },
     templateUrl: () => apiUrl("/api/campaigns/template"),
-    start: (id: number) => request<Campaign>(`${keys.campaign(id)}/start`, { method: "POST" }),
+    /** waiting: the number of leads the person was shown; the server refuses another number (security S2). */
+    start: (id: number, waiting: number) =>
+      request<Campaign>(`${keys.campaign(id)}/start?confirm_count=${waiting}`, { method: "POST" }),
     pause: (id: number) => request<Campaign>(`${keys.campaign(id)}/pause`, { method: "POST" }),
     remove: (id: number) => request<{ ok: true }>(keys.campaign(id), { method: "DELETE" }),
   },

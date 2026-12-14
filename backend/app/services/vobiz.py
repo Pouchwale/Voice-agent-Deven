@@ -58,7 +58,8 @@ def url_token(call_uuid: str) -> str:
 
 
 def verify_token(call_uuid: str, token: str) -> bool:
-    return hmac.compare_digest(url_token(call_uuid), token or "")
+    # Without the provider's auth token the secret would come from a guessable fallback: refuse (security S2)
+    return bool(settings.vobiz_auth_token) and hmac.compare_digest(url_token(call_uuid), token or "")
 
 
 def _public(path: str) -> str:

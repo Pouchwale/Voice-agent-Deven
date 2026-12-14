@@ -75,7 +75,8 @@ def url_token(call_uuid: str) -> str:
 
 
 def verify_token(call_uuid: str, token: str) -> bool:
-    return hmac.compare_digest(url_token(call_uuid), token or "")
+    # Without the provider's auth token the secret would come from a guessable fallback: refuse (security S2)
+    return bool(settings.plivo_auth_token) and hmac.compare_digest(url_token(call_uuid), token or "")
 
 
 def _public(path: str) -> str:
@@ -296,6 +297,9 @@ async def download_recording(record_url: str) -> bytes | None:
                 async with client.stream("GET", url, auth=auth) as resp:
                     if resp.is_redirect:
                         url = str(resp.url.join(resp.headers.get("location", "")))
+                        if not is_recording_url(url):  # security S2: a redirect may not lead anywhere else
+                            log.warning("recording redirect to a foreign host refused: %s", _host(url))
+                            return None
                         continue
                     if resp.status_code != 200:
                         log.warning("recording download %s -> %s", record_url[:80], resp.status_code)

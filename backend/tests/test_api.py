@@ -228,7 +228,7 @@ def test_campaign_dials_and_retries(client):
     assert r.status_code == 201, r.text
     camp = r.json()
     assert camp["counts"]["total"] == 3 and camp["status"] == "draft"
-    assert client.post(f"/api/campaigns/{camp['id']}/start").json()["status"] == "running"
+    assert client.post(f"/api/campaigns/{camp['id']}/start?confirm_count=3").json()["status"] == "running"
 
     deadline = time.time() + 8
     while time.time() < deadline and len(client.dialed) < 2:

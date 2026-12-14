@@ -14,7 +14,8 @@ from ..config import get_settings
 from ..db import get_db
 from ..models import ACTIVE_CALL_STATUSES, Call, Lead
 from ..schemas import CallCreate, MarkAsTest, call_list_out
-from ..services import telephony
+from ..services import spend_caps, telephony
+from ..services.agent_config import load_agent_settings
 from ..services.analysis import analyze_call
 from ..services.call_manager import CallError, manager
 from ..services.reporting import (CALLER_TYPES, OUTCOMES, follow_up_pending_condition, follow_ups,
@@ -143,6 +144,10 @@ async def reanalyze(call_uuid: str):
         raise HTTPException(404, "Call not found")
     if exists["status"] in ACTIVE_CALL_STATUSES:
         raise HTTPException(409, "Call is still in progress")
+    # a paid request: the monthly AI limit applies here too (security S2; it used to be skipped)
+    blocked = await run_db(lambda: spend_caps.call_blocker(load_agent_settings(), settings.openai_model))
+    if blocked:
+        raise HTTPException(409, blocked)
     await run_db(lambda: update_call(call_uuid, analysis_status="pending"))
     await analyze_call(call_uuid)
     return await run_db(get_call_detail_dict, call_uuid)
