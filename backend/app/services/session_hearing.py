@@ -162,8 +162,20 @@ class HearingMixin:
 
     # ------------------------------------------------------------------ audio in
     def on_user_audio(self, raw: bytes) -> None:
+        """Every audio frame from the phone. Phase 4 (14 Dec 2026): an error in our own work on a frame (barge-in, the
+        early reply, the listening sound) used to reach the media loop and END THE CALL, recorded as the customer
+        hanging up. It is logged and that frame's extra work skipped; the audio still goes to speech recognition."""
         if self.ending:
             return
+        try:
+            self._on_user_audio(raw)
+        except Exception:  # noqa: BLE001
+            self._audio_errors = getattr(self, "_audio_errors", 0) + 1
+            if self._audio_errors <= 3 or self._audio_errors % 500 == 0:
+                _s.log.exception("session %s: error in our audio work (frame skipped, call goes on; %d so far)",
+                                 self.uuid, self._audio_errors)
+
+    def _on_user_audio(self, raw: bytes) -> None:
         if self.stt:
             self.stt.send_audio(raw)
         pcm = self.t.user_pcm16(raw)

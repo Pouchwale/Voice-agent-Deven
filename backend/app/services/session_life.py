@@ -272,14 +272,20 @@ class LifeMixin:
             self._turn_seq += 1
             self._active_turn = self._turn_seq
             await self._set_state("speaking")
-            await self._play_pcm(self.greeting_pcm or b"", self._active_turn)
-            self.history.append({"role": "assistant", "content": self.greeting_text})
-            self.agent_words += len(self.greeting_text.split())
-            self._agent_turn_db_id = await repo.run_db(repo.add_turn, self.call_id, "agent", self.greeting_text,
-                                                       self.offset_ms())
-            await self._emit_transcript("agent", self.greeting_text, True)
-            await self._wait_playback(self._active_turn)
-            self.greeting_playing = False
+            try:
+                await self._play_pcm(self.greeting_pcm or b"", self._active_turn)
+                self.history.append({"role": "assistant", "content": self.greeting_text})
+                self.agent_words += len(self.greeting_text.split())
+                try:  # phase 4: a failed write used to leave greeting_playing on, so no line of theirs was answered
+                    self._agent_turn_db_id = await repo.run_db(repo.add_turn, self.call_id, "agent", self.greeting_text,
+                                                               self.offset_ms())
+                except Exception:  # noqa: BLE001
+                    _s.log.exception("session %s: the greeting's transcript line was not saved", self.uuid)
+                with contextlib.suppress(Exception):
+                    await self._emit_transcript("agent", self.greeting_text, True)
+                await self._wait_playback(self._active_turn)
+            finally:
+                self.greeting_playing = False
             self._greeting_end = time.monotonic()
             if not self.ending and self.state == "speaking":
                 await self._after_agent_turn(end_call=False)
@@ -297,6 +303,21 @@ class LifeMixin:
         return _s.fill_template(self.cfg.get(key) or "", self.cfg, self.lead).strip()
 
     async def _watchdog(self) -> None:
+        """Phase 4 (14 Dec 2026): one error inside it (a database write of a silence prompt) used to stop the silence
+        prompts, the call's time limit and the line-down end for the rest of the call. It now starts again."""
+        errors = 0
+        while not self.ending:
+            try:
+                await self._watchdog_loop()
+                return
+            except asyncio.CancelledError:
+                return
+            except Exception:  # noqa: BLE001
+                errors += 1
+                _s.log.exception("session %s: watchdog error %d, starting it again", self.uuid, errors)
+                await asyncio.sleep(0.5)
+
+    async def _watchdog_loop(self) -> None:
         if self.direction == "inbound":
             max_sec = int(self.cfg.get("inbound_max_call_sec") or 600)
         else:
@@ -428,6 +449,7 @@ class LifeMixin:
                 await self._finalize()  # save before telling the client, so its next fetch is complete
             except Exception:  # noqa: BLE001
                 _s.log.exception("finalize failed for %s", self.uuid)
+                await self._finalize_minimal()
             with contextlib.suppress(Exception):
                 await self.t.close(reason)
         finally:
@@ -435,6 +457,23 @@ class LifeMixin:
             if self.on_finished:
                 with contextlib.suppress(Exception):
                     await self.on_finished(self)
+
+    async def _finalize_minimal(self) -> None:
+        """Phase 4: what must be saved even when _finalize fails: the call ends, with its length and its own recording."""
+        try:
+            path = _s.settings.recordings_dir / f"{self.uuid}.wav"
+            rec_path = None
+            with contextlib.suppress(Exception):
+                if getattr(self, "recorder", None) is not None and not path.exists():
+                    self.recorder.save(path)
+                rec_path = str(path) if path.exists() else None
+            duration = round(time.monotonic() - self.t0, 1)
+            await repo.run_db(lambda: repo.update_call(
+                self.uuid, status="completed", end_reason=self.end_reason or "error", ended_at=repo.now(),
+                duration_sec=duration, recording_path=rec_path,
+                metrics={"finalize_failed": True, "user_words": self.user_words, "turns": self.turns}))
+        except Exception:  # noqa: BLE001
+            _s.log.exception("even the minimal save failed for %s", self.uuid)
 
     async def _finalize(self) -> None:
         uses = self.meter.take()  # a request still running now is written on its own when it ends

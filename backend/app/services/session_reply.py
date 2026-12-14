@@ -444,6 +444,8 @@ class ReplyMixin:
         self._ack_played = False
         self._turn_started_at = time.monotonic()
         self._turn_first_word = (0.0, "")
+        self._turn_checks_at = 0.0  # phase 4: when the AI checks of their line were done (the reply could be asked)
+        self._turn_asked_at = 0.0   # ... and when the request that gave the first words was sent
         self._turn_sent_at = 0.0
         self._turn_filler_at = 0.0
         heard_after = (self._turn_voice_end, self._turn_user_end, self._turn_final_at)  # for the timing line
@@ -542,6 +544,7 @@ class ReplyMixin:
                 self.notes = call_memory.merge(self.notes, told)
                 if self._newer_notes is not None:  # (they came during the checks: her next reply uses them)
                     self._newer_notes = call_memory.merge(self._newer_notes, told)
+            self._turn_checks_at = time.monotonic()
             notes = self._turn_notes(user_text, mood_note, no_calls_note, language_note, history_len)
             rules = self._reply_rules(user_text, history_len, notes, language_note)
             ours = _s.refusal_reply(self.history[:history_len], user_text, rules.drug, rules.ending, rules.english)
@@ -728,6 +731,8 @@ class ReplyMixin:
                         "voice_end_ms": self._ms(voice_end), "speech_end_ms": self._ms(speech_end),
                         "final_ms": self._ms(final_at), "start_ms": self._ms(self._turn_started_at),
                         "first_word_ms": self._ms(self._turn_first_word[0]),
+                        "checks_ms": self._ms(getattr(self, "_turn_checks_at", 0.0)),
+                        "asked_ms": self._ms(getattr(self, "_turn_asked_at", 0.0)),
                         "first_word_from": self._turn_first_word[1] or None, "filler_ms": self._ms(self._turn_filler_at),
                         "sent_ms": self._ms(self._turn_sent_at), "first_audio_ms": self._ms(self._turn_first_audio),
                         "heard_from_ms": self._ms(self._turn_heard_from), "heard_ms": heard, "latency_ms": latency,
@@ -857,6 +862,7 @@ class ReplyMixin:
                     cand.cancel()  # lost the race (or the reply was cut off): nobody pays for words never said
         cand, label = winner
         self._turn_first_word = (time.monotonic(), label)
+        self._turn_asked_at = cand.started
         try:
             async for tok in cand.stream():
                 yield tok

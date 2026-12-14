@@ -37,6 +37,9 @@ STAGES = (("end_wait", "wait to be sure they stopped", "voice_end_ms", "speech_e
           ("final", "final transcript arrives", "speech_end_ms", "final_ms"),
           ("start", "her reply starts", "final_ms", "start_ms"),
           ("first_word", "AI's first words", "start_ms", "first_word_ms"),
+          # phase 4 (14 Dec 2026): what that step is made of (calls from release 14 Dec on; older ones: NOT MEASURED)
+          ("checks", "  inside it: the AI checks of their line", "start_ms", "checks_ms"),
+          ("model", "  inside it: answering request, sent -> 1st word", "asked_ms", "first_word_ms"),
           ("to_voice", "words handed to the voice", "first_word_ms", "sent_ms"),
           ("first_audio", "voice's first sound", "sent_ms", "first_audio_ms"),
           ("on_line", "sound reaches the line", "first_audio_ms", "heard_from_ms"))

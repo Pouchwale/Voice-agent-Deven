@@ -1002,7 +1002,10 @@ class CallManager:
                     call_state.mark_do_not_call(db, lead, call, by="the call")
                 db.commit()
 
-        await run_db(lead_update)
+        try:  # phase 4: a failure here used to skip the after-call analysis too
+            await run_db(lead_update)
+        except Exception:  # noqa: BLE001
+            log.exception("lead update after call %s failed (the analysis still runs)", session.uuid)
         if session.end_reason == "error":
             if failure is None or failure.provider.startswith("sarvam"):
                 # a voice provider without credit ends calls exactly like this: the next phone call asks it first
